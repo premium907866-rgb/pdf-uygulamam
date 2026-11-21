@@ -1,0 +1,30 @@
+name: pdf_master
+description: Tum PDF islemlerini yapan mobil uygulama.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  syncfusion_flutter_pdfviewer: ^35.1.46
+  syncfusion_flutter_pdf: ^35.1.43
+  file_picker: ^13.3.3
+  image_picker: ^1.2.4
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
+  printing: ^5.15.1
+  signature: ^6.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/
