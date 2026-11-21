@@ -1,0 +1,72 @@
+name: PDF Master APK Derle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build_apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
+
+      - name: Java 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Flutter Kur
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Android Projesini Hazirla ve APK Derle
+        run: |
+          flutter create --platforms=android --org com.pdfmaster --project-name pdf_master build_proj
+          cp pubspec.yaml build_proj/
+          rm -rf build_proj/lib build_proj/test
+          cp -r lib build_proj/
+
+          mkdir -p build_proj/assets/fonts
+          curl -fsSL "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Regular.ttf" -o build_proj/assets/fonts/Roboto-Regular.ttf || true
+          if [ ! -s build_proj/assets/fonts/Roboto-Regular.ttf ]; then
+            FLUTTER_BIN="$(dirname "$(which flutter)")"
+            FONT_FILE="$(find "$FLUTTER_BIN/cache/artifacts/material_fonts" -iname "roboto-regular.ttf" | head -n 1 || true)"
+            if [ -n "$FONT_FILE" ]; then
+              cp "$FONT_FILE" build_proj/assets/fonts/Roboto-Regular.ttf
+            fi
+          fi
+          if [ ! -s build_proj/assets/fonts/Roboto-Regular.ttf ]; then
+            sed -i '/assets:/d;/assets\/fonts/d' build_proj/pubspec.yaml
+          fi
+
+          MANIFEST="build_proj/android/app/src/main/AndroidManifest.xml"
+          grep -q "android.permission.INTERNET" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          grep -q "android.permission.CAMERA" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.CAMERA"/>\n    <application|' "$MANIFEST"
+          sed -i 's/android:label="pdf_master"/android:label="PDF Master"/' "$MANIFEST"
+
+          GRADLE_KTS="build_proj/android/app/build.gradle.kts"
+          GRADLE_GRV="build_proj/android/app/build.gradle"
+          if [ -f "$GRADLE_KTS" ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_KTS"
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_KTS"
+          elif [ -f "$GRADLE_GRV" ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_GRV"
+            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' "$GRADLE_GRV"
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_GRV"
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' "$GRADLE_GRV"
+          fi
+
+          cd build_proj
+          flutter pub get
+          flutter build apk --release
+
+      - name: APK Dosyasini Yukle
+        uses: actions/upload-artifact@v7
+        with:
+          path: build_proj/build/app/outputs/flutter-apk/app-release.apk
+          archive: false
