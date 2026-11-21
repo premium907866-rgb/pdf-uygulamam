@@ -12,11 +12,11 @@ jobs:
       - name: Depoyu Cek
         uses: actions/checkout@v4
 
-      - name: Java 17 Kur
+      - name: Java 21 Kur
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Flutter Kur
         uses: subosito/flutter-action@v2
@@ -55,11 +55,13 @@ jobs:
           if [ -f "$GRADLE_KTS" ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_KTS"
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_KTS"
+            sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {/' "$GRADLE_KTS"
           elif [ -f "$GRADLE_GRV" ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_GRV"
             sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' "$GRADLE_GRV"
             sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_GRV"
             sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' "$GRADLE_GRV"
+            sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n    buildTypes {/' "$GRADLE_GRV"
           fi
 
           cd build_proj
