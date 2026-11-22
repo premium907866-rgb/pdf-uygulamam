@@ -1,4 +1,5 @@
-import 'dart:io';
+  ),
+            Limport 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -12,6 +13,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'docx_utils.dart';
 import 'main.dart';
+import 'pro_tools.dart';
 
 // ==================== KUTUPHANE / CÖP KUTUSU YARDIMCILARI ====================
 
@@ -428,7 +430,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       files.add(XFile(f.path));
     }
     await SharePlus.instance.share(
-      ShareParams(files: files, subject: '$stem (${pngs.length} resim)'),
+      ShareParams(files: [for (final f in files) f], subject: '$stem (${pngs.length} resim)'),
     );
   }
 
@@ -817,6 +819,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
+              const ProToolsSection(),
               _section('Dönüştür', [
                 _ToolItem(Icons.image_outlined, 'Resimden PDF\'ye',
                     Colors.blue, _imagesToPdf),
