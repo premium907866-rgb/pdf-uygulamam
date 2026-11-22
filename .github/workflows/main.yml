@@ -51,28 +51,18 @@ jobs:
           grep -q "android.permission.CAMERA" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.CAMERA"/>\n    <application|' "$MANIFEST"
           sed -i 's/android:label="pdf_master"/android:label="PDF"/' "$MANIFEST"
 
-          GRADLE_KTS="build_proj/android/app/build.gradle.kts"
-          GRADLE_GRV="build_proj/android/app/build.gradle"
-          if [ -f "$GRADLE_KTS" ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_KTS"
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_KTS"
-            sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {/' "$GRADLE_KTS"
-          elif [ -f "$GRADLE_GRV" ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_GRV"
-            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' "$GRADLE_GRV"
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_GRV"
-            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' "$GRADLE_GRV"
-            sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n    buildTypes {/' "$GRADLE_GRV"
-          fi
 
-          cd build_proj
-          flutter pub get
-          dart run flutter_launcher_icons
-          find android/app/src/main/res -name "ic_launcher*.webp" -delete || true
-          flutter build apk --release
-
-      - name: APK Dosyasini Yukle
-        uses: actions/upload-artifact@v7
-        with:
-          path: build_proj/build/app/outputs/flutter-apk/app-release.apk
-          archive: false
+          # "Birlikte ac" ve "Paylas" listesinde gorunmek icin intent-filter ekle
+          python3 - "$MANIFEST" <<'PYEOF'
+          import sys
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          mimes = ["application/pdf", "application/msword",
+                   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                   "application/vnd.ms-excel",
+                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                   "text/plain"]
+          data = "".join('<data android:mimeType="%s"/>' % m for m in mimes)
+          view = ('<intent-filter><action android:name="android.intent.action.VIEW"/>'
+                  '<category android:name="android.intent.category.DEFAULT"/>'
+                  '<category android:name="android.intent.category.BROWSABLE"/>'
