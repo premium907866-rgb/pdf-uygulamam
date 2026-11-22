@@ -440,7 +440,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       MaterialPageRoute(
         builder: (_) => PenEditorScreen(
           bytes: base,
-          pageIndex: (pageNum - 1).clamp(0, 9999),
+          initialPageIndex: (pageNum - 1).clamp(0, 9999),
           password: _knownPassword,
         ),
       ),
@@ -471,7 +471,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       MaterialPageRoute(
         builder: (_) => TextFixScreen(
           bytes: base,
-          pageIndex: (pageNum - 1).clamp(0, 9999),
+          initialPageIndex: (pageNum - 1).clamp(0, 9999),
           password: _knownPassword,
         ),
       ),
@@ -1087,165 +1087,3 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             border: Border(top: BorderSide(color: Colors.grey.shade300)),
           ),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [
-              _ProToolBtn(
-                icon: Icons.pan_tool_alt_outlined,
-                label: 'Gezin',
-                active: _activeTool == _ProTool.none,
-                onTap: () => _setTool(_ProTool.none),
-              ),
-              _ProToolBtn(
-                icon: Icons.gesture,
-                label: 'Kalem',
-                active: false,
-                onTap: _openPenEditor,
-              ),
-              _ProToolBtn(
-                icon: Icons.edit_note,
-                label: 'Yazı Düzelt',
-                active: false,
-                onTap: _openTextFixEditor,
-              ),
-              _ProToolBtn(
-                icon: Icons.border_color,
-                label: 'Vurgula',
-                active: _activeTool == _ProTool.highlight,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.highlight
-                      ? _ProTool.none
-                      : _ProTool.highlight,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.format_underlined,
-                label: 'Altı Çiz',
-                active: _activeTool == _ProTool.underline,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.underline
-                      ? _ProTool.none
-                      : _ProTool.underline,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.strikethrough_s,
-                label: 'Üstü Çiz',
-                active: _activeTool == _ProTool.strikethrough,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.strikethrough
-                      ? _ProTool.none
-                      : _ProTool.strikethrough,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.waves,
-                label: 'Dalgalı',
-                active: _activeTool == _ProTool.squiggly,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.squiggly
-                      ? _ProTool.none
-                      : _ProTool.squiggly,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.draw_outlined,
-                label: 'İmza Kasası',
-                active: _activeTool == _ProTool.placeSignature,
-                onTap: _openSignatureVault,
-              ),
-              _ProToolBtn(
-                icon: Icons.approval_outlined,
-                label: 'Damga',
-                active: _activeTool == _ProTool.placeStamp,
-                onTap: _pickStampDialog,
-              ),
-              _ProToolBtn(
-                icon: Icons.add_photo_alternate_outlined,
-                label: 'Resim',
-                active: _activeTool == _ProTool.placeImage,
-                onTap: _pickImageToPlace,
-              ),
-              _ProToolBtn(
-                icon: Icons.text_fields,
-                label: 'Metin Ekle',
-                active: _activeTool == _ProTool.placeText,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.placeText
-                      ? _ProTool.none
-                      : _ProTool.placeText,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.sticky_note_2_outlined,
-                label: 'Not Ekle',
-                active: _activeTool == _ProTool.placeNote,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.placeNote
-                      ? _ProTool.none
-                      : _ProTool.placeNote,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.visibility_off_outlined,
-                label: 'Sansürle',
-                active: _activeTool == _ProTool.placeRedact,
-                onTap: _pickRedactOptions,
-              ),
-              _ProToolBtn(
-                icon: Icons.rotate_right,
-                label: 'Döndür',
-                active: false,
-                onTap: _rotateCurrentPage,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProToolBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _ProToolBtn({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurface;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: color,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
