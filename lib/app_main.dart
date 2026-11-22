@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart' show HomeScreen;
+import 'open_handler.dart';
 import 'tools_screen.dart';
 
 // Uygulamanin giris noktasi. Alt menude "Ana" ve "Araclar" sekmeleri bulunur.
@@ -47,6 +48,14 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
   int _homeVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) OpenHandler.start(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

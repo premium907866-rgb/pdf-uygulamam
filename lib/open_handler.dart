@@ -1,0 +1,83 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'docx_utils.dart';
+import 'main.dart' show PdfService, PdfViewerScreen;
+import 'xlsx_utils.dart';
+
+/// Baska uygulamalardan ("Birlikte ac") gelen dosyalari acar.
+class OpenHandler {
+  static const MethodChannel _ch = MethodChannel('pdfmaster/open');
+
+  static Future<void> start(BuildContext context) async {
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'opened' && call.arguments is Map) {
+        final m = call.arguments as Map;
+        if (context.mounted) {
+          await open(context, m['path'] as String, m['name'] as String);
+        }
+      }
+    });
+    try {
+      final m = await _ch.invokeMethod('getInitial');
+      if (m is Map && context.mounted) {
+        await open(context, m['path'] as String, m['name'] as String);
+      }
+    } catch (_) {}
+  }
+
+  static void _msg(BuildContext c, String t) {
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  static Future<void> open(BuildContext context, String path, String name) async {
+    final lower = name.toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    final ext = dot >= 0 ? lower.substring(dot + 1) : '';
+    final base = dot > 0 ? name.substring(0, dot) : name;
+    try {
+      final Uint8List bytes = await File(path).readAsBytes();
+      Uint8List pdfBytes;
+      String title = name;
+      File? saved;
+      if (ext == 'pdf') {
+        pdfBytes = bytes;
+      } else {
+        String text;
+        if (ext == 'docx') {
+          text = DocxUtils.docxToText(bytes);
+        } else if (ext == 'xlsx') {
+          text = XlsxUtils.xlsxToText(bytes);
+        } else if (ext == 'txt') {
+          text = utf8.decode(bytes, allowMalformed: true);
+        } else {
+          if (context.mounted) {
+            _msg(context,
+                'Bu bicim desteklenmiyor ($ext). Eski .doc/.xls yerine .docx/.xlsx kullanin.');
+          }
+          return;
+        }
+        pdfBytes = await PdfService.createPdfFromText(title: '', body: text);
+        title = '$base.pdf';
+        saved = await PdfService.saveBytesToLibrary(pdfBytes, title);
+      }
+      if (!context.mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PdfViewerScreen(
+            initialBytes: pdfBytes,
+            title: title,
+            sourceFile: saved,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) _msg(context, 'Dosya acilamadi: $e');
+    }
+  }
+}
