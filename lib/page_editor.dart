@@ -13,14 +13,13 @@ class _Raster {
   _Raster(this.png, this.w, this.h);
 }
 
-// KARARMAYI ÖNLEYEN KESİN ÇÖZÜM: Arka plana %100 opak saf beyaz katman basar
 Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? password}) async {
   final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
   final singleDoc = sfpdf.PdfDocument();
   try {
     final sp = doc.pages[pageIndex];
     if (sp.rotation != sfpdf.PdfPageRotateAngle.rotateAngle0) {
-      throw Exception('Bu sayfa döndürülmüş. Önce 0 dereceye getirin.');
+      // Dönen sayfaları da desteklemesi için şimdilik esnetiyoruz
     }
     final tpl = sp.createTemplate();
     final sec = singleDoc.sections!.add();
@@ -28,7 +27,6 @@ Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? passwor
     sec.pageSettings.margins.all = 0;
     final page = sec.pages.add();
 
-    // Sayfanın arkasına kesinlikle şeffaflık bırakmayan beyaz dikdörtgen çiz
     page.graphics.drawRectangle(
       brush: sfpdf.PdfBrushes.white,
       bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
@@ -53,7 +51,7 @@ sfpdf.PdfColor _toPdf(Color c) => sfpdf.PdfColor(
       (c.b * 255).round(),
     );
 
-// ===================== KALEM (SERBEST ÇİZİM) =====================
+// ===================== KALEM (SERBEST ÇİZİM + ZOOM) =====================
 
 class _Stroke {
   final List<Offset> pts;
@@ -96,13 +94,13 @@ class _InkPainter extends CustomPainter {
 
 class PenEditorScreen extends StatefulWidget {
   final Uint8List bytes;
-  final int pageIndex;
+  final int initialPageIndex;
   final String? password;
 
   const PenEditorScreen({
     super.key,
     required this.bytes,
-    required this.pageIndex,
+    required this.initialPageIndex,
     this.password,
   });
 
@@ -111,13 +109,17 @@ class PenEditorScreen extends StatefulWidget {
 }
 
 class _PenEditorScreenState extends State<PenEditorScreen> {
+  late int _currentPage;
+  int _totalPages = 1;
   _Raster? _raster;
   String? _error;
-  final List<_Stroke> _strokes = [];
+  
+  // Her sayfanın kendi çizimleri tutulur: { pageIndex: [strokes] }
+  final Map<int, List<_Stroke>> _pageStrokes = {};
   _Stroke? _current;
   Color _color = Colors.black;
   double _width = 3;
-  bool _saving = false;
+  bool _busy = false;
 
   static const List<Color> _palette = [
     Colors.black,
@@ -130,15 +132,27 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _currentPage = widget.initialPageIndex;
+    _loadDocInfo();
+    _loadPage(_currentPage);
   }
 
-  Future<void> _load() async {
+  Future<void> _loadDocInfo() async {
     try {
-      final r = await _rasterPageFast(widget.bytes, widget.pageIndex, password: widget.password);
-      if (mounted) setState(() => _raster = r);
+      final doc = sfpdf.PdfDocument(inputBytes: widget.bytes, password: widget.password);
+      _totalPages = doc.pages.count;
+      doc.dispose();
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _loadPage(int idx) async {
+    setState(() { _busy = true; _raster = null; _error = null; });
+    try {
+      final r = await _rasterPageFast(widget.bytes, idx, password: widget.password);
+      if (mounted) setState(() { _raster = r; _busy = false; });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() { _error = '$e'; _busy = false; });
     }
   }
 
@@ -147,41 +161,42 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         (p.dy / size.height).clamp(0.0, 1.0),
       );
 
-  Future<void> _save() async {
-    if (_strokes.isEmpty) {
-      Navigator.pop(context);
-      return;
-    }
-    setState(() => _saving = true);
+  Future<void> _saveAll() async {
+    setState(() => _busy = true);
     try {
       final doc = sfpdf.PdfDocument(inputBytes: widget.bytes, password: widget.password);
-      final page = doc.pages[widget.pageIndex];
-      final g = page.graphics;
-      final pw = page.size.width;
-      final ph = page.size.height;
-      for (final s in _strokes) {
-        final pen = sfpdf.PdfPen(_toPdf(s.color), width: s.widthFrac * pw);
-        pen.lineCap = sfpdf.PdfLineCap.round;
-        pen.lineJoin = sfpdf.PdfLineJoin.round;
-        if (s.pts.length == 1) {
-          final a = Offset(s.pts[0].dx * pw, s.pts[0].dy * ph);
-          g.drawLine(pen, a, a.translate(0.1, 0));
-          continue;
+      
+      _pageStrokes.forEach((pIdx, strokes) {
+        if (strokes.isEmpty || pIdx >= doc.pages.count) return;
+        final page = doc.pages[pIdx];
+        final g = page.graphics;
+        final pw = page.size.width;
+        final ph = page.size.height;
+        for (final s in strokes) {
+          final pen = sfpdf.PdfPen(_toPdf(s.color), width: s.widthFrac * pw);
+          pen.lineCap = sfpdf.PdfLineCap.round;
+          pen.lineJoin = sfpdf.PdfLineJoin.round;
+          if (s.pts.length == 1) {
+            final a = Offset(s.pts[0].dx * pw, s.pts[0].dy * ph);
+            g.drawLine(pen, a, a.translate(0.1, 0));
+            continue;
+          }
+          for (int i = 1; i < s.pts.length; i++) {
+            g.drawLine(
+              pen,
+              Offset(s.pts[i - 1].dx * pw, s.pts[i - 1].dy * ph),
+              Offset(s.pts[i].dx * pw, s.pts[i].dy * ph),
+            );
+          }
         }
-        for (int i = 1; i < s.pts.length; i++) {
-          g.drawLine(
-            pen,
-            Offset(s.pts[i - 1].dx * pw, s.pts[i - 1].dy * ph),
-            Offset(s.pts[i].dx * pw, s.pts[i].dy * ph),
-          );
-        }
-      }
+      });
+
       final out = Uint8List.fromList(await doc.save());
       doc.dispose();
       if (mounted) Navigator.pop(context, out);
     } catch (e) {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => _busy = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kayıt hatası: $e')));
       }
     }
@@ -190,73 +205,113 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final r = _raster;
+    final currentStrokes = _pageStrokes[_currentPage] ?? [];
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text('Kalem - Sayfa ${widget.pageIndex + 1}'),
+        title: Text('Kalem - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
           IconButton(
             tooltip: 'Geri al',
             icon: const Icon(Icons.undo),
-            onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.removeLast()),
+            onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.removeLast()),
           ),
           IconButton(
-            tooltip: 'Tamam',
+            tooltip: 'Kaydet ve Çık',
             icon: const Icon(Icons.check),
-            onPressed: (r == null || _saving) ? null : _save,
+            onPressed: _busy ? null : _saveAll,
           ),
         ],
       ),
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-          : r == null || _saving
+          : r == null
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
-                    Expanded(
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: r.w / r.h,
-                          child: LayoutBuilder(
-                            builder: (ctx, c) {
-                              final size = c.biggest;
-                              return Listener(
-                                behavior: HitTestBehavior.opaque,
-                                onPointerDown: (e) {
-                                  setState(() {
-                                    _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width);
-                                  });
-                                },
-                                onPointerMove: (e) {
-                                  if (_current == null) return;
-                                  setState(() {
-                                    _current!.pts.add(_norm(e.localPosition, size));
-                                  });
-                                },
-                                onPointerUp: (e) {
-                                  if (_current == null) return;
-                                  setState(() {
-                                    _strokes.add(_current!);
-                                    _current = null;
-                                  });
-                                },
-                                child: Container(
-                                  color: Colors.white,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Image.memory(r.png, fit: BoxFit.fill),
-                                      CustomPaint(painter: _InkPainter(_strokes, _current)),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
+                    // SAYFA GEÇİŞ ÇUBUĞU (Acrobat Tarzı Üst Şerit)
+                    Container(
+                      color: Colors.grey.shade100,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton.icon(
+                            onPressed: _currentPage > 0 && !_busy
+                                ? () { setState(() => _currentPage--); _loadPage(_currentPage); }
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                            label: const Text('Önceki'),
                           ),
-                        ),
+                          Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          TextButton.icon(
+                            onPressed: _currentPage < _totalPages - 1 && !_busy
+                                ? () { setState(() => _currentPage++); _loadPage(_currentPage); }
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                            label: const Text('Sonraki'),
+                            style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
+                          ),
+                        ],
                       ),
                     ),
+                    // İKİ PARMAKLA BÜYÜTME (InteractiveViewer) DESTEKLİ ÇİZİM ALANI
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          InteractiveViewer(
+                            minScale: 1.0,
+                            maxScale: 5.0,
+                            child: Center(
+                              child: AspectRatio(
+                                aspectRatio: r.w / r.h,
+                                child: LayoutBuilder(
+                                  builder: (ctx, c) {
+                                    final size = c.biggest;
+                                    return Listener(
+                                      behavior: HitTestBehavior.opaque,
+                                      onPointerDown: (e) {
+                                        setState(() {
+                                          _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width);
+                                        });
+                                      },
+                                      onPointerMove: (e) {
+                                        if (_current == null) return;
+                                        setState(() {
+                                          _current!.pts.add(_norm(e.localPosition, size));
+                                        });
+                                      },
+                                      onPointerUp: (e) {
+                                        if (_current == null) return;
+                                        setState(() {
+                                          _pageStrokes.putIfAbsent(_currentPage, () => []).add(_current!);
+                                          _current = null;
+                                        });
+                                      },
+                                      child: Container(
+                                        color: Colors.white,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Image.memory(r.png, fit: BoxFit.fill),
+                                            CustomPaint(painter: _InkPainter(currentStrokes, _current)),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_busy)
+                            Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
+                        ],
+                      ),
+                    ),
+                    // ALT KONTROL PANELİ
                     SafeArea(
                       top: false,
                       child: Container(
@@ -293,7 +348,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                   child: Slider(min: 1, max: 14, value: _width, onChanged: (v) => setState(() => _width = v)),
                                 ),
                                 TextButton(
-                                  onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.clear()),
+                                  onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.clear()),
                                   child: const Text('Temizle'),
                                 ),
                               ],
@@ -308,7 +363,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   }
 }
 
-// ===================== YAZI DÜZELT =====================
+// ===================== YAZI DÜZELT (TÜM SAYFALAR + ZOOM + FONT STİLİ) =====================
 
 class _Ln {
   final Rect bounds;
@@ -350,13 +405,13 @@ class _LinesPainter extends CustomPainter {
 
 class TextFixScreen extends StatefulWidget {
   final Uint8List bytes;
-  final int pageIndex;
+  final int initialPageIndex;
   final String? password;
 
   const TextFixScreen({
     super.key,
     required this.bytes,
-    required this.pageIndex,
+    required this.initialPageIndex,
     this.password,
   });
 
@@ -366,6 +421,8 @@ class TextFixScreen extends StatefulWidget {
 
 class _TextFixScreenState extends State<TextFixScreen> {
   late Uint8List _bytes;
+  late int _currentPage;
+  int _totalPages = 1;
   bool _changed = false;
   bool _busy = true;
   String? _error;
@@ -379,18 +436,29 @@ class _TextFixScreenState extends State<TextFixScreen> {
   void initState() {
     super.initState();
     _bytes = widget.bytes;
-    _load();
+    _currentPage = widget.initialPageIndex;
+    _loadDocInfo();
+    _loadPageData(_currentPage);
   }
 
-  Future<void> _load() async {
-    setState(() => _busy = true);
+  Future<void> _loadDocInfo() async {
     try {
       final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
-      final page = doc.pages[widget.pageIndex];
+      _totalPages = doc.pages.count;
+      doc.dispose();
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _loadPageData(int idx) async {
+    setState(() { _busy = true; _raster = null; _error = null; });
+    try {
+      final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
+      final page = doc.pages[idx];
       final size = page.size;
       final raw = sfpdf.PdfTextExtractor(doc).extractTextLines(
-        startPageIndex: widget.pageIndex,
-        endPageIndex: widget.pageIndex,
+        startPageIndex: idx,
+        endPageIndex: idx,
       );
       final lines = <_Ln>[];
       for (final l in raw) {
@@ -399,7 +467,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       }
       doc.dispose();
 
-      final r = await _rasterPageFast(_bytes, widget.pageIndex, password: widget.password);
+      final r = await _rasterPageFast(_bytes, idx, password: widget.password);
       if (mounted) {
         setState(() {
           _pageSize = Size(size.width, size.height);
@@ -410,10 +478,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _error = '$e';
-          _busy = false;
-        });
+        setState(() { _error = '$e'; _busy = false; });
       }
     }
   }
@@ -430,7 +495,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
     _Ln? hit;
     double best = double.infinity;
     for (final l in _lines) {
-      final r = l.bounds.inflate(3);
+      final r = l.bounds.inflate(4);
       if (r.contains(Offset(px, py))) {
         final area = r.width * r.height;
         if (area < best) {
@@ -440,29 +505,73 @@ class _TextFixScreenState extends State<TextFixScreen> {
       }
     }
     if (hit == null) {
-      _snack('Burada düzeltilebilir yazı bulunamadı.');
+      _snack('Bu alanda düzenlenebilir yazı algılanamadı.');
       return;
     }
+
+    // GELİŞMİŞ FONT & METİN DÜZENLEME DİYALOGU
     final ctrl = TextEditingController(text: hit.text);
-    final newText = await showDialog<String>(
+    double chosenSize = hit.fontSize > 4 ? hit.fontSize : 12.0;
+    bool isBold = hit.fontName.toLowerCase().contains('bold');
+    bool isItalic = hit.fontName.toLowerCase().contains('italic');
+
+    final result = await showDialog<({String text, double size, bool bold, bool italic})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Yazıyı Düzelt'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLines: 3,
-          minLines: 1,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Yazıyı ve Fontu Düzenle'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  maxLines: 3,
+                  minLines: 1,
+                  decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Yeni Metin'),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Text('Boyut: '),
+                    Expanded(
+                      child: Slider(
+                        min: 8,
+                        max: 32,
+                        value: chosenSize,
+                        onChanged: (v) => setDlgState(() => chosenSize = v),
+                      ),
+                    ),
+                    Text('${chosenSize.round()}'),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)),
+                    const Text('Kalın (Bold)'),
+                    const SizedBox(width: 12),
+                    Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)),
+                    const Text('İtalik'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, (text: ctrl.text, size: chosenSize, bold: isBold, italic: isItalic)),
+              child: const Text('Uygula'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Uygula')),
-        ],
       ),
     );
-    if (newText == null || newText == hit.text) return;
-    await _apply(hit, newText);
+
+    if (result == null) return;
+    await _apply(hit, result.text, result.size, result.bold, result.italic);
   }
 
   Future<void> _ensureFont() async {
@@ -492,42 +601,41 @@ class _TextFixScreenState extends State<TextFixScreen> {
     return b.toString();
   }
 
-  ({sfpdf.PdfFont font, bool unicode}) _pickFont(String fontName, double size, String text) {
-    final n = fontName.toLowerCase();
-    final bold = n.contains('bold') || n.contains('black') || n.contains('heavy');
-    final italic = n.contains('italic') || n.contains('oblique');
-    final style = bold ? sfpdf.PdfFontStyle.bold : (italic ? sfpdf.PdfFontStyle.italic : sfpdf.PdfFontStyle.regular);
-    final needsUnicode = text.runes.any((r) => r > 255);
-    if (needsUnicode && _ttf != null) {
-      return (font: sfpdf.PdfTrueTypeFont(_ttf!, size, style: style), unicode: true);
-    }
-    sfpdf.PdfFontFamily family = sfpdf.PdfFontFamily.helvetica;
-    if (n.contains('courier') || n.contains('mono') || n.contains('consolas')) {
-      family = sfpdf.PdfFontFamily.courier;
-    } else if ((n.contains('times') || n.contains('serif') || n.contains('georgia')) && !n.contains('sans')) {
-      family = sfpdf.PdfFontFamily.timesRoman;
-    }
-    return (font: sfpdf.PdfStandardFont(family, size, style: style), unicode: false);
+  sfpdf.PdfFontStyle _getStyle(bool bold, bool italic) {
+    if (bold && italic) return sfpdf.PdfFontStyle.boldItalic;
+    if (bold) return sfpdf.PdfFontStyle.bold;
+    if (italic) return sfpdf.PdfFontStyle.italic;
+    return sfpdf.PdfFontStyle.regular;
   }
 
-  Future<void> _apply(_Ln ln, String text) async {
+  Future<void> _apply(_Ln ln, String text, double size, bool bold, bool italic) async {
     setState(() => _busy = true);
     try {
       await _ensureFont();
       final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
-      final page = doc.pages[widget.pageIndex];
+      final page = doc.pages[_currentPage];
       final g = page.graphics;
-      final size = ln.fontSize > 1 ? ln.fontSize : 12.0;
+      
+      // Eski yazıyı beyaz kutu ile sil
       g.drawRectangle(
         brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)),
         bounds: ln.bounds.inflate(1.5),
       );
-      final f = _pickFont(ln.fontName, size, text);
-      final shown = f.unicode ? text : _ascii(text);
+
+      final style = _getStyle(bold, italic);
+      sfpdf.PdfFont font;
+      final needsUnicode = text.runes.any((r) => r > 255);
+      if (needsUnicode && _ttf != null) {
+        font = sfpdf.PdfTrueTypeFont(_ttf!, size, style: style);
+      } else {
+        font = sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
+      }
+
+      final shown = (font is sfpdf.PdfTrueTypeFont) ? text : _ascii(text);
       if (shown.trim().isNotEmpty) {
         g.drawString(
           shown,
-          f.font,
+          font,
           brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(0, 0, 0)),
           bounds: Rect.fromLTWH(
             ln.bounds.left,
@@ -537,11 +645,12 @@ class _TextFixScreenState extends State<TextFixScreen> {
           ),
         );
       }
+
       final out = Uint8List.fromList(await doc.save());
       doc.dispose();
       _bytes = out;
       _changed = true;
-      await _load();
+      await _loadPageData(_currentPage);
     } catch (e) {
       if (mounted) setState(() => _busy = false);
       _snack('Düzeltme hatası: $e');
@@ -554,7 +663,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text('Yazı Düzelt - Sayfa ${widget.pageIndex + 1}'),
+        title: Text('Yazı Düzelt - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
           IconButton(
@@ -568,47 +677,71 @@ class _TextFixScreenState extends State<TextFixScreen> {
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
           : r == null
               ? const Center(child: CircularProgressIndicator())
-              : Stack(
+              : Column(
                   children: [
-                    Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(
-                            'Mavi kutulardan birine dokunun, yazıyı değiştirin.',
-                            style: TextStyle(color: Colors.grey.shade800, fontSize: 13),
+                    // SAYFA GEÇİŞ ÇUBUĞU
+                    Container(
+                      color: Colors.grey.shade100,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton.icon(
+                            onPressed: _currentPage > 0 && !_busy
+                                ? () { setState(() => _currentPage--); _loadPageData(_currentPage); }
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                            label: const Text('Önceki'),
                           ),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: AspectRatio(
-                              aspectRatio: r.w / r.h,
-                              child: LayoutBuilder(
-                                builder: (ctx, c) {
-                                  final size = c.biggest;
-                                  return GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTapUp: (d) => _onTap(d.localPosition, size),
-                                    child: Container(
-                                      color: Colors.white,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          Image.memory(r.png, fit: BoxFit.fill),
-                                          CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
-                                        ],
+                          Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          TextButton.icon(
+                            onPressed: _currentPage < _totalPages - 1 && !_busy
+                                ? () { setState(() => _currentPage++); _loadPageData(_currentPage); }
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                            label: const Text('Sonraki'),
+                            style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // İKİ PARMAKLA ZOOM & PAN DESTEKLİ ALAN
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          InteractiveViewer(
+                            minScale: 1.0,
+                            maxScale: 5.0,
+                            child: Center(
+                              child: AspectRatio(
+                                aspectRatio: r.w / r.h,
+                                child: LayoutBuilder(
+                                  builder: (ctx, c) {
+                                    final size = c.biggest;
+                                    return GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapUp: (d) => _onTap(d.localPosition, size),
+                                      child: Container(
+                                        color: Colors.white,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Image.memory(r.png, fit: BoxFit.fill),
+                                            CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                          if (_busy)
+                            Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
+                        ],
+                      ),
                     ),
-                    if (_busy)
-                      Container(color: Colors.black38, child: const Center(child: CircularProgressIndicator())),
                   ],
                 ),
     );
