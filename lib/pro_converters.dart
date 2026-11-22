@@ -52,9 +52,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       _msg('Hata: $e');
       return null;
     } finally {
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
     }
   }
 
@@ -79,6 +77,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           initialBytes: bytes,
           title: name,
           sourceFile: file,
+          displayFile: file,
         ),
       ),
     );
@@ -92,8 +91,6 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       ShareParams(files: [XFile(f.path)], subject: fileName),
     );
   }
-
-  // ---------- 1. EXCEL / CSV -> PDF (TABLO) ----------
 
   List<List<String>> _parseCsv(String content) {
     final rows = <List<String>>[];
@@ -150,42 +147,29 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
   }
 
   Future<void> _excelCsvToPdf() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['xlsx', 'csv'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['xlsx', 'csv']);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
     final isXlsx = name.toLowerCase().endsWith('.xlsx');
 
     final out = await _busy('Tablo PDF\'e dönüştürülüyor...', () async {
-      final List<List<String>> rows = isXlsx
-          ? _parseXlsxRows(bytes)
-          : _parseCsv(utf8.decode(bytes, allowMalformed: true));
+      final List<List<String>> rows = isXlsx ? _parseXlsxRows(bytes) : _parseCsv(utf8.decode(bytes, allowMalformed: true));
       if (rows.isEmpty) throw Exception('Tabloda veri bulunamadı.');
 
       int maxCols = 0;
-      for (final r in rows) {
-        if (r.length > maxCols) maxCols = r.length;
-      }
+      for (final r in rows) { if (r.length > maxCols) maxCols = r.length; }
       if (maxCols == 0) throw Exception('Geçerli sütun bulunamadı.');
 
       final doc = sfpdf.PdfDocument();
       final fontBytes = await _getFontBytes();
       final isLand = maxCols > 5;
       final sec = doc.sections!.add();
-      sec.pageSettings.size = isLand
-          ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width)
-          : sfpdf.PdfPageSize.a4;
+      sec.pageSettings.size = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
       sec.pageSettings.margins.all = 20;
 
-      final font = (fontBytes != null)
-          ? sfpdf.PdfTrueTypeFont(fontBytes, 9)
-          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
-      final headerFont = (fontBytes != null)
-          ? sfpdf.PdfTrueTypeFont(fontBytes, 10, style: sfpdf.PdfFontStyle.bold)
-          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 10, style: sfpdf.PdfFontStyle.bold);
+      final font = (fontBytes != null) ? sfpdf.PdfTrueTypeFont(fontBytes, 9) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
+      final headerFont = (fontBytes != null) ? sfpdf.PdfTrueTypeFont(fontBytes, 10, style: sfpdf.PdfFontStyle.bold) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 10, style: sfpdf.PdfFontStyle.bold);
 
       final grid = sfpdf.PdfGrid();
       grid.columns.add(count: maxCols);
@@ -197,18 +181,14 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
         font: headerFont,
       );
       for (int c = 0; c < maxCols; c++) {
-        headerRow.cells[c].value = (c < rows.first.length && rows.first[c].isNotEmpty)
-            ? rows.first[c]
-            : 'Sütun ${c + 1}';
+        headerRow.cells[c].value = (c < rows.first.length && rows.first[c].isNotEmpty) ? rows.first[c] : 'Sütun ${c + 1}';
       }
 
       for (int r = 1; r < rows.length; r++) {
         final gridRow = grid.rows.add();
         gridRow.style = sfpdf.PdfGridRowStyle(
           font: font,
-          backgroundBrush: (r % 2 == 0)
-              ? sfpdf.PdfSolidBrush(sfpdf.PdfColor(245, 247, 250))
-              : sfpdf.PdfBrushes.white,
+          backgroundBrush: (r % 2 == 0) ? sfpdf.PdfSolidBrush(sfpdf.PdfColor(245, 247, 250)) : sfpdf.PdfBrushes.white,
         );
         for (int c = 0; c < maxCols; c++) {
           gridRow.cells[c].value = c < rows[r].length ? rows[r][c] : '';
@@ -229,13 +209,8 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     await _saveAndOpen(out, '$stem.pdf');
   }
 
-  // ---------- 2. PDF -> EXCEL / CSV ----------
-
   Future<void> _pdfToExcelCsv() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
@@ -261,51 +236,31 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     });
 
     if (csvData == null || csvData.trim().isEmpty) {
-      _msg('PDF içinde ayıklanabilir tablo/liste bulunamadı (taranmış olabilir).');
+      _msg('Tablo bulunamadı.');
       return;
     }
 
     final stem = name.substring(0, name.lastIndexOf('.'));
-    final outBytes = Uint8List.fromList(utf8.encode(csvData));
-    await _shareFile(outBytes, '$stem.csv');
-    _msg('Excel uyumlu CSV hazırlandı ve paylaşıldı.');
+    await _shareFile(Uint8List.fromList(utf8.encode(csvData)), '$stem.csv');
+    _msg('CSV hazırlandı ve paylaşıldı.');
   }
 
-  // ---------- 3. POWERPOINT (.PPTX) -> PDF ----------
-
   Future<void> _pptxToPdf() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pptx'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pptx']);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
 
-    final out = await _busy('Sunum slaytları PDF\'e aktarılıyor...', () async {
+    final out = await _busy('Sunum dönüştürülüyor...', () async {
       final files = DocxUtils.readZip(bytes);
-      final slideFiles = files.keys
-          .where((k) => k.startsWith('ppt/slides/slide') && k.endsWith('.xml'))
-          .toList();
-      if (slideFiles.isEmpty) throw Exception('Sunumda slayt bulunamadı.');
-
-      slideFiles.sort((a, b) {
-        final na = int.tryParse(RegExp(r'\d+').firstMatch(a)?.group(0) ?? '0') ?? 0;
-        final nb = int.tryParse(RegExp(r'\d+').firstMatch(b)?.group(0) ?? '0') ?? 0;
-        return na.compareTo(nb);
-      });
+      final slideFiles = files.keys.where((k) => k.startsWith('ppt/slides/slide') && k.endsWith('.xml')).toList()..sort();
+      if (slideFiles.isEmpty) throw Exception('Slayt bulunamadı.');
 
       final doc = sfpdf.PdfDocument();
       final fontBytes = await _getFontBytes();
-      final titleFont = fontBytes != null
-          ? sfpdf.PdfTrueTypeFont(fontBytes, 18, style: sfpdf.PdfFontStyle.bold)
-          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 18, style: sfpdf.PdfFontStyle.bold);
-      final bodyFont = fontBytes != null
-          ? sfpdf.PdfTrueTypeFont(fontBytes, 12)
-          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 12);
-      final numFont = fontBytes != null
-          ? sfpdf.PdfTrueTypeFont(fontBytes, 9)
-          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
+      final titleFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 18, style: sfpdf.PdfFontStyle.bold) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 18, style: sfpdf.PdfFontStyle.bold);
+      final bodyFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 12) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 12);
+      final numFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 9) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
 
       for (int i = 0; i < slideFiles.length; i++) {
         final xml = utf8.decode(files[slideFiles[i]]!, allowMalformed: true);
@@ -322,46 +277,17 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
         final sz = page.getClientSize();
         final g = page.graphics;
 
-        // Üst başlık şeridi
-        g.drawRectangle(
-          brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(26, 82, 118)),
-          bounds: Rect.fromLTWH(0, 0, sz.width, 70),
-        );
+        g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(26, 82, 118)), bounds: Rect.fromLTWH(0, 0, sz.width, 70));
+        g.drawString(texts.isNotEmpty ? texts.first : 'Slayt ${i + 1}', titleFont, brush: sfpdf.PdfBrushes.white, bounds: Rect.fromLTWH(28, 22, sz.width - 56, 36));
 
-        final title = texts.isNotEmpty ? texts.first : 'Slayt ${i + 1}';
-        g.drawString(
-          title,
-          titleFont,
-          brush: sfpdf.PdfBrushes.white,
-          bounds: Rect.fromLTWH(28, 22, sz.width - 56, 36),
-        );
-
-        // Gövde metinleri / Maddeler (Düzeltildi: bounds positional yapıldı)
         double y = 100;
         for (int ti = 1; ti < texts.length; ti++) {
           if (y > sz.height - 50) break;
-          final line = texts[ti];
-          g.drawEllipse(
-            Rect.fromLTWH(36, y + 5, 5, 5),
-            brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)),
-          );
-          g.drawString(
-            line,
-            bodyFont,
-            brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(40, 40, 40)),
-            bounds: Rect.fromLTWH(50, y, sz.width - 80, 24),
-          );
+          g.drawEllipse(Rect.fromLTWH(36, y + 5, 5, 5), brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)));
+          g.drawString(texts[ti], bodyFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(40, 40, 40)), bounds: Rect.fromLTWH(50, y, sz.width - 80, 24));
           y += 26;
         }
-
-        // Alt bilgi (Düzeltildi: grey fırçası PdfSolidBrush yapıldı)
-        g.drawString(
-          'Slayt ${i + 1} / ${slideFiles.length}',
-          numFont,
-          brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(128, 128, 128)),
-          bounds: Rect.fromLTWH(0, sz.height - 24, sz.width - 24, 18),
-          format: sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.right),
-        );
+        g.drawString('Slayt ${i + 1} / ${slideFiles.length}', numFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(128, 128, 128)), bounds: Rect.fromLTWH(0, sz.height - 24, sz.width - 24, 18), format: sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.right));
       }
 
       final outPdf = Uint8List.fromList(await doc.save());
@@ -374,26 +300,17 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     await _saveAndOpen(out, '$stem.pdf');
   }
 
-  // ---------- 4. HTML / MARKDOWN -> PDF ----------
-
   Future<void> _htmlMdToPdf() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['html', 'htm', 'md', 'txt'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['html', 'htm', 'md', 'txt']);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
 
-    final out = await _busy('Belge PDF\'e dönüştürülüyor...', () async {
+    final out = await _busy('Dönüştürülüyor...', () async {
       String raw = utf8.decode(bytes, allowMalformed: true);
       raw = raw.replaceAll(RegExp(r'<br\s*/?>|</p>|</div>', caseSensitive: false), '\n');
       raw = raw.replaceAll(RegExp(r'<[^>]+>'), '');
-      raw = raw.replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
-      return PdfService.createPdfFromText(
-        title: name.substring(0, name.lastIndexOf('.')),
-        body: raw.trim(),
-      );
+      return PdfService.createPdfFromText(title: name.substring(0, name.lastIndexOf('.')), body: raw.trim());
     });
 
     if (out == null) return;
@@ -401,18 +318,13 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     await _saveAndOpen(out, '$stem.pdf');
   }
 
-  // ---------- 5. PDF -> PDF/A (RESMI ARSIV) ----------
-
   Future<void> _pdfToPdfA() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
 
-    final out = await _busy('PDF/A-1b arşiv standardına dönüştürülüyor...', () async {
+    final out = await _busy('PDF/A standardına dönüştürülüyor...', () async {
       final src = sfpdf.PdfDocument(inputBytes: bytes);
       final outDoc = sfpdf.PdfDocument(conformanceLevel: sfpdf.PdfConformanceLevel.a1b);
       try {
@@ -436,7 +348,6 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     if (out == null) return;
     final stem = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
     await _saveAndOpen(out, '${stem}_PDFA.pdf');
-    _msg('Resmi PDF/A standardına dönüştürüldü.');
   }
 
   Widget _tile(IconData icon, String label, Color color, VoidCallback onTap) {
@@ -447,19 +358,9 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         child: Column(
           children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: color.withValues(alpha: 0.15),
-              child: Icon(icon, color: color),
-            ),
+            CircleAvatar(radius: 26, backgroundColor: color.withValues(alpha: 0.15), child: Icon(icon, color: color)),
             const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text(label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
           ],
         ),
       ),
@@ -475,27 +376,12 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           padding: const EdgeInsets.only(top: 16, bottom: 8),
           child: Row(
             children: [
-              Text(
-                'Gelişmiş Dönüştürücüler',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
+              Text('Gelişmiş Dönüştürücüler', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'İNTERNETSİZ',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green.shade800,
-                  ),
-                ),
+                decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+                child: const Text('PRO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
               ),
             ],
           ),
@@ -506,16 +392,11 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           physics: const NeverScrollableScrollPhysics(),
           childAspectRatio: 0.72,
           children: [
-            _tile(Icons.table_chart_outlined, 'Excel/CSV → PDF',
-                Colors.teal, _excelCsvToPdf),
-            _tile(Icons.grid_on_outlined, 'PDF → Excel/CSV',
-                Colors.green.shade700, _pdfToExcelCsv),
-            _tile(Icons.slideshow_outlined, 'PowerPoint → PDF',
-                Colors.deepOrange, _pptxToPdf),
-            _tile(Icons.code_outlined, 'HTML/MD → PDF',
-                Colors.indigo, _htmlMdToPdf),
-            _tile(Icons.verified_outlined, 'PDF → PDF/A',
-                Colors.blueGrey.shade700, _pdfToPdfA),
+            _tile(Icons.table_chart_outlined, 'Excel/CSV → PDF', Colors.teal, _excelCsvToPdf),
+            _tile(Icons.grid_on_outlined, 'PDF → Excel/CSV', Colors.green.shade700, _pdfToExcelCsv),
+            _tile(Icons.slideshow_outlined, 'PowerPoint → PDF', Colors.deepOrange, _pptxToPdf),
+            _tile(Icons.code_outlined, 'HTML/MD → PDF', Colors.indigo, _htmlMdToPdf),
+            _tile(Icons.verified_outlined, 'PDF → PDF/A', Colors.blueGrey.shade700, _pdfToPdfA),
           ],
         ),
       ],
