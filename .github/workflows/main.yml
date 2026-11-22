@@ -24,14 +24,18 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Paketleri Al
-        run: flutter pub get
-
-      - name: APK Derle
-        run: flutter build apk --release
+      - name: Android Projesini Olustur ve Derle
+        run: |
+          flutter create --platforms=android --org com.pdfmaster --project-name pdf_master build_proj
+          cp pubspec.yaml build_proj/
+          rm -rf build_proj/lib build_proj/test
+          cp -r lib build_proj/
+          cd build_proj
+          flutter pub get
+          flutter build apk --release
 
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v7
         with:
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build_proj/build/app/outputs/flutter-apk/app-release.apk
           archive: false
