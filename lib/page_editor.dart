@@ -18,9 +18,6 @@ Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? passwor
   final singleDoc = sfpdf.PdfDocument();
   try {
     final sp = doc.pages[pageIndex];
-    if (sp.rotation != sfpdf.PdfPageRotateAngle.rotateAngle0) {
-      // Dönen sayfaları da desteklemesi için şimdilik esnetiyoruz
-    }
     final tpl = sp.createTemplate();
     final sec = singleDoc.sections!.add();
     sec.pageSettings.size = tpl.size;
@@ -51,7 +48,7 @@ sfpdf.PdfColor _toPdf(Color c) => sfpdf.PdfColor(
       (c.b * 255).round(),
     );
 
-// ===================== KALEM (SERBEST ÇİZİM + ZOOM) =====================
+// ===================== KALEM (SERBEST ÇİZİM) =====================
 
 class _Stroke {
   final List<Offset> pts;
@@ -113,8 +110,6 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   int _totalPages = 1;
   _Raster? _raster;
   String? _error;
-  
-  // Her sayfanın kendi çizimleri tutulur: { pageIndex: [strokes] }
   final Map<int, List<_Stroke>> _pageStrokes = {};
   _Stroke? _current;
   Color _color = Colors.black;
@@ -165,7 +160,6 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     setState(() => _busy = true);
     try {
       final doc = sfpdf.PdfDocument(inputBytes: widget.bytes, password: widget.password);
-      
       _pageStrokes.forEach((pIdx, strokes) {
         if (strokes.isEmpty || pIdx >= doc.pages.count) return;
         final page = doc.pages[pIdx];
@@ -182,15 +176,10 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
             continue;
           }
           for (int i = 1; i < s.pts.length; i++) {
-            g.drawLine(
-              pen,
-              Offset(s.pts[i - 1].dx * pw, s.pts[i - 1].dy * ph),
-              Offset(s.pts[i].dx * pw, s.pts[i].dy * ph),
-            );
+            g.drawLine(pen, Offset(s.pts[i - 1].dx * pw, s.pts[i - 1].dy * ph), Offset(s.pts[i].dx * pw, s.pts[i].dy * ph));
           }
         }
       });
-
       final out = Uint8List.fromList(await doc.save());
       doc.dispose();
       if (mounted) Navigator.pop(context, out);
@@ -231,7 +220,6 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
-                    // SAYFA GEÇİŞ ÇUBUĞU (Acrobat Tarzı Üst Şerit)
                     Container(
                       color: Colors.grey.shade100,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -239,17 +227,13 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           TextButton.icon(
-                            onPressed: _currentPage > 0 && !_busy
-                                ? () { setState(() => _currentPage--); _loadPage(_currentPage); }
-                                : null,
+                            onPressed: _currentPage > 0 && !_busy ? () { setState(() => _currentPage--); _loadPage(_currentPage); } : null,
                             icon: const Icon(Icons.chevron_left),
                             label: const Text('Önceki'),
                           ),
                           Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
                           TextButton.icon(
-                            onPressed: _currentPage < _totalPages - 1 && !_busy
-                                ? () { setState(() => _currentPage++); _loadPage(_currentPage); }
-                                : null,
+                            onPressed: _currentPage < _totalPages - 1 && !_busy ? () { setState(() => _currentPage++); _loadPage(_currentPage); } : null,
                             icon: const Icon(Icons.chevron_right),
                             label: const Text('Sonraki'),
                             style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
@@ -257,7 +241,6 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                         ],
                       ),
                     ),
-                    // İKİ PARMAKLA BÜYÜTME (InteractiveViewer) DESTEKLİ ÇİZİM ALANI
                     Expanded(
                       child: Stack(
                         children: [
@@ -279,9 +262,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                       },
                                       onPointerMove: (e) {
                                         if (_current == null) return;
-                                        setState(() {
-                                          _current!.pts.add(_norm(e.localPosition, size));
-                                        });
+                                        setState(() { _current!.pts.add(_norm(e.localPosition, size)); });
                                       },
                                       onPointerUp: (e) {
                                         if (_current == null) return;
@@ -306,12 +287,10 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                               ),
                             ),
                           ),
-                          if (_busy)
-                            Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
+                          if (_busy) Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
                         ],
                       ),
                     ),
-                    // ALT KONTROL PANELİ
                     SafeArea(
                       top: false,
                       child: Container(
@@ -332,10 +311,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                       decoration: BoxDecoration(
                                         color: c,
                                         shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: _color == c ? Colors.amber : Colors.grey.shade400,
-                                          width: _color == c ? 3 : 1,
-                                        ),
+                                        border: Border.all(color: _color == c ? Colors.amber : Colors.grey.shade400, width: _color == c ? 3 : 1),
                                       ),
                                     ),
                                   ),
@@ -344,13 +320,8 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                             Row(
                               children: [
                                 const Text('Kalınlık'),
-                                Expanded(
-                                  child: Slider(min: 1, max: 14, value: _width, onChanged: (v) => setState(() => _width = v)),
-                                ),
-                                TextButton(
-                                  onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.clear()),
-                                  child: const Text('Temizle'),
-                                ),
+                                Expanded(child: Slider(min: 1, max: 14, value: _width, onChanged: (v) => setState(() => _width = v))),
+                                TextButton(onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.clear()), child: const Text('Temizle')),
                               ],
                             ),
                           ],
@@ -363,7 +334,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   }
 }
 
-// ===================== YAZI DÜZELT (TÜM SAYFALAR + ZOOM + FONT STİLİ) =====================
+// ===================== YAZI DÜZELT =====================
 
 class _Ln {
   final Rect bounds;
@@ -383,17 +354,9 @@ class _LinesPainter extends CustomPainter {
     final sx = size.width / pageSize.width;
     final sy = size.height / pageSize.height;
     final fill = Paint()..color = const Color(0x221E88E5);
-    final stroke = Paint()
-      ..color = const Color(0x881E88E5)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
+    final stroke = Paint()..color = const Color(0x881E88E5)..style = PaintingStyle.stroke..strokeWidth = 1;
     for (final l in lines) {
-      final r = Rect.fromLTRB(
-        l.bounds.left * sx,
-        l.bounds.top * sy,
-        l.bounds.right * sx,
-        l.bounds.bottom * sy,
-      );
+      final r = Rect.fromLTRB(l.bounds.left * sx, l.bounds.top * sy, l.bounds.right * sx, l.bounds.bottom * sy);
       canvas.drawRect(r, fill);
       canvas.drawRect(r, stroke);
     }
@@ -456,10 +419,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
       final page = doc.pages[idx];
       final size = page.size;
-      final raw = sfpdf.PdfTextExtractor(doc).extractTextLines(
-        startPageIndex: idx,
-        endPageIndex: idx,
-      );
+      final raw = sfpdf.PdfTextExtractor(doc).extractTextLines(startPageIndex: idx, endPageIndex: idx);
       final lines = <_Ln>[];
       for (final l in raw) {
         if (l.text.trim().isEmpty) continue;
@@ -469,17 +429,10 @@ class _TextFixScreenState extends State<TextFixScreen> {
 
       final r = await _rasterPageFast(_bytes, idx, password: widget.password);
       if (mounted) {
-        setState(() {
-          _pageSize = Size(size.width, size.height);
-          _lines = lines;
-          _raster = r;
-          _busy = false;
-        });
+        setState(() { _pageSize = Size(size.width, size.height); _lines = lines; _raster = r; _busy = false; });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() { _error = '$e'; _busy = false; });
-      }
+      if (mounted) setState(() { _error = '$e'; _busy = false; });
     }
   }
 
@@ -498,18 +451,11 @@ class _TextFixScreenState extends State<TextFixScreen> {
       final r = l.bounds.inflate(4);
       if (r.contains(Offset(px, py))) {
         final area = r.width * r.height;
-        if (area < best) {
-          best = area;
-          hit = l;
-        }
+        if (area < best) { best = area; hit = l; }
       }
     }
-    if (hit == null) {
-      _snack('Bu alanda düzenlenebilir yazı algılanamadı.');
-      return;
-    }
+    if (hit == null) { _snack('Bu alanda düzenlenebilir yazı algılanamadı.'); return; }
 
-    // GELİŞMİŞ FONT & METİN DÜZENLEME DİYALOGU
     final ctrl = TextEditingController(text: hit.text);
     double chosenSize = hit.fontSize > 4 ? hit.fontSize : 12.0;
     bool isBold = hit.fontName.toLowerCase().contains('bold');
@@ -525,32 +471,19 @@ class _TextFixScreenState extends State<TextFixScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: ctrl,
-                  autofocus: true,
-                  maxLines: 3,
-                  minLines: 1,
-                  decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Yeni Metin'),
-                ),
+                TextField(controller: ctrl, autofocus: true, maxLines: 3, minLines: 1, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Yeni Metin')),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     const Text('Boyut: '),
-                    Expanded(
-                      child: Slider(
-                        min: 8,
-                        max: 32,
-                        value: chosenSize,
-                        onChanged: (v) => setDlgState(() => chosenSize = v),
-                      ),
-                    ),
+                    Expanded(child: Slider(min: 8, max: 32, value: chosenSize, onChanged: (v) => setDlgState(() => chosenSize = v))),
                     Text('${chosenSize.round()}'),
                   ],
                 ),
                 Row(
                   children: [
                     Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)),
-                    const Text('Kalın (Bold)'),
+                    const Text('Kalın'),
                     const SizedBox(width: 12),
                     Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)),
                     const Text('İtalik'),
@@ -561,10 +494,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, (text: ctrl.text, size: chosenSize, bold: isBold, italic: isItalic)),
-              child: const Text('Uygula'),
-            ),
+            FilledButton(onPressed: () => Navigator.pop(ctx, (text: ctrl.text, size: chosenSize, bold: isBold, italic: isItalic)), child: const Text('Uygula')),
           ],
         ),
       ),
@@ -580,9 +510,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
     try {
       final data = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
       _ttf = data.buffer.asUint8List();
-    } catch (_) {
-      _ttf = null;
-    }
+    } catch (_) { _ttf = null; }
   }
 
   static String _ascii(String t) {
@@ -590,19 +518,15 @@ class _TextFixScreenState extends State<TextFixScreen> {
     final b = StringBuffer();
     for (final rune in t.runes) {
       final ch = String.fromCharCode(rune);
-      if (map.containsKey(ch)) {
-        b.write(map[ch]);
-      } else if (rune <= 255) {
-        b.write(ch);
-      } else {
-        b.write('?');
-      }
+      if (map.containsKey(ch)) { b.write(map[ch]); }
+      else if (rune <= 255) { b.write(ch); }
+      else { b.write('?'); }
     }
     return b.toString();
   }
 
   sfpdf.PdfFontStyle _getStyle(bool bold, bool italic) {
-    if (bold && italic) return sfpdf.PdfFontStyle.boldItalic;
+    if (bold && italic) return sfpdf.PdfFontStyle.bold | sfpdf.PdfFontStyle.italic;
     if (bold) return sfpdf.PdfFontStyle.bold;
     if (italic) return sfpdf.PdfFontStyle.italic;
     return sfpdf.PdfFontStyle.regular;
@@ -615,12 +539,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
       final page = doc.pages[_currentPage];
       final g = page.graphics;
-      
-      // Eski yazıyı beyaz kutu ile sil
-      g.drawRectangle(
-        brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)),
-        bounds: ln.bounds.inflate(1.5),
-      );
+      g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)), bounds: ln.bounds.inflate(1.5));
 
       final style = _getStyle(bold, italic);
       sfpdf.PdfFont font;
@@ -633,17 +552,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
 
       final shown = (font is sfpdf.PdfTrueTypeFont) ? text : _ascii(text);
       if (shown.trim().isNotEmpty) {
-        g.drawString(
-          shown,
-          font,
-          brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(0, 0, 0)),
-          bounds: Rect.fromLTWH(
-            ln.bounds.left,
-            ln.bounds.top,
-            math.max(ln.bounds.width, page.size.width - ln.bounds.left - 8),
-            ln.bounds.height * 4,
-          ),
-        );
+        g.drawString(shown, font, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(0, 0, 0)), bounds: Rect.fromLTWH(ln.bounds.left, ln.bounds.top, math.max(ln.bounds.width, page.size.width - ln.bounds.left - 8), ln.bounds.height * 4));
       }
 
       final out = Uint8List.fromList(await doc.save());
@@ -679,7 +588,6 @@ class _TextFixScreenState extends State<TextFixScreen> {
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
-                    // SAYFA GEÇİŞ ÇUBUĞU
                     Container(
                       color: Colors.grey.shade100,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -687,17 +595,13 @@ class _TextFixScreenState extends State<TextFixScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           TextButton.icon(
-                            onPressed: _currentPage > 0 && !_busy
-                                ? () { setState(() => _currentPage--); _loadPageData(_currentPage); }
-                                : null,
+                            onPressed: _currentPage > 0 && !_busy ? () { setState(() => _currentPage--); _loadPageData(_currentPage); } : null,
                             icon: const Icon(Icons.chevron_left),
                             label: const Text('Önceki'),
                           ),
                           Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
                           TextButton.icon(
-                            onPressed: _currentPage < _totalPages - 1 && !_busy
-                                ? () { setState(() => _currentPage++); _loadPageData(_currentPage); }
-                                : null,
+                            onPressed: _currentPage < _totalPages - 1 && !_busy ? () { setState(() => _currentPage++); _loadPageData(_currentPage); } : null,
                             icon: const Icon(Icons.chevron_right),
                             label: const Text('Sonraki'),
                             style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
@@ -705,7 +609,6 @@ class _TextFixScreenState extends State<TextFixScreen> {
                         ],
                       ),
                     ),
-                    // İKİ PARMAKLA ZOOM & PAN DESTEKLİ ALAN
                     Expanded(
                       child: Stack(
                         children: [
@@ -737,8 +640,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
                               ),
                             ),
                           ),
-                          if (_busy)
-                            Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
+                          if (_busy) Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
                         ],
                       ),
                     ),
