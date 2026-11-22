@@ -216,7 +216,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
       ),
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-          : r == null
+          : r == null || _busy
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
