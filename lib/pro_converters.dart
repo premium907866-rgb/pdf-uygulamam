@@ -336,14 +336,14 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           bounds: Rect.fromLTWH(28, 22, sz.width - 56, 36),
         );
 
-        // Gövde metinleri / Maddeler
+        // Gövde metinleri / Maddeler (Düzeltildi: bounds positional yapıldı)
         double y = 100;
         for (int ti = 1; ti < texts.length; ti++) {
           if (y > sz.height - 50) break;
           final line = texts[ti];
           g.drawEllipse(
+            Rect.fromLTWH(36, y + 5, 5, 5),
             brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)),
-            bounds: Rect.fromLTWH(36, y + 5, 5, 5),
           );
           g.drawString(
             line,
@@ -354,11 +354,11 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           y += 26;
         }
 
-        // Alt bilgi
+        // Alt bilgi (Düzeltildi: grey fırçası PdfSolidBrush yapıldı)
         g.drawString(
           'Slayt ${i + 1} / ${slideFiles.length}',
           numFont,
-          brush: sfpdf.PdfBrushes.grey,
+          brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(128, 128, 128)),
           bounds: Rect.fromLTWH(0, sz.height - 24, sz.width - 24, 18),
           format: sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.right),
         );
@@ -387,7 +387,6 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
 
     final out = await _busy('Belge PDF\'e dönüştürülüyor...', () async {
       String raw = utf8.decode(bytes, allowMalformed: true);
-      // HTML etiketlerini ve Markdown formatını temiz metne çevir
       raw = raw.replaceAll(RegExp(r'<br\s*/?>|</p>|</div>', caseSensitive: false), '\n');
       raw = raw.replaceAll(RegExp(r'<[^>]+>'), '');
       raw = raw.replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
