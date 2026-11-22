@@ -7,8 +7,8 @@ import 'package:share_plus/share_plus.dart';
 // Bu boyuttan buyuk PDF'ler bu hizli goruntuleyicide acilir (bayt).
 const int kBigPdfBytes = 25 * 1024 * 1024;
 
-// Buyuk dosyalar icin akici goruntuleyici: sadece ekrandaki sayfalar cizilir,
-// belleğe tum dosya alinmaz. Alt kisimda kucuk sayfa onizleme seridi vardir.
+// Buyuk dosyalar icin akici goruntuleyici: sadece ekrandaki sayfalar cizilir.
+// Kucuk sayfa onizleme seridi istege baglidir (kaydirma hizi icin kapali baslar).
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
@@ -22,35 +22,39 @@ class BigPdfViewerScreen extends StatefulWidget {
 class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   final PdfViewerController _controller = PdfViewerController();
   final ScrollController _strip = ScrollController();
-  int _page = 1;
-  int _total = 0;
+  final ValueNotifier<int> _page = ValueNotifier<int>(1);
+  final ValueNotifier<int> _total = ValueNotifier<int>(0);
+  bool _showStrip = false;
 
   static const double _thumbExtent = 72;
 
   @override
   void dispose() {
     _strip.dispose();
+    _page.dispose();
+    _total.dispose();
     super.dispose();
   }
 
   Future<void> _go(int n) async {
     var page = n;
-    if (_total > 0) page = page.clamp(1, _total);
+    if (_total.value > 0) page = page.clamp(1, _total.value);
     if (page < 1) page = 1;
     await _controller.goToPage(pageNumber: page);
   }
 
   void _onPage(int? p) {
     if (p == null || !mounted) return;
-    setState(() => _page = p);
-    if (_strip.hasClients) {
+    _page.value = p;
+    if (_total.value == 0) {
+      try {
+        _total.value = _controller.pageCount;
+      } catch (_) {}
+    }
+    if (_showStrip && _strip.hasClients) {
       final target = ((p - 1) * _thumbExtent - 100)
           .clamp(0.0, _strip.position.maxScrollExtent);
-      _strip.animateTo(
-        target,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
+      _strip.jumpTo(target);
     }
   }
 
@@ -59,7 +63,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final value = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Sayfaya Git (1 - $_total)'),
+        title: Text('Sayfaya Git (1 - ${_total.value})'),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -100,11 +104,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       widget.file.path,
       builder: (context, document) {
         final n = document?.pages.length ?? 0;
-        if (n != _total) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _total != n) setState(() => _total = n);
-          });
-        }
         return SizedBox(
           height: 96,
           child: ListView.builder(
@@ -114,18 +113,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             itemCount: n,
             itemBuilder: (context, i) {
-              final selected = (i + 1) == _page;
               return GestureDetector(
                 onTap: () => _go(i + 1),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
-                    border: Border.all(
-                      color: selected
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.white24,
-                      width: selected ? 2.5 : 1,
-                    ),
+                    border: Border.all(color: Colors.white24),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Column(
@@ -137,10 +130,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                           alignment: Alignment.center,
                         ),
                       ),
-                      Text(
-                        '${i + 1}',
-                        style: const TextStyle(fontSize: 10),
-                      ),
+                      Text('${i + 1}', style: const TextStyle(fontSize: 10)),
                     ],
                   ),
                 ),
@@ -164,17 +154,30 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               style: const TextStyle(fontSize: 16),
               overflow: TextOverflow.ellipsis,
             ),
-            Text(
-              _total > 0 ? 'Sayfa $_page / $_total' : 'Yükleniyor...',
-              style: Theme.of(context).textTheme.bodySmall,
+            ValueListenableBuilder<int>(
+              valueListenable: _page,
+              builder: (context, page, _) => ValueListenableBuilder<int>(
+                valueListenable: _total,
+                builder: (context, total, _) => Text(
+                  total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
+            tooltip: 'Önizlemeler',
+            icon: Icon(
+              _showStrip ? Icons.view_carousel : Icons.view_carousel_outlined,
+            ),
+            onPressed: () => setState(() => _showStrip = !_showStrip),
+          ),
+          IconButton(
             tooltip: 'Sayfaya Git',
             icon: const Icon(Icons.pin_outlined),
-            onPressed: _total > 0 ? _jumpDialog : null,
+            onPressed: _jumpDialog,
           ),
           IconButton(
             tooltip: 'Paylaş',
@@ -185,15 +188,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ),
       body: Column(
         children: [
-          Container(
-            width: double.infinity,
-            color: Colors.amber.withValues(alpha: 0.15),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: const Text(
-              'Büyük dosya modu: hızlı okuma. Düzenleme araçları kapalı.',
-              style: TextStyle(fontSize: 11),
-            ),
-          ),
           Expanded(
             child: PdfViewer.file(
               widget.file.path,
@@ -201,7 +195,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               params: PdfViewerParams(onPageChanged: _onPage),
             ),
           ),
-          SafeArea(top: false, child: _thumbStrip()),
+          if (_showStrip) SafeArea(top: false, child: _thumbStrip()),
         ],
       ),
     );
