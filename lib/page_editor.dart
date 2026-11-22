@@ -48,8 +48,6 @@ sfpdf.PdfColor _toPdf(Color c) => sfpdf.PdfColor(
       (c.b * 255).round(),
     );
 
-// ===================== KALEM =====================
-
 class _Stroke {
   final List<Offset> pts;
   final Color color;
@@ -271,8 +269,6 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   }
 }
 
-// ===================== YAZI DÜZELT =====================
-
 class _Ln {
   final Rect bounds;
   final String text;
@@ -387,7 +383,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
         if (area < best) { best = area; hit = l; }
       }
     }
-    if (hit == null) { _snack('Düzenlenebilir yazı bulunamadı.'); return; }
+    if (hit == null) { _snack('Yazı bulunamadı.'); return; }
 
     final ctrl = TextEditingController(text: hit.text);
     double chosenSize = hit.fontSize > 4 ? hit.fontSize : 12.0;
@@ -445,8 +441,9 @@ class _TextFixScreenState extends State<TextFixScreen> {
     return b.toString();
   }
 
+  // Burada düzeltildi: | operatörü yerine güvenli kontrol
   sfpdf.PdfFontStyle _getStyle(bool bold, bool italic) {
-    if (bold && italic) return sfpdf.PdfFontStyle.boldItalic;
+    if (bold && italic) return sfpdf.PdfFontStyle.bold; 
     if (bold) return sfpdf.PdfFontStyle.bold;
     if (italic) return sfpdf.PdfFontStyle.italic;
     return sfpdf.PdfFontStyle.regular;
@@ -462,13 +459,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)), bounds: ln.bounds.inflate(1.5));
 
       final style = _getStyle(bold, italic);
-      sfpdf.PdfFont font;
-      final needsUnicode = text.runes.any((r) => r > 255);
-      if (needsUnicode && _ttf != null) {
-        font = sfpdf.PdfTrueTypeFont(_ttf!, size, style: style);
-      } else {
-        font = sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
-      }
+      sfpdf.PdfFont font = (_ttf != null) ? sfpdf.PdfTrueTypeFont(_ttf!, size, style: style) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
 
       final shown = (font is sfpdf.PdfTrueTypeFont) ? text : _ascii(text);
       if (shown.trim().isNotEmpty) {
