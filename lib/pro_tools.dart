@@ -12,6 +12,365 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'pro_tools.dart'; // Döngüsel referans önlemi için self import
+
+// ==================== PRO SAYFA STÜDYOSU EKRANI ====================
+
+class _StudioPage {
+  final String id;
+  final int? srcDocIndex;
+  final int srcPageIndex;
+  final Uint8List? thumb;
+  int turns = 0;
+  bool selected = false;
+
+  _StudioPage({
+    required this.id,
+    required this.srcDocIndex,
+    required this.srcPageIndex,
+    required this.thumb,
+  });
+}
+
+class ProPageOrganizerScreen extends StatefulWidget {
+  final Uint8List bytes;
+  final String name;
+
+  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name});
+
+  @override
+  State<ProPageOrganizerScreen> createState() => _ProPageOrganizerScreenState();
+}
+
+class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+  final List<Uint8List> _sources = [];
+  final List<_StudioPage> _pages = [];
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _sources.add(widget.bytes);
+    _loadSource(0, widget.bytes);
+  }
+
+  Future<void> _loadSource(int docIdx, Uint8List bytes) async {
+    try {
+      int p = 0;
+      await for (final page in Printing.raster(bytes, dpi: 36)) {
+        _pages.add(
+          _StudioPage(
+            id: 'doc_${docIdx}_page_$p',
+            srcDocIndex: docIdx,
+            srcPageIndex: p,
+            thumb: await page.toPng(),
+          ),
+        );
+        p++;
+        if (p % 4 == 0 && mounted) setState(() => _loading = false);
+      }
+      if (mounted) setState(() { _loading = false; if (_pages.isEmpty) _error = 'Sayfalar okunamadı.'; });
+    } catch (e) {
+      if (mounted) setState(() { _loading = false; _error = 'Sayfalar okunamadı: $e'; });
+    }
+  }
+
+  void _addBlankPage() {
+    setState(() {
+      _pages.add(_StudioPage(
+        id: 'blank_${DateTime.now().millisecondsSinceEpoch}',
+        srcDocIndex: null,
+        srcPageIndex: 0,
+        thumb: null,
+      ));
+    });
+  }
+
+  Future<void> _addAnotherPdf() async {
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+    if (picked == null) return;
+    setState(() => _loading = true);
+    final bytes = await picked.readAsBytes();
+    final idx = _sources.length;
+    _sources.add(bytes);
+    await _loadSource(idx, bytes);
+  }
+
+  void _deletePageAt(int index) {
+    if (_pages.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Son sayfa silinemez.')));
+      return;
+    }
+    setState(() { _pages.removeAt(index); });
+  }
+
+  Future<void> _movePageDirectly(int fromIndex) async {
+    final ctrl = TextEditingController(text: '${fromIndex + 1}');
+    final targetStr = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${fromIndex + 1}. Sayfayı Taşı'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Hedef Sıra (1 - ${_pages.length})',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Taşı')),
+        ],
+      ),
+    );
+
+    final target = int.tryParse(targetStr ?? '');
+    if (target != null && target >= 1 && target <= _pages.length && target - 1 != fromIndex) {
+      setState(() {
+        final item = _pages.removeAt(fromIndex);
+        _pages.insert(target - 1, item);
+      });
+    }
+  }
+
+  Future<Uint8List> _compile(List<_StudioPage> list) async {
+    final openDocs = <int, sfpdf.PdfDocument>{};
+    final out = sfpdf.PdfDocument();
+    try {
+      for (final item in list) {
+        if (item.srcDocIndex == null) {
+          final sec = out.sections!.add();
+          sec.pageSettings.size = sfpdf.PdfPageSize.a4;
+          sec.pageSettings.margins.all = 0;
+          final page = sec.pages.add();
+          page.rotation = sfpdf.PdfPageRotateAngle.values[item.turns % 4];
+        } else {
+          final dIdx = item.srcDocIndex!;
+          openDocs[dIdx] ??= sfpdf.PdfDocument(inputBytes: _sources[dIdx]);
+          final srcPage = openDocs[dIdx]!.pages[item.srcPageIndex];
+          final tpl = srcPage.createTemplate();
+          final sec = out.sections!.add();
+          sec.pageSettings.size = tpl.size;
+          sec.pageSettings.margins.all = 0;
+          final page = sec.pages.add();
+          page.graphics.drawPdfTemplate(tpl, Offset.zero);
+          page.rotation = sfpdf.PdfPageRotateAngle.values[(srcPage.rotation.index + item.turns) % 4];
+        }
+      }
+      return Uint8List.fromList(await out.save());
+    } finally {
+      for (final d in openDocs.values) { d.dispose(); }
+      out.dispose();
+    }
+  }
+
+  Future<void> _save({required bool onlySelected}) async {
+    final targets = onlySelected ? _pages.where((e) => e.selected).toList() : _pages;
+    if (targets.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      final outBytes = await _compile(targets);
+      var stem = widget.name;
+      if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
+      final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';
+      final file = await PdfService.saveBytesToLibrary(outBytes, outName);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      await Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProPdfViewerScreen(
+            initialBytes: outBytes,
+            title: outName,
+            sourceFile: file,
+            displayFile: file,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kaydetme hatası: $e')));
+    }
+  }
+
+  Widget _buildCardContent(int i, _StudioPage e) {
+    return Card(
+      elevation: 2,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: e.selected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
+          width: e.selected ? 2.5 : 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                InkWell(
+                  onTap: () => _movePageDirectly(i),
+                  borderRadius: BorderRadius.circular(4),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Row(
+                      children: [
+                        Text('S.${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+                        const Icon(Icons.arrow_drop_down, size: 16, color: Colors.black54),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: () => setState(() => e.selected = !e.selected),
+                  child: Icon(
+                    e.selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: e.selected ? Theme.of(context).colorScheme.primary : Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => e.selected = !e.selected),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Container(
+                  color: Colors.white,
+                  child: e.thumb == null
+                      ? Container(color: Colors.grey.shade100, child: const Center(child: Text('Boş A4', style: TextStyle(color: Colors.grey))))
+                      : RotatedBox(quarterTurns: e.turns, child: Image.memory(e.thumb!, fit: BoxFit.contain)),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(10))),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                IconButton(
+                  tooltip: '90° Döndür',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.rotate_right, size: 20, color: Colors.black87),
+                  onPressed: () => setState(() => e.turns = (e.turns + 1) % 4),
+                ),
+                IconButton(
+                  tooltip: 'Sayfayı Sil',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                  onPressed: () => _deletePageAt(i),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedCount = _pages.where((e) => e.selected).length;
+    return Scaffold(
+      backgroundColor: const Color(0xFF1E1E1E),
+      appBar: AppBar(
+        title: Text('Sayfa Stüdyosu (${_pages.length})'),
+        actions: [
+          if (!_loading && _error == null && selectedCount > 0)
+            TextButton(
+              onPressed: _saving ? null : () => _save(onlySelected: true),
+              child: Text('Seçili ($selectedCount)', style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          if (!_loading && _error == null)
+            IconButton(
+              tooltip: 'Tümünü Kaydet',
+              icon: _saving ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.check),
+              onPressed: _saving ? null : () => _save(onlySelected: false),
+            ),
+        ],
+      ),
+      bottomNavigationBar: _loading || _error != null
+          ? null
+          : SafeArea(
+              child: Container(
+                color: const Color(0xFF141414),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: _addBlankPage,
+                        icon: const Icon(Icons.note_add_outlined),
+                        label: const Text('Boş Sayfa'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _addAnotherPdf,
+                        icon: const Icon(Icons.library_add_outlined),
+                        label: const Text('PDF Ekle'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white))))
+              : GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.68,
+                  ),
+                  itemCount: _pages.length,
+                  itemBuilder: (_, i) {
+                    final e = _pages[i];
+                    return LongPressDraggable<int>(
+                      key: ValueKey(e.id),
+                      data: i,
+                      feedback: Material(
+                        elevation: 10,
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(width: 140, height: 195, child: _buildCardContent(i, e)),
+                      ),
+                      childWhenDragging: Opacity(opacity: 0.25, child: _buildCardContent(i, e)),
+                      child: DragTarget<int>(
+                        onWillAcceptWithDetails: (details) => details.data != i,
+                        onAcceptWithDetails: (details) {
+                          final from = details.data;
+                          setState(() {
+                            final item = _pages.removeAt(from);
+                            _pages.insert(i, item);
+                          });
+                        },
+                        builder: (ctx, candidates, rejects) => _buildCardContent(i, e),
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+// ==================== PRO ARAÇLAR BÖLÜMÜ ====================
 
 class ProToolsSection extends StatefulWidget {
   const ProToolsSection({super.key});
