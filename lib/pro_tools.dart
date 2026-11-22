@@ -964,6 +964,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
   final List<Uint8List> _sources = [];
   final List<_StudioPage> _pages = [];
   bool _loading = true;
+  bool _loadingMore = false;
   bool _saving = false;
   String? _error;
 
@@ -975,9 +976,10 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
   }
 
   Future<void> _loadSource(int docIdx, Uint8List bytes) async {
+    if (mounted) setState(() => _loadingMore = true);
     try {
       int p = 0;
-      await for (final page in Printing.raster(bytes, dpi: 45)) {
+      await for (final page in Printing.raster(bytes, dpi: 36)) {
         _pages.add(
           _StudioPage(
             srcDocIndex: docIdx,
@@ -986,10 +988,14 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
           ),
         );
         p++;
+        if (mounted && p % 3 == 0) {
+          setState(() => _loading = false);
+        }
       }
       if (!mounted) return;
       setState(() {
         _loading = false;
+        _loadingMore = false;
         if (_pages.isEmpty) {
           _error = 'Sayfalar okunamadı. PDF şifreli olabilir.';
         }
@@ -998,7 +1004,8 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Sayfalar okunamadı: $e';
+        _loadingMore = false;
+        if (_pages.isEmpty) _error = 'Sayfalar okunamadı: $e';
       });
     }
   }
@@ -1015,7 +1022,6 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
       allowedExtensions: ['pdf'],
     );
     if (picked == null) return;
-    setState(() => _loading = true);
     final bytes = await picked.readAsBytes();
     final idx = _sources.length;
     _sources.add(bytes);
@@ -1151,42 +1157,134 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
                     child: Text(_error!, textAlign: TextAlign.center),
                   ),
                 )
-              : GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.68,
-                  ),
-                  itemCount: _pages.length,
-                  itemBuilder: (_, i) {
-                    final e = _pages[i];
-                    return GestureDetector(
-                      onTap: () => setState(() => e.selected = !e.selected),
-                      child: Card(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(
-                            color: e.selected
-                                ? Theme.of(context).colorScheme.primary
-                                : Colors.grey.shade300,
-                            width: e.selected ? 2.5 : 1,
-                          ),
+              : Column(
+                  children: [
+                    if (_loadingMore) const LinearProgressIndicator(minHeight: 2),
+                    Expanded(
+                      child: GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.68,
                         ),
-                        child: Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              child: Row(
+                        itemCount: _pages.length,
+                        itemBuilder: (_, i) {
+                          final e = _pages[i];
+                          final selIcon = e.selected
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked;
+                          final selColor = e.selected
+                              ? Theme.of(context).colorScheme.primary
+                              : Colors.grey;
+                          return GestureDetector(
+                            onTap: () =>
+                                setState(() => e.selected = !e.selected),
+                            child: Card(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: e.selected
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.grey.shade300,
+                                  width: e.selected ? 2.5 : 1,
+                                ),
+                              ),
+                              child: Column(
                                 children: [
-                                  Text(
-                                    'S.${i + 1}',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          'S.${i + 1}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12),
+                                        ),
+                                        const Spacer(),
+                                        Icon(selIcon,
+                                            size: 18, color: selColor),
+                                      ],
+                                    ),
                                   ),
-                                  const Spacer(),
-                                  Icon(
-                                    e.selected
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(6),
+                                      child: e.thumb == null
+                                          ? Container(
+                                              color: Colors.grey.shade100,
+                                              child: const Center(
+                                                child: Text('Boş A4',
+                                                    style: TextStyle(
+                                                        color: Colors.grey)),
+                                              ),
+                                            )
+                                          : RotatedBox(
+                                              quarterTurns: e.turns,
+                                              child: Image.memory(e.thumb!,
+                                                  fit: BoxFit.contain),
+                                            ),
+                                    ),
+                                  ),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
+                                    children: [
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.arrow_back,
+                                            size: 18),
+                                        onPressed: i > 0
+                                            ? () => setState(() {
+                                                  final item =
+                                                      _pages.removeAt(i);
+                                                  _pages.insert(i - 1, item);
+                                                })
+                                            : null,
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.rotate_right,
+                                            size: 18),
+                                        onPressed: () => setState(
+                                            () => e.turns = (e.turns + 1) % 4),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 18),
+                                        onPressed: _pages.length > 1
+                                            ? () => setState(
+                                                () => _pages.removeAt(i))
+                                            : null,
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(Icons.arrow_forward,
+                                            size: 18),
+                                        onPressed: i < _pages.length - 1
+                                            ? () => setState(() {
+                                                  final item =
+                                                      _pages.removeAt(i);
+                                                  _pages.insert(i + 1, item);
+                                                })
+                                            : null,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}
