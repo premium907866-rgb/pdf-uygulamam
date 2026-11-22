@@ -8,12 +8,10 @@ rm -rf build_proj/lib build_proj/test
 cp -r lib build_proj/
 sed -i 's/StickyNoteAnnotation(/StickyNoteAnnotation(icon: PdfStickyNoteIcon.comment, /g' build_proj/lib/main.dart
 
-# Gorunturuye Kalem / Yazi Duzelt dugmelerini ekle ve Araclar duzenini degistir
-python3 android_patch/patch_main.py build_proj/lib/main.dart
-python3 android_patch/patch_tools.py build_proj/lib/tools_screen.dart
-sed -i 's/const ProConvertersSection()/ProConvertersSection()/' build_proj/lib/tools_screen.dart
-python3 android_patch/patch_editor.py build_proj/lib/page_editor.dart || echo "page_editor yamasi atlandi"
-python3 android_patch/patch_night.py build_proj/lib/main.dart build_proj/lib/pro_viewer.dart || true
+# Tolerant yamalar: tutmazsa dosya oldugu gibi kalir
+python3 android_patch/patch_viewer.py build_proj/lib/pro_viewer.dart || echo "viewer yamasi atlandi"
+python3 android_patch/patch_night.py build_proj/lib/pro_viewer.dart || true
+python3 android_patch/patch_perf.py build_proj/lib/main.dart || echo "perf yamasi atlandi"
 
 mkdir -p build_proj/assets/fonts
 curl -fsSL "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Regular.ttf" -o build_proj/assets/fonts/Roboto-Regular.ttf || true
