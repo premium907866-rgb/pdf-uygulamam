@@ -5,6 +5,10 @@ import sys
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 
+IMP = "import 'pro_tools.dart';\n"
+assert s.count(IMP) == 1, 'pro_tools importu bulunamadi'
+s = s.replace(IMP, IMP + "import 'pro_converters.dart';\n")
+
 START = "              _section('Dönüştür', [\n"
 END = "            ],\n          ),\n          if (_loading)"
 assert s.count(START) == 1, 'Baslangic yeri bulunamadi'
@@ -81,6 +85,7 @@ NEW = r"""              _section('PDF Düzenle', [
                 _ToolItem(Icons.text_snippet_outlined, 'Metinden PDF\'ye',
                     Colors.amber.shade800, _textToPdf),
               ]),
+              const ProConvertersSection(),
               _section('Diğer', [
                 _ToolItem(Icons.file_download_outlined, 'Dosyaları içe aktarın',
                     Colors.blue, _importFiles),
