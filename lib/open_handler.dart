@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'docx_utils.dart';
-import 'main.dart' show PdfService, PdfViewerScreen;
+import 'main.dart' show PdfService;
+import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'xlsx_utils.dart';
 
 /// Baska uygulamalardan ("Birlikte ac") gelen dosyalari acar.
@@ -36,6 +37,19 @@ class OpenHandler {
 
   static Future<void> open(BuildContext context, String path, String name) async {
     try {
+      if (name.toLowerCase().endsWith('.pdf')) {
+        if (!context.mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ProPdfViewerScreen(
+              title: name,
+              displayFile: File(path),
+            ),
+          ),
+        );
+        return;
+      }
       final Uint8List bytes = await File(path).readAsBytes();
       if (!context.mounted) return;
       await openBytes(context, bytes, name);
@@ -82,7 +96,7 @@ class OpenHandler {
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PdfViewerScreen(
+          builder: (_) => ProPdfViewerScreen(
             initialBytes: pdfBytes,
             title: title,
             sourceFile: saved,
