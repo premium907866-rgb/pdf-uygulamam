@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'main.dart' show PdfService, PdfViewerScreen;
+import 'main.dart' show PdfService;
+import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'pro_viewer_ops.dart' show ProViewerOps;
 import 'open_handler.dart';
 
 class _QuickTool {
@@ -136,7 +138,7 @@ class _HomePageState extends State<HomePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PdfViewerScreen(
+        builder: (_) => ProPdfViewerScreen(
           initialBytes: bytes,
           title: title,
           sourceFile: sourceFile,
@@ -147,17 +149,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openInfo(_PdfInfo info) async {
-    setState(() => _loading = true);
-    try {
-      final bytes = await info.file.readAsBytes();
-      if (!mounted) return;
-      setState(() => _loading = false);
-      await _openViewer(bytes, info.name, sourceFile: info.file);
-    } catch (e) {
-      _showMsg('Dosya acilamadi: $e');
-    } finally {
-      if (mounted && _loading) setState(() => _loading = false);
-    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProPdfViewerScreen(
+          title: info.name,
+          sourceFile: info.file,
+        ),
+      ),
+    );
+    await _refreshLibrary();
   }
 
   Future<void> _pickAndOpenPdf() async {
@@ -166,6 +167,21 @@ class _HomePageState extends State<HomePage> {
       allowedExtensions: ['pdf'],
     );
     if (picked == null) return;
+    final path = picked.path;
+    if (path != null && path.isNotEmpty && await File(path).exists()) {
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProPdfViewerScreen(
+            title: picked.name,
+            displayFile: File(path),
+          ),
+        ),
+      );
+      await _refreshLibrary();
+      return;
+    }
 
     setState(() => _loading = true);
     try {
@@ -186,6 +202,16 @@ class _HomePageState extends State<HomePage> {
       allowedExtensions: ['pdf', 'docx', 'xlsx', 'txt'],
     );
     if (picked == null) return;
+    final path = picked.path;
+    if (path != null &&
+        path.isNotEmpty &&
+        picked.name.toLowerCase().endsWith('.pdf') &&
+        await File(path).exists()) {
+      if (!mounted) return;
+      await OpenHandler.open(context, path, picked.name);
+      await _refreshLibrary();
+      return;
+    }
 
     setState(() => _loading = true);
     try {
@@ -352,7 +378,7 @@ class _HomePageState extends State<HomePage> {
       for (final f in files) {
         bytesList.add(await f.readAsBytes());
       }
-      final merged = await PdfService.mergePdfs(bytesList);
+      final merged = await ProViewerOps.merge(bytesList);
       final name = 'Birlestirilmis_${DateTime.now().millisecondsSinceEpoch}.pdf';
       final saved = await PdfService.saveBytesToLibrary(merged, name);
       if (!mounted) return;
@@ -376,7 +402,7 @@ class _HomePageState extends State<HomePage> {
     setState(() => _loading = true);
     try {
       final orig = await picked.readAsBytes();
-      final comp = await PdfService.compressPdf(orig);
+      final comp = await ProViewerOps.compress(orig, null);
       final beforeKb = (orig.length / 1024).toStringAsFixed(1);
       final afterKb = (comp.length / 1024).toStringAsFixed(1);
       final name = 'Sikistirilmis_${picked.name}';
