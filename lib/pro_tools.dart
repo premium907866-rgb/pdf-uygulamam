@@ -13,8 +13,6 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 
-// ==================== PRO ARACLAR BOLUMU ====================
-
 class ProToolsSection extends StatefulWidget {
   const ProToolsSection({super.key});
 
@@ -59,10 +57,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
   }
 
   Future<({String name, Uint8List bytes})?> _pickPdf() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
     if (picked == null) return null;
     final bytes = await picked.readAsBytes();
     return (name: picked.name as String, bytes: bytes);
@@ -126,22 +121,13 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     try {
       graphics.drawString(toDraw, font, brush: brush, bounds: bounds, format: format);
     } catch (_) {
-      graphics.drawString(
-        _asciiSafe(text),
-        sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size),
-        brush: brush,
-        bounds: bounds,
-        format: format,
-      );
+      graphics.drawString(_asciiSafe(text), sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size), brush: brush, bounds: bounds, format: format);
     }
   }
-
-  // ---------- 1. FILIGRAN EKLE ----------
 
   Future<void> _addWatermark() async {
     final p = await _pickPdf();
     if (p == null || !mounted) return;
-
     final textCtrl = TextEditingController(text: 'GİZLİ');
     double opacity = 0.25;
     double angle = -45;
@@ -163,16 +149,11 @@ class _ProToolsSectionState extends State<ProToolsSection> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: textCtrl,
-                  decoration: const InputDecoration(labelText: 'Filigran metni', border: OutlineInputBorder()),
-                ),
+                TextField(controller: textCtrl, decoration: const InputDecoration(labelText: 'Filigran metni', border: OutlineInputBorder())),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
-                  children: ['GİZLİ', 'TASLAK', 'KOPYA', 'ONAYLI']
-                      .map((preset) => ActionChip(label: Text(preset), onPressed: () => setS(() => textCtrl.text = preset)))
-                      .toList(),
+                  children: ['GİZLİ', 'TASLAK', 'KOPYA', 'ONAYLI'].map((preset) => ActionChip(label: Text(preset), onPressed: () => setS(() => textCtrl.text = preset))).toList(),
                 ),
                 const SizedBox(height: 12),
                 const Text('Renk'),
@@ -191,12 +172,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
                 const SizedBox(height: 10),
                 Text('Şeffaflık: ${(opacity * 100).round()}%'),
                 Slider(value: opacity, min: 0.1, max: 0.7, divisions: 6, onChanged: (v) => setS(() => opacity = v)),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Çapraz yerleştir (-45°)'),
-                  value: angle != 0,
-                  onChanged: (v) => setS(() => angle = v ? -45 : 0),
-                ),
+                SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Çapraz yerleştir (-45°)'), value: angle != 0, onChanged: (v) => setS(() => angle = v ? -45 : 0)),
               ],
             ),
           ),
@@ -211,7 +187,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
 
     final label = textCtrl.text.trim();
     final c = colors[colorIndex];
-
     final out = await _busy('Filigran ekleniyor...', () async {
       final fontBytes = await _getFontBytes();
       final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
@@ -239,23 +214,9 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     await _saveAndOpen(out, 'Filigranli_${p.name}');
   }
 
-  // ---------- 2. BUL VE DEGISTIR ----------
-
-  String _replaceAll(String source, String find, String rep, bool matchCase) {
-    if (matchCase) return source.replaceAll(find, rep);
-    final re = RegExp(RegExp.escape(find), caseSensitive: false);
-    return source.replaceAll(re, rep);
-  }
-
-  bool _containsStr(String source, String find, bool matchCase) {
-    if (matchCase) return source.contains(find);
-    return source.toLowerCase().contains(find.toLowerCase());
-  }
-
   Future<void> _findAndReplace() async {
     final p = await _pickPdf();
     if (p == null || !mounted) return;
-
     final findCtrl = TextEditingController();
     final repCtrl = TextEditingController();
     bool matchCase = false;
@@ -272,12 +233,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
               const SizedBox(height: 12),
               TextField(controller: repCtrl, decoration: const InputDecoration(labelText: 'Yeni metin', border: OutlineInputBorder())),
               const SizedBox(height: 8),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Büyük/küçük harf duyarlı'),
-                value: matchCase,
-                onChanged: (v) => setS(() => matchCase = v ?? false),
-              ),
+              CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Büyük/küçük harf duyarlı'), value: matchCase, onChanged: (v) => setS(() => matchCase = v ?? false)),
             ],
           ),
           actions: [
@@ -291,7 +247,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
 
     final find = findCtrl.text;
     final rep = repCtrl.text;
-
     final res = await _busy('Metin aranıyor ve değiştiriliyor...', () async {
       final fontBytes = await _getFontBytes();
       final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
@@ -302,14 +257,12 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           final page = doc.pages[pi];
           final lines = extractor.extractTextLines(startPageIndex: pi, endPageIndex: pi);
           for (final line in lines) {
-            if (!_containsStr(line.text, find, matchCase)) continue;
+            final hasMatch = matchCase ? line.text.contains(find) : line.text.toLowerCase().contains(find.toLowerCase());
+            if (!hasMatch) continue;
             count++;
-            final updatedLine = _replaceAll(line.text, find, rep, matchCase);
+            final updatedLine = matchCase ? line.text.replaceAll(find, rep) : line.text.replaceAll(RegExp(RegExp.escape(find), caseSensitive: false), rep);
             final fSize = (line.fontSize > 4 && line.fontSize < 96) ? line.fontSize : 11.0;
-            page.graphics.drawRectangle(
-              brush: sfpdf.PdfBrushes.white,
-              bounds: Rect.fromLTWH(line.bounds.left - 1, line.bounds.top - 1, line.bounds.width + 2, line.bounds.height + 2),
-            );
+            page.graphics.drawRectangle(brush: sfpdf.PdfBrushes.white, bounds: Rect.fromLTWH(line.bounds.left - 1, line.bounds.top - 1, line.bounds.width + 2, line.bounds.height + 2));
             if (updatedLine.isNotEmpty) {
               _drawSafeText(page.graphics, updatedLine, fontBytes, fSize, brush: sfpdf.PdfBrushes.black, bounds: Rect.fromLTWH(line.bounds.left, line.bounds.top, 0, 0));
             }
@@ -324,19 +277,16 @@ class _ProToolsSectionState extends State<ProToolsSection> {
 
     if (res == null) return;
     if (res.count == 0) {
-      _msg('"$find" bulunamadı (taranmış/resim tabanlı PDF olabilir).');
+      _msg('"$find" bulunamadı.');
       return;
     }
     _msg('${res.count} yerde metin değiştirildi.');
     await _saveAndOpen(res.bytes, 'Duzenlenmis_${p.name}');
   }
 
-  // ---------- 3. SAYFA NUMARASI / BATES ----------
-
   Future<void> _addPageNumbers() async {
     final p = await _pickPdf();
     if (p == null || !mounted) return;
-
     String pos = 'bottom_center';
     String style = 'slash';
     final prefixCtrl = TextEditingController(text: 'BELGE-');
@@ -348,10 +298,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           title: const Text('Sayfa Numarası / Bates'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Konum'),
-              const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: pos,
                 decoration: const InputDecoration(border: OutlineInputBorder()),
@@ -363,8 +310,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
                 onChanged: (v) => setS(() => pos = v ?? 'bottom_center'),
               ),
               const SizedBox(height: 12),
-              const Text('Biçim'),
-              const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: style,
                 decoration: const InputDecoration(border: OutlineInputBorder()),
@@ -375,10 +320,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
                 ],
                 onChanged: (v) => setS(() => style = v ?? 'slash'),
               ),
-              if (style == 'bates') ...[
-                const SizedBox(height: 12),
-                TextField(controller: prefixCtrl, decoration: const InputDecoration(labelText: 'Bates Ön Eki', border: OutlineInputBorder())),
-              ],
             ],
           ),
           actions: [
@@ -400,16 +341,10 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           final page = doc.pages[i];
           final sz = page.getClientSize();
           final n = i + 1;
-          final text = switch (style) {
-            'sayfa' => 'Sayfa $n',
-            'bates' => '${prefixCtrl.text.trim()}${n.toString().padLeft(4, '0')}',
-            _ => '$n / $total',
-          };
+          final text = style == 'sayfa' ? 'Sayfa $n' : (style == 'bates' ? '${prefixCtrl.text.trim()}${n.toString().padLeft(4, '0')}' : '$n / $total');
           final isTop = pos == 'top_right';
           final isCenter = pos == 'bottom_center';
-          final bounds = isCenter
-              ? Rect.fromLTWH(0, sz.height - 28, sz.width, 20)
-              : Rect.fromLTWH(0, isTop ? 12 : sz.height - 28, sz.width - 24, 20);
+          final bounds = isCenter ? Rect.fromLTWH(0, sz.height - 28, sz.width, 20) : Rect.fromLTWH(0, isTop ? 12 : sz.height - 28, sz.width - 24, 20);
           final align = isCenter ? sfpdf.PdfTextAlignment.center : sfpdf.PdfTextAlignment.right;
           _drawSafeText(page.graphics, text, fontBytes, 10, brush: brush, bounds: bounds, format: sfpdf.PdfStringFormat(alignment: align));
         }
@@ -421,8 +356,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     if (out == null) return;
     await _saveAndOpen(out, 'Numarali_${p.name}');
   }
-
-  // ---------- 4. PDF DUZLESTIR (FLATTEN) ----------
 
   Future<void> _flattenPdf() async {
     final p = await _pickPdf();
@@ -440,63 +373,49 @@ class _ProToolsSectionState extends State<ProToolsSection> {
       }
     });
     if (out == null) return;
-    _msg('İmzalar, formlar ve açıklamalar kalıcı olarak sayfaya gömüldü.');
+    _msg('İmzalar ve formlar kalıcı gömüldü.');
     await _saveAndOpen(out, 'Duzlestirilmis_${p.name}');
   }
-
-  // ---------- 5. PRO IZIN KILIDI (AES-256) ----------
 
   Future<void> _proPermissionsLock() async {
     final p = await _pickPdf();
     if (p == null || !mounted) return;
-
     final ownerCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
     bool blockPrint = true;
     bool blockCopy = true;
-    bool blockEdit = true;
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: const Text('Pro İzin Kilidi (AES-256)'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: ownerCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Yönetici (İzin) Şifresi *', border: OutlineInputBorder())),
-                const SizedBox(height: 10),
-                TextField(controller: userCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Açılış Şifresi (isteğe bağlı)', border: OutlineInputBorder())),
-                const SizedBox(height: 8),
-                SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Yazdırmayı engelle'), value: blockPrint, onChanged: (v) => setS(() => blockPrint = v)),
-                SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Metin kopyalamayı engelle'), value: blockCopy, onChanged: (v) => setS(() => blockCopy = v)),
-                SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Düzenlemeyi / yorumu engelle'), value: blockEdit, onChanged: (v) => setS(() => blockEdit = v)),
-              ],
-            ),
+          title: const Text('Pro İzin Kilidi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: ownerCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Yönetici Şifresi *', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Yazdırmayı engelle'), value: blockPrint, onChanged: (v) => setS(() => blockPrint = v)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Metin kopyalamayı engelle'), value: blockCopy, onChanged: (v) => setS(() => blockCopy = v)),
+            ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İptal')),
-            FilledButton(onPressed: () { if (ownerCtrl.text.isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Korumayı Uygula')),
+            FilledButton(onPressed: () { if (ownerCtrl.text.isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Kilitle')),
           ],
         ),
       ),
     );
     if (ok != true || ownerCtrl.text.isEmpty) return;
 
-    final out = await _busy('AES-256 şifreleme uygulanıyor...', () async {
+    final out = await _busy('Şifreleniyor...', () async {
       final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
       try {
         final sec = doc.security;
         sec.algorithm = sfpdf.PdfEncryptionAlgorithm.aesx256Bit;
         sec.ownerPassword = ownerCtrl.text;
-        if (userCtrl.text.isNotEmpty) sec.userPassword = userCtrl.text;
         sec.permissions.clear();
-        final perms = <sfpdf.PdfPermissionsFlags>[];
-        if (!blockPrint) { perms.add(sfpdf.PdfPermissionsFlags.print); perms.add(sfpdf.PdfPermissionsFlags.fullQualityPrint); }
-        if (!blockCopy) perms.add(sfpdf.PdfPermissionsFlags.copyContent);
-        if (!blockEdit) { perms.add(sfpdf.PdfPermissionsFlags.editContent); perms.add(sfpdf.PdfPermissionsFlags.editAnnotations); perms.add(sfpdf.PdfPermissionsFlags.fillFields); }
-        if (perms.isNotEmpty) sec.permissions.addAll(perms);
+        if (!blockPrint) sec.permissions.add(sfpdf.PdfPermissionsFlags.print);
+        if (!blockCopy) sec.permissions.add(sfpdf.PdfPermissionsFlags.copyContent);
         return Uint8List.fromList(await doc.save());
       } finally {
         doc.dispose();
@@ -504,10 +423,8 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     });
     if (out == null) return;
     await PdfService.saveBytesToLibrary(out, 'Korumali_${p.name}');
-    _msg('Korumalı PDF kütüphaneye kaydedildi.');
+    _msg('Korumalı PDF kaydedildi.');
   }
-
-  // ---------- 6. PRO SAYFA STUDIOSU ----------
 
   Future<void> _openProPageStudio() async {
     final p = await _pickPdf();
@@ -518,16 +435,13 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     );
   }
 
-  // ---------- 7. A4'E STANDARTLASTIR ----------
-
   Future<void> _standardizeA4() async {
     final p = await _pickPdf();
     if (p == null) return;
-    final out = await _busy('Sayfalar A4 boyutuna uyarlanıyor...', () async {
+    final out = await _busy('A4 boyutuna uyarlanıyor...', () async {
       final src = sfpdf.PdfDocument(inputBytes: p.bytes);
       final outDoc = sfpdf.PdfDocument();
       try {
-        const margin = 16.0;
         for (int i = 0; i < src.pages.count; i++) {
           final sp = src.pages[i];
           final tpl = sp.createTemplate();
@@ -537,14 +451,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           sec.pageSettings.size = target;
           sec.pageSettings.margins.all = 0;
           final dp = sec.pages.add();
-          final aw = target.width - margin * 2;
-          final ah = target.height - margin * 2;
-          final sx = aw / tpl.size.width;
-          final sy = ah / tpl.size.height;
-          final s = sx < sy ? sx : sy;
-          final dw = tpl.size.width * s;
-          final dh = tpl.size.height * s;
-          dp.graphics.drawPdfTemplate(tpl, Offset((target.width - dw) / 2, (target.height - dh) / 2), Size(dw, dh));
+          dp.graphics.drawPdfTemplate(tpl, Offset.zero, target);
           dp.rotation = sp.rotation;
         }
         return Uint8List.fromList(await outDoc.save());
@@ -557,46 +464,17 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     await _saveAndOpen(out, 'A4_${p.name}');
   }
 
-  // ---------- 8. PDF -> METIN (.TXT) ----------
-
   Future<void> _pdfToTxt() async {
     final p = await _pickPdf();
     if (p == null) return;
     final text = await _busy('Metin çıkarılıyor...', () async => PdfService.extractText(p.bytes));
-    if (text == null) return;
-    if (text.trim().isEmpty) {
-      _msg('Bu PDF içinde seçilebilir metin bulunamadı.');
-      return;
-    }
+    if (text == null || text.trim().isEmpty) return;
     if (!mounted) return;
     final stem = p.name.contains('.') ? p.name.substring(0, p.name.lastIndexOf('.')) : p.name;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$stem.txt'),
-        content: SizedBox(width: double.maxFinite, height: 300, child: SingleChildScrollView(child: SelectableText(text))),
-        actions: [
-          TextButton(onPressed: () { Clipboard.setData(ClipboardData(text: text)); _msg('Panoya kopyalandı.'); }, child: const Text('Kopyala')),
-          TextButton(
-            onPressed: () async {
-              final saved = await FilePicker.saveFile(dialogTitle: 'Kaydet', fileName: '$stem.txt', bytes: Uint8List.fromList(utf8.encode(text)));
-              if (saved != null) _msg('Kaydedildi.');
-            },
-            child: const Text('Kaydet'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final dir = await getTemporaryDirectory();
-              final f = File('${dir.path}/$stem.txt');
-              await f.writeAsString(text, flush: true);
-              await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], subject: '$stem.txt'));
-            },
-            child: const Text('Paylaş'),
-          ),
-        ],
-      ),
-    );
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/$stem.txt');
+    await f.writeAsString(text, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], subject: '$stem.txt'));
   }
 
   Widget _tile(IconData icon, String label, Color color, VoidCallback onTap) {
@@ -625,12 +503,12 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           padding: const EdgeInsets.only(top: 16, bottom: 8),
           child: Row(
             children: [
-              Text('Pro Araçlar (Ücretsiz)', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Text('Pro Araçlar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
-                child: Text('PRO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber.shade900)),
+                child: const Text('PRO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber)),
               ),
             ],
           ),
@@ -652,370 +530,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           ],
         ),
       ],
-    );
-  }
-}
-
-// ==================== PRO SAYFA STUDIOSU (GÜNCELLENMİŞ & DÜZELTİLMİŞ) ====================
-
-class _StudioPage {
-  final String id;
-  final int? srcDocIndex;
-  final int srcPageIndex;
-  final Uint8List? thumb;
-  int turns = 0;
-  bool selected = false;
-
-  _StudioPage({
-    required this.id,
-    required this.srcDocIndex,
-    required this.srcPageIndex,
-    required this.thumb,
-  });
-}
-
-class ProPageOrganizerScreen extends StatefulWidget {
-  final Uint8List bytes;
-  final String name;
-
-  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name});
-
-  @override
-  State<ProPageOrganizerScreen> createState() => _ProPageOrganizerScreenState();
-}
-
-class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
-  final List<Uint8List> _sources = [];
-  final List<_StudioPage> _pages = [];
-  bool _loading = true;
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _sources.add(widget.bytes);
-    _loadSource(0, widget.bytes);
-  }
-
-  Future<void> _loadSource(int docIdx, Uint8List bytes) async {
-    try {
-      int p = 0;
-      await for (final page in Printing.raster(bytes, dpi: 36)) {
-        _pages.add(
-          _StudioPage(
-            id: 'doc_${docIdx}_page_$p',
-            srcDocIndex: docIdx,
-            srcPageIndex: p,
-            thumb: await page.toPng(),
-          ),
-        );
-        p++;
-      }
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        if (_pages.isEmpty) _error = 'Sayfalar okunamadı.';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Sayfalar okunamadı: $e';
-      });
-    }
-  }
-
-  void _addBlankPage() {
-    setState(() {
-      _pages.add(_StudioPage(
-        id: 'blank_${DateTime.now().millisecondsSinceEpoch}',
-        srcDocIndex: null,
-        srcPageIndex: 0,
-        thumb: null,
-      ));
-    });
-  }
-
-  Future<void> _addAnotherPdf() async {
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-    if (picked == null) return;
-    setState(() => _loading = true);
-    final bytes = await picked.readAsBytes();
-    final idx = _sources.length;
-    _sources.add(bytes);
-    await _loadSource(idx, bytes);
-  }
-
-  // Sayfayı silme fonksiyonu (Kesin siler)
-  void _deletePageAt(int index) {
-    if (_pages.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Son sayfa silinemez.')));
-      return;
-    }
-    setState(() {
-      _pages.removeAt(index);
-    });
-  }
-
-  // İstediğiniz sayfayı doğrudan belirli sıraya taşıma (örn. 1'den 10'a)
-  Future<void> _movePageDirectly(int fromIndex) async {
-    final ctrl = TextEditingController(text: '${fromIndex + 1}');
-    final targetStr = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${fromIndex + 1}. Sayfayı Taşı'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: 'Hedef Sıra (1 - ${_pages.length})',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Taşı')),
-        ],
-      ),
-    );
-
-    final target = int.tryParse(targetStr ?? '');
-    if (target != null && target >= 1 && target <= _pages.length && target - 1 != fromIndex) {
-      setState(() {
-        final item = _pages.removeAt(fromIndex);
-        _pages.insert(target - 1, item);
-      });
-    }
-  }
-
-  Future<Uint8List> _compile(List<_StudioPage> list) async {
-    final openDocs = <int, sfpdf.PdfDocument>{};
-    final out = sfpdf.PdfDocument();
-    try {
-      for (final item in list) {
-        if (item.srcDocIndex == null) {
-          final sec = out.sections!.add();
-          sec.pageSettings.size = sfpdf.PdfPageSize.a4;
-          sec.pageSettings.margins.all = 0;
-          final page = sec.pages.add();
-          page.rotation = sfpdf.PdfPageRotateAngle.values[item.turns % 4];
-        } else {
-          final dIdx = item.srcDocIndex!;
-          openDocs[dIdx] ??= sfpdf.PdfDocument(inputBytes: _sources[dIdx]);
-          final srcPage = openDocs[dIdx]!.pages[item.srcPageIndex];
-          final tpl = srcPage.createTemplate();
-          final sec = out.sections!.add();
-          sec.pageSettings.size = tpl.size;
-          sec.pageSettings.margins.all = 0;
-          final page = sec.pages.add();
-          page.graphics.drawPdfTemplate(tpl, Offset.zero);
-          final base = srcPage.rotation.index;
-          page.rotation = sfpdf.PdfPageRotateAngle.values[(base + item.turns) % 4];
-        }
-      }
-      return Uint8List.fromList(await out.save());
-    } finally {
-      for (final d in openDocs.values) { d.dispose(); }
-      out.dispose();
-    }
-  }
-
-  Future<void> _save({required bool onlySelected}) async {
-    final targets = onlySelected ? _pages.where((e) => e.selected).toList() : _pages;
-    if (targets.isEmpty) return;
-    setState(() => _saving = true);
-    try {
-      final outBytes = await _compile(targets);
-      var stem = widget.name;
-      if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
-      final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';
-      final file = await PdfService.saveBytesToLibrary(outBytes, outName);
-      if (!mounted) return;
-      setState(() => _saving = false);
-      await Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ProPdfViewerScreen(
-            initialBytes: outBytes,
-            title: outName,
-            sourceFile: file,
-            displayFile: file,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kaydetme hatası: $e')));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedCount = _pages.where((e) => e.selected).length;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Sayfa Stüdyosu (${_pages.length})'),
-        actions: [
-          if (!_loading && _error == null && selectedCount > 0)
-            TextButton(
-              onPressed: _saving ? null : () => _save(onlySelected: true),
-              child: Text('Seçili ($selectedCount)'),
-            ),
-          if (!_loading && _error == null)
-            IconButton(
-              tooltip: 'Tümünü Kaydet',
-              icon: _saving
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.check),
-              onPressed: _saving ? null : () => _save(onlySelected: false),
-            ),
-        ],
-      ),
-      bottomNavigationBar: _loading || _error != null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _addBlankPage,
-                        icon: const Icon(Icons.note_add_outlined),
-                        label: const Text('Boş Sayfa'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _addAnotherPdf,
-                        icon: const Icon(Icons.library_add_outlined),
-                        label: const Text('PDF Ekle'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-              : GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.68,
-                  ),
-                  itemCount: _pages.length,
-                  itemBuilder: (_, i) {
-                    final e = _pages[i];
-                    return Card(
-                      key: ValueKey(e.id), // Flutter DOM yenilemesi için ZORUNLU Key
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: e.selected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
-                          width: e.selected ? 2.5 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          // Üst Başlık (Sayfa No'ya dokunarak direkt sıraya taşıma)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            child: Row(
-                              children: [
-                                InkWell(
-                                  onTap: () => _movePageDirectly(i),
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                    child: Row(
-                                      children: [
-                                        Text('S.${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                        const Icon(Icons.arrow_drop_down, size: 16),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(e.selected ? Icons.check_circle : Icons.radio_button_unchecked, size: 20, color: e.selected ? Theme.of(context).colorScheme.primary : Colors.grey),
-                                  onPressed: () => setState(() => e.selected = !e.selected),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // Küçük Resim
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() => e.selected = !e.selected),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6),
-                                child: e.thumb == null
-                                    ? Container(color: Colors.grey.shade100, child: const Center(child: Text('Boş A4', style: TextStyle(color: Colors.grey))))
-                                    : RotatedBox(quarterTurns: e.turns, child: Image.memory(e.thumb!, fit: BoxFit.contain)),
-                              ),
-                            ),
-                          ),
-                          // İşlem Butonları (Garantili Çalışan Bağımsız Alan)
-                          Container(
-                            decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12))),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Sola Taşı',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.arrow_back, size: 20),
-                                  onPressed: i > 0
-                                      ? () => setState(() {
-                                            final item = _pages.removeAt(i);
-                                            _pages.insert(i - 1, item);
-                                          })
-                                      : null,
-                                ),
-                                IconButton(
-                                  tooltip: 'Döndür',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.rotate_right, size: 20),
-                                  onPressed: () => setState(() => e.turns = (e.turns + 1) % 4),
-                                ),
-                                IconButton(
-                                  tooltip: 'Sayfayı Sil',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                                  onPressed: () => _deletePageAt(i),
-                                ),
-                                IconButton(
-                                  tooltip: 'Sağa Taşı',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.arrow_forward, size: 20),
-                                  onPressed: i < _pages.length - 1
-                                      ? () => setState(() {
-                                            final item = _pages.removeAt(i);
-                                            _pages.insert(i + 1, item);
-                                          })
-                                      : null,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
     );
   }
 }
