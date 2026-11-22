@@ -27,18 +27,22 @@ class PdfMasterApp extends StatelessWidget {
     return MaterialApp(
       title: 'PDF Master',
       debugShowCheckedModeBanner: false,
+      // Ekran görüntünüzdeki koyu lacivert / mor pro tema paleti
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC62828),
+          seedColor: const Color(0xFF7E57C2),
           brightness: Brightness.light,
         ),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC62828),
+          seedColor: const Color(0xFF7E57C2),
+          primary: const Color(0xFF9575CD),
+          surface: const Color(0xFF121218),
           brightness: Brightness.dark,
         ),
+        scaffoldBackgroundColor: const Color(0xFF0D0D12),
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
@@ -172,7 +176,6 @@ class PdfService {
     );
   }
 
-  // BEYAZ ZEMİN GARANTİSİ: PDF'i resme çevirirken şeffaflık yerine arkaya beyaz basar
   static Future<List<Uint8List>> rasterPagesWithWhiteBackground(Uint8List bytes, double dpi, {String? password}) async {
     final doc = _openDoc(bytes, password: password);
     final out = <Uint8List>[];
