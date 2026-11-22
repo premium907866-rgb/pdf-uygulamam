@@ -8,8 +8,9 @@ rm -rf build_proj/lib build_proj/test
 cp -r lib build_proj/
 sed -i 's/StickyNoteAnnotation(/StickyNoteAnnotation(icon: PdfStickyNoteIcon.comment, /g' build_proj/lib/main.dart
 
-# Gorunturuye Kalem / Yazi Duzelt dugmelerini ekle
+# Gorunturuye Kalem / Yazi Duzelt dugmelerini ekle ve Araclar duzenini degistir
 python3 android_patch/patch_main.py build_proj/lib/main.dart
+python3 android_patch/patch_tools.py build_proj/lib/tools_screen.dart
 
 mkdir -p build_proj/assets/fonts
 curl -fsSL "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Regular.ttf" -o build_proj/assets/fonts/Roboto-Regular.ttf || true
