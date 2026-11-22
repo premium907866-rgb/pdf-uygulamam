@@ -1439,4 +1439,19 @@ class _TrashScreenState extends State<TrashScreen> {
                               onPressed: () => _restore(f),
                             ),
                             IconButton(
-                              tooltip: 'Kalıcı sil
+                             tooltip: 'Kalıcı sil',
+                              icon: const Icon(
+                                Icons.delete_forever,
+                                color: Colors.red,
+                              ),
+                              onPressed: () => _deleteForever(f),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+    );
+  }
+}
