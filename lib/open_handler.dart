@@ -35,12 +35,25 @@ class OpenHandler {
   }
 
   static Future<void> open(BuildContext context, String path, String name) async {
+    try {
+      final Uint8List bytes = await File(path).readAsBytes();
+      if (!context.mounted) return;
+      await openBytes(context, bytes, name);
+    } catch (e) {
+      if (context.mounted) _msg(context, 'Dosya acilamadi: $e');
+    }
+  }
+
+  static Future<void> openBytes(
+    BuildContext context,
+    Uint8List bytes,
+    String name,
+  ) async {
     final lower = name.toLowerCase();
     final dot = lower.lastIndexOf('.');
     final ext = dot >= 0 ? lower.substring(dot + 1) : '';
     final base = dot > 0 ? name.substring(0, dot) : name;
     try {
-      final Uint8List bytes = await File(path).readAsBytes();
       Uint8List pdfBytes;
       String title = name;
       File? saved;

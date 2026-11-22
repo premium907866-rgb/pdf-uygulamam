@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart' show HomeScreen;
+import 'home_page.dart';
 import 'open_handler.dart';
 import 'tools_screen.dart';
 
@@ -63,7 +63,7 @@ class _AppShellState extends State<AppShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          HomeScreen(key: ValueKey(_homeVersion)),
+          HomePage(key: ValueKey(_homeVersion)),
           const ToolsScreen(),
         ],
       ),
