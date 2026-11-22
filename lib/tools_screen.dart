@@ -1,5 +1,4 @@
-  ),
-            Limport 'dart:io';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -430,7 +429,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       files.add(XFile(f.path));
     }
     await SharePlus.instance.share(
-      ShareParams(files: [for (final f in files) f], subject: '$stem (${pngs.length} resim)'),
+      ShareParams(files: files, subject: '$stem (${pngs.length} resim)'),
     );
   }
 
@@ -1440,19 +1439,4 @@ class _TrashScreenState extends State<TrashScreen> {
                               onPressed: () => _restore(f),
                             ),
                             IconButton(
-                              tooltip: 'Kalıcı sil',
-                              icon: const Icon(
-                                Icons.delete_forever,
-                                color: Colors.red,
-                              ),
-                              onPressed: () => _deleteForever(f),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-    );
-  }
-}
+                              tooltip: 'Kalıcı sil
