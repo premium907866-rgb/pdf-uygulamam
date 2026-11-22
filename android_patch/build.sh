@@ -8,11 +8,8 @@ rm -rf build_proj/lib build_proj/test
 cp -r lib build_proj/
 sed -i 's/StickyNoteAnnotation(/StickyNoteAnnotation(icon: PdfStickyNoteIcon.comment, /g' build_proj/lib/main.dart
 
-# Tolerant yamalar: tutmazsa dosya oldugu gibi kalir
-python3 android_patch/patch_viewer.py build_proj/lib/pro_viewer.dart || echo "viewer yamasi atlandi"
-python3 android_patch/patch_night.py build_proj/lib/pro_viewer.dart || true
-python3 android_patch/patch_perf.py build_proj/lib/main.dart || echo "perf yamasi atlandi"
-python3 android_patch/patch_pen.py build_proj/lib/page_editor.dart || echo "kalem yamasi atlandi"
+# Tolerant yamalar (patches.sh icinde)
+bash android_patch/patches.sh || true
 
 mkdir -p build_proj/assets/fonts
 curl -fsSL "https://github.com/googlefonts/roboto/raw/main/src/hinted/Roboto-Regular.ttf" -o build_proj/assets/fonts/Roboto-Regular.ttf || true
