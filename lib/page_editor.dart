@@ -13,8 +13,7 @@ class _Raster {
   _Raster(this.png, this.w, this.h);
 }
 
-// BÜYÜK DOSYA OPTİMİZASYONU:
-// Tüm dosyayı değil, sadece tek sayfayı mini PDF yapıp 92 DPI ile 0.2 sn'de üretir.
+// KARARMAYI ÖNLEYEN KESİN ÇÖZÜM: Arka plana %100 opak saf beyaz katman basar
 Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? password}) async {
   final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
   final singleDoc = sfpdf.PdfDocument();
@@ -27,10 +26,17 @@ Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? passwor
     final sec = singleDoc.sections!.add();
     sec.pageSettings.size = tpl.size;
     sec.pageSettings.margins.all = 0;
-    sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero);
-    final singleBytes = Uint8List.fromList(await singleDoc.save());
+    final page = sec.pages.add();
 
-    await for (final r in Printing.raster(singleBytes, pages: [0], dpi: 92)) {
+    // Sayfanın arkasına kesinlikle şeffaflık bırakmayan beyaz dikdörtgen çiz
+    page.graphics.drawRectangle(
+      brush: sfpdf.PdfBrushes.white,
+      bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
+    );
+    page.graphics.drawPdfTemplate(tpl, Offset.zero);
+
+    final singleBytes = Uint8List.fromList(await singleDoc.save());
+    await for (final r in Printing.raster(singleBytes, pages: [0], dpi: 96)) {
       final png = await r.toPng();
       return _Raster(png, r.width, r.height);
     }
@@ -185,12 +191,10 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   Widget build(BuildContext context) {
     final r = _raster;
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text('Kalem - Sayfa ${widget.pageIndex + 1}'),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
           IconButton(
             tooltip: 'Geri al',
@@ -237,12 +241,15 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                     _current = null;
                                   });
                                 },
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    Image.memory(r.png, fit: BoxFit.fill),
-                                    CustomPaint(painter: _InkPainter(_strokes, _current)),
-                                  ],
+                                child: Container(
+                                  color: Colors.white,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.memory(r.png, fit: BoxFit.fill),
+                                      CustomPaint(painter: _InkPainter(_strokes, _current)),
+                                    ],
+                                  ),
                                 ),
                               );
                             },
@@ -252,7 +259,8 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                     ),
                     SafeArea(
                       top: false,
-                      child: Padding(
+                      child: Container(
+                        color: Colors.white,
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -282,12 +290,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                               children: [
                                 const Text('Kalınlık'),
                                 Expanded(
-                                  child: Slider(
-                                    min: 1,
-                                    max: 14,
-                                    value: _width,
-                                    onChanged: (v) => setState(() => _width = v),
-                                  ),
+                                  child: Slider(min: 1, max: 14, value: _width, onChanged: (v) => setState(() => _width = v)),
                                 ),
                                 TextButton(
                                   onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.clear()),
@@ -437,7 +440,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       }
     }
     if (hit == null) {
-      _snack('Burada düzeltilebilir yazı bulunamadı (taranmış belge olabilir).');
+      _snack('Burada düzeltilebilir yazı bulunamadı.');
       return;
     }
     final ctrl = TextEditingController(text: hit.text);
@@ -549,12 +552,10 @@ class _TextFixScreenState extends State<TextFixScreen> {
   Widget build(BuildContext context) {
     final r = _raster;
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text('Yazı Düzelt - Sayfa ${widget.pageIndex + 1}'),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
           IconButton(
             tooltip: 'Tamam',
@@ -575,7 +576,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
                           padding: const EdgeInsets.all(8),
                           child: Text(
                             'Mavi kutulardan birine dokunun, yazıyı değiştirin.',
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: TextStyle(color: Colors.grey.shade800, fontSize: 13),
                           ),
                         ),
                         Expanded(
@@ -588,12 +589,15 @@ class _TextFixScreenState extends State<TextFixScreen> {
                                   return GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTapUp: (d) => _onTap(d.localPosition, size),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        Image.memory(r.png, fit: BoxFit.fill),
-                                        CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
-                                      ],
+                                    child: Container(
+                                      color: Colors.white,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Image.memory(r.png, fit: BoxFit.fill),
+                                          CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
+                                        ],
+                                      ),
                                     ),
                                   );
                                 },
@@ -604,10 +608,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
                       ],
                     ),
                     if (_busy)
-                      Container(
-                        color: Colors.black38,
-                        child: const Center(child: CircularProgressIndicator()),
-                      ),
+                      Container(color: Colors.black38, child: const Center(child: CircularProgressIndicator())),
                   ],
                 ),
     );
