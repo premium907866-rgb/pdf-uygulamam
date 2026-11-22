@@ -23,6 +23,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "Max_a_offff_olm_PDF_ili_al.jpeg"
+  adaptive_icon_background: "#EFEFF9"
+  adaptive_icon_foreground: "Max_a_offff_olm_PDF_ili_al.jpeg"
+  adaptive_icon_foreground_inset: 0
+  min_sdk_android: 24
 
 flutter:
   uses-material-design: true
