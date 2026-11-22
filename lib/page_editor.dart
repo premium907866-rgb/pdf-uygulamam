@@ -48,7 +48,7 @@ sfpdf.PdfColor _toPdf(Color c) => sfpdf.PdfColor(
       (c.b * 255).round(),
     );
 
-// ===================== KALEM (SERBEST ÇİZİM) =====================
+// ===================== KALEM =====================
 
 class _Stroke {
   final List<Offset> pts;
@@ -186,7 +186,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kayıt hatası: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Hata: $e')));
       }
     }
   }
@@ -202,20 +202,12 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         title: Text('Kalem - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
-          IconButton(
-            tooltip: 'Geri al',
-            icon: const Icon(Icons.undo),
-            onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.removeLast()),
-          ),
-          IconButton(
-            tooltip: 'Kaydet ve Çık',
-            icon: const Icon(Icons.check),
-            onPressed: _busy ? null : _saveAll,
-          ),
+          IconButton(icon: const Icon(Icons.undo), onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.removeLast())),
+          IconButton(icon: const Icon(Icons.check), onPressed: _busy ? null : _saveAll),
         ],
       ),
       body: _error != null
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+          ? Center(child: Text(_error!))
           : r == null || _busy
               ? const Center(child: CircularProgressIndicator())
               : Column(
@@ -242,89 +234,34 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                       ),
                     ),
                     Expanded(
-                      child: Stack(
-                        children: [
-                          InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 5.0,
-                            child: Center(
-                              child: AspectRatio(
-                                aspectRatio: r.w / r.h,
-                                child: LayoutBuilder(
-                                  builder: (ctx, c) {
-                                    final size = c.biggest;
-                                    return Listener(
-                                      behavior: HitTestBehavior.opaque,
-                                      onPointerDown: (e) {
-                                        setState(() {
-                                          _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width);
-                                        });
-                                      },
-                                      onPointerMove: (e) {
-                                        if (_current == null) return;
-                                        setState(() { _current!.pts.add(_norm(e.localPosition, size)); });
-                                      },
-                                      onPointerUp: (e) {
-                                        if (_current == null) return;
-                                        setState(() {
-                                          _pageStrokes.putIfAbsent(_currentPage, () => []).add(_current!);
-                                          _current = null;
-                                        });
-                                      },
-                                      child: Container(
-                                        color: Colors.white,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            Image.memory(r.png, fit: BoxFit.fill),
-                                            CustomPaint(painter: _InkPainter(currentStrokes, _current)),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_busy) Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
-                        ],
-                      ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      child: Container(
-                        color: Colors.white,
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                              children: [
-                                for (final c in _palette)
-                                  GestureDetector(
-                                    onTap: () => setState(() => _color = c),
-                                    child: Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: c,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: _color == c ? Colors.amber : Colors.grey.shade400, width: _color == c ? 3 : 1),
-                                      ),
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 5.0,
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: r.w / r.h,
+                            child: LayoutBuilder(
+                              builder: (ctx, c) {
+                                final size = c.biggest;
+                                return Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPointerDown: (e) => setState(() => _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width)),
+                                  onPointerMove: (e) => setState(() => _current?.pts.add(_norm(e.localPosition, size))),
+                                  onPointerUp: (e) => setState(() { if (_current != null) _pageStrokes.putIfAbsent(_currentPage, () => []).add(_current!); _current = null; }),
+                                  child: Container(
+                                    color: Colors.white,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Image.memory(r.png, fit: BoxFit.fill),
+                                        CustomPaint(painter: _InkPainter(currentStrokes, _current)),
+                                      ],
                                     ),
                                   ),
-                              ],
+                                );
+                              },
                             ),
-                            Row(
-                              children: [
-                                const Text('Kalınlık'),
-                                Expanded(child: Slider(min: 1, max: 14, value: _width, onChanged: (v) => setState(() => _width = v))),
-                                TextButton(onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.clear()), child: const Text('Temizle')),
-                              ],
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -357,8 +294,7 @@ class _LinesPainter extends CustomPainter {
     final stroke = Paint()..color = const Color(0x881E88E5)..style = PaintingStyle.stroke..strokeWidth = 1;
     for (final l in lines) {
       final r = Rect.fromLTRB(l.bounds.left * sx, l.bounds.top * sy, l.bounds.right * sx, l.bounds.bottom * sy);
-      canvas.drawRect(r, fill);
-      canvas.drawRect(r, stroke);
+      canvas.drawRect(r, fill); canvas.drawRect(r, stroke);
     }
   }
 
@@ -426,11 +362,8 @@ class _TextFixScreenState extends State<TextFixScreen> {
         lines.add(_Ln(l.bounds, l.text, l.fontSize, l.fontName));
       }
       doc.dispose();
-
       final r = await _rasterPageFast(_bytes, idx, password: widget.password);
-      if (mounted) {
-        setState(() { _pageSize = Size(size.width, size.height); _lines = lines; _raster = r; _busy = false; });
-      }
+      if (mounted) { setState(() { _pageSize = Size(size.width, size.height); _lines = lines; _raster = r; _busy = false; }); }
     } catch (e) {
       if (mounted) setState(() { _error = '$e'; _busy = false; });
     }
@@ -454,7 +387,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
         if (area < best) { best = area; hit = l; }
       }
     }
-    if (hit == null) { _snack('Bu alanda düzenlenebilir yazı algılanamadı.'); return; }
+    if (hit == null) { _snack('Düzenlenebilir yazı bulunamadı.'); return; }
 
     final ctrl = TextEditingController(text: hit.text);
     double chosenSize = hit.fontSize > 4 ? hit.fontSize : 12.0;
@@ -465,32 +398,19 @@ class _TextFixScreenState extends State<TextFixScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('Yazıyı ve Fontu Düzenle'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(controller: ctrl, autofocus: true, maxLines: 3, minLines: 1, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Yeni Metin')),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Text('Boyut: '),
-                    Expanded(child: Slider(min: 8, max: 32, value: chosenSize, onChanged: (v) => setDlgState(() => chosenSize = v))),
-                    Text('${chosenSize.round()}'),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)),
-                    const Text('Kalın'),
-                    const SizedBox(width: 12),
-                    Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)),
-                    const Text('İtalik'),
-                  ],
-                ),
-              ],
-            ),
+          title: const Text('Yazıyı Düzenle'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: ctrl, autofocus: true, maxLines: 3, decoration: const InputDecoration(border: OutlineInputBorder())),
+              Slider(min: 8, max: 32, value: chosenSize, onChanged: (v) => setDlgState(() => chosenSize = v)),
+              Row(
+                children: [
+                  Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)), const Text('Kalın'),
+                  Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)), const Text('İtalik'),
+                ],
+              ),
+            ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
@@ -526,7 +446,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
   }
 
   sfpdf.PdfFontStyle _getStyle(bool bold, bool italic) {
-    if (bold && italic) return sfpdf.PdfFontStyle.bold | sfpdf.PdfFontStyle.italic;
+    if (bold && italic) return sfpdf.PdfFontStyle.boldItalic;
     if (bold) return sfpdf.PdfFontStyle.bold;
     if (italic) return sfpdf.PdfFontStyle.italic;
     return sfpdf.PdfFontStyle.regular;
@@ -542,13 +462,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)), bounds: ln.bounds.inflate(1.5));
 
       final style = _getStyle(bold, italic);
-      sfpdf.PdfFont font;
-      final needsUnicode = text.runes.any((r) => r > 255);
-      if (needsUnicode && _ttf != null) {
-        font = sfpdf.PdfTrueTypeFont(_ttf!, size, style: style);
-      } else {
-        font = sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
-      }
+      sfpdf.PdfFont font = (_ttf != null) ? sfpdf.PdfTrueTypeFont(_ttf!, size, style: style) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
 
       final shown = (font is sfpdf.PdfTrueTypeFont) ? text : _ascii(text);
       if (shown.trim().isNotEmpty) {
@@ -562,7 +476,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
       await _loadPageData(_currentPage);
     } catch (e) {
       if (mounted) setState(() => _busy = false);
-      _snack('Düzeltme hatası: $e');
+      _snack('Hata: $e');
     }
   }
 
@@ -575,15 +489,11 @@ class _TextFixScreenState extends State<TextFixScreen> {
         title: Text('Yazı Düzelt - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         actions: [
-          IconButton(
-            tooltip: 'Tamam',
-            icon: const Icon(Icons.check),
-            onPressed: _busy ? null : () => Navigator.pop(context, _changed ? _bytes : null),
-          ),
+          IconButton(icon: const Icon(Icons.check), onPressed: _busy ? null : () => Navigator.pop(context, _changed ? _bytes : null)),
         ],
       ),
       body: _error != null
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+          ? Center(child: Text(_error!))
           : r == null
               ? const Center(child: CircularProgressIndicator())
               : Column(
@@ -610,38 +520,33 @@ class _TextFixScreenState extends State<TextFixScreen> {
                       ),
                     ),
                     Expanded(
-                      child: Stack(
-                        children: [
-                          InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 5.0,
-                            child: Center(
-                              child: AspectRatio(
-                                aspectRatio: r.w / r.h,
-                                child: LayoutBuilder(
-                                  builder: (ctx, c) {
-                                    final size = c.biggest;
-                                    return GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTapUp: (d) => _onTap(d.localPosition, size),
-                                      child: Container(
-                                        color: Colors.white,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            Image.memory(r.png, fit: BoxFit.fill),
-                                            CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 5.0,
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: r.w / r.h,
+                            child: LayoutBuilder(
+                              builder: (ctx, c) {
+                                final size = c.biggest;
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTapUp: (d) => _onTap(d.localPosition, size),
+                                  child: Container(
+                                    color: Colors.white,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Image.memory(r.png, fit: BoxFit.fill),
+                                        CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
-                          if (_busy) Container(color: Colors.black26, child: const Center(child: CircularProgressIndicator())),
-                        ],
+                        ),
                       ),
                     ),
                   ],
