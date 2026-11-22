@@ -208,30 +208,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       final base = await _ensureBytes();
       return await action(base, _knownPassword);
     } catch (e) {
-      final err = e.toString().toLowerCase();
-      if (err.contains('password') || err.contains('encrypt')) {
-        if (mounted) {
-          setState(() => _isBusy = false);
-          final pass = await ProViewerDialogs.askText(
-            context,
-            title: 'Parola Gerekli',
-            hint: 'Bu işlem için PDF parolasını girin',
-            obscure: true,
-          );
-          if (pass != null && pass.isNotEmpty) {
-            _knownPassword = pass;
-            setState(() => _isBusy = true);
-            try {
-              final base = await _ensureBytes();
-              return await action(base, _knownPassword);
-            } catch (e2) {
-              _showSnack('Hata: $e2');
-            }
-          }
-        }
-      } else {
-        _showSnack('Hata: $e');
-      }
+      _showSnack('Hata: $e');
       return null;
     } finally {
       if (mounted) setState(() => _isBusy = false);
@@ -257,7 +234,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     if (sigBytes != null && mounted) {
       _pendingSignatureBytes = sigBytes;
       _setTool(_ProTool.placeSignature);
-      _showSnack('Belgede imzayı koymak istediğiniz yere dokunun.');
+      _showSnack('İmzayı koymak istediğiniz yere dokunun.');
     }
   }
 
@@ -363,7 +340,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       if (updated != null) {
         _setTool(_ProTool.none);
         await _reloadViewerWith(updated, targetPage: details.pageNumber);
-        _showSnack('Alan kalıcı olarak sansürlendi.');
+        _showSnack('Alan sansürlendi.');
       }
       return;
     }
@@ -447,7 +424,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     );
     if (out != null && mounted) {
       await _reloadViewerWith(out, targetPage: pageNum);
-      _showSnack('Çizim sayfaya kaydedildi.');
+      _showSnack('Çizim kaydedildi.');
     }
   }
 
@@ -511,11 +488,11 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
         final tmp = File('${_sourceFile!.path}.tmp');
         await tmp.writeAsBytes(latest, flush: true);
         await tmp.rename(_sourceFile!.path);
-        _showSnack('Değişiklikler dosyaya kaydedildi.');
+        _showSnack('Kaydedildi.');
       } else {
         final saved = await PdfService.saveBytesToLibrary(latest, _fileName);
         _sourceFile = saved;
-        _showSnack('Kütüphaneye kaydedildi: $_fileName');
+        _showSnack('Kütüphaneye kaydedildi.');
       }
     } catch (e) {
       _showSnack('Kayıt hatası: $e');
@@ -526,8 +503,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
 
   Future<void> _saveAsToDevice() async {
     final latest = await _ensureBytes();
-    final ok = await PdfService.saveAsToDevice(latest, _fileName);
-    if (ok) _showSnack('Cihaza kaydedildi.');
+    await PdfService.saveAsToDevice(latest, _fileName);
   }
 
   Future<void> _rotateCurrentPage() async {
@@ -540,31 +516,12 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     );
     if (updated != null) {
       await _reloadViewerWith(updated, targetPage: cur);
-      _showSnack('Sayfa 90° döndürüldü.');
+      _showSnack('Döndürüldü.');
     }
   }
 
   Future<void> _deleteCurrentPage() async {
     final cur = _pageNotifier.value;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sayfayı Sil'),
-        content: Text('$cur. sayfayı silmek istediğinize emin misiniz?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('İptal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sil'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
     final updated = await _runBytesOp(
       (base, pass) => ProViewerOps.deletePage(base, cur - 1, pass),
     );
@@ -578,7 +535,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     final text = await ProViewerDialogs.askText(
       context,
       title: 'Filigran Ekle',
-      hint: 'Örnek: GİZLİ / TASLAK',
+      hint: 'Örnek: GİZLİ',
     );
     if (text == null || text.trim().isEmpty) return;
     final fontBytes = await _getFontBytes();
@@ -587,7 +544,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     );
     if (updated != null) {
       await _reloadViewerWith(updated, targetPage: _pageNotifier.value);
-      _showSnack('Filigran tüm sayfalara uygulandı.');
+      _showSnack('Filigran eklendi.');
     }
   }
 
@@ -597,7 +554,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     );
     if (updated != null) {
       await _reloadViewerWith(updated, targetPage: _pageNotifier.value);
-      _showSnack('İmza, not ve formlar kalıcı olarak düzleştirildi.');
+      _showSnack('Düzleştirildi.');
     }
   }
 
@@ -609,8 +566,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       (base, pass) => ProViewerOps.split(base, range.$1, range.$2, pass),
     );
     if (splitBytes != null && mounted) {
-      final newName =
-          '${_fileName.replaceAll('.pdf', '')}_s${range.$1}-${range.$2}.pdf';
+      final newName = '${_fileName.replaceAll('.pdf', '')}_s${range.$1}-${range.$2}.pdf';
       final saved = await PdfService.saveBytesToLibrary(splitBytes, newName);
       if (!mounted) return;
       await Navigator.push(
@@ -639,11 +595,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
           width: double.maxFinite,
           height: 320,
           child: SingleChildScrollView(
-            child: SelectableText(
-              text.trim().isEmpty
-                  ? 'Bu PDF taranmış görsel içeriyor olabilir.'
-                  : text,
-            ),
+            child: SelectableText(text.trim().isEmpty ? 'Metin bulunamadı.' : text),
           ),
         ),
         actions: [
@@ -651,7 +603,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: text));
               Navigator.pop(ctx);
-              _showSnack('Metin panoya kopyalandı.');
+              _showSnack('Kopyalandı.');
             },
             child: const Text('Kopyala'),
           ),
@@ -662,78 +614,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _passwordActionDialog() async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('PDF Güvenlik'),
-        content: const Text('Ne yapmak istiyorsunuz?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'remove'),
-            child: const Text('Şifreyi Kaldır'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'set'),
-            child: const Text('Şifre Koy'),
-          ),
-        ],
-      ),
-    );
-    if (choice == null) return;
-    if (choice == 'set') {
-      final newPass = await ProViewerDialogs.askText(
-        context,
-        title: 'Yeni PDF Parolası',
-        hint: 'Güçlü bir parola girin',
-        obscure: true,
-      );
-      if (newPass == null || newPass.isEmpty) return;
-      final secured = await _runBytesOp(
-        (base, pass) => ProViewerOps.protect(base, newPass, pass),
-      );
-      if (secured != null) {
-        _knownPassword = newPass;
-        await _reloadViewerWith(secured, targetPage: _pageNotifier.value);
-        _showSnack('PDF AES-256 ile şifrelendi.');
-      }
-    } else {
-      final curPass = _knownPassword ??
-          await ProViewerDialogs.askText(
-            context,
-            title: 'Mevcut Parola',
-            hint: 'Mevcut parolayı girin',
-            obscure: true,
-          );
-      if (curPass == null || curPass.isEmpty) return;
-      setState(() => _isBusy = true);
-      try {
-        final base = await _ensureBytes();
-        final unlocked = await ProViewerOps.removePassword(base, curPass);
-        _knownPassword = null;
-        await _reloadViewerWith(unlocked, targetPage: _pageNotifier.value);
-        _showSnack('PDF şifresi kaldırıldı.');
-      } catch (e) {
-        _showSnack('Parola hatalı veya kaldırılamadı: $e');
-      } finally {
-        if (mounted) setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  Future<void> _compressCurrentPdf() async {
-    final res = await _runBytesOp((base, pass) async {
-      final comp = await ProViewerOps.compress(base, pass);
-      return (before: base.length, bytes: comp);
-    });
-    if (res != null) {
-      final beforeKb = (res.before / 1024).toStringAsFixed(1);
-      final afterKb = (res.bytes.length / 1024).toStringAsFixed(1);
-      await _reloadViewerWith(res.bytes, targetPage: _pageNotifier.value);
-      _showSnack('Optimize edildi: $beforeKb KB -> $afterKb KB');
-    }
   }
 
   Future<void> _jumpToPageDialog() async {
@@ -763,12 +643,12 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   }
 
   String? get _activeBannerText => switch (_activeTool) {
-        _ProTool.placeSignature => 'İmzayı yerleştirmek istediğiniz yere dokunun',
-        _ProTool.placeStamp => 'Damgayı basmak istediğiniz yere dokunun',
-        _ProTool.placeImage => 'Resmi yerleştirmek istediğiniz yere dokunun',
-        _ProTool.placeRedact => 'Karartmak istediğiniz yazının üzerine dokunun',
-        _ProTool.placeText => 'Metin yazmak istediğiniz yere dokunun',
-        _ProTool.placeNote => 'Not eklemek istediğiniz yere dokunun',
+        _ProTool.placeSignature => 'İmzayı yerleştireceğiniz yere dokunun',
+        _ProTool.placeStamp => 'Damgayı basacağınız yere dokunun',
+        _ProTool.placeImage => 'Resmi yerleştireceğiniz yere dokunun',
+        _ProTool.placeRedact => 'Karartılacak yazının üzerine dokunun',
+        _ProTool.placeText => 'Metin yazacağınız yere dokunun',
+        _ProTool.placeNote => 'Not ekleyeceğiniz yere dokunun',
         _ProTool.highlight => 'Vurgulama: Metnin üzerinden sürükleyin',
         _ProTool.underline => 'Altını çizme: Metnin üzerinden sürükleyin',
         _ProTool.strikethrough => 'Üstünü çizme: Metnin üzerinden sürükleyin',
@@ -804,13 +684,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
         onDocumentLoaded: onLoaded,
         onPageChanged: onChanged,
         onTap: _handlePageTap,
-        onAnnotationAdded: (_) => _hasViewerEdits = true,
-        onAnnotationEdited: (_) => _hasViewerEdits = true,
-        onAnnotationRemoved: (_) => _hasViewerEdits = true,
-        onFormFieldValueChanged: (_) => _hasViewerEdits = true,
-        onAnnotationSelected: (a) => setState(() => _selectedAnnotation = a),
-        onAnnotationDeselected: (_) =>
-            setState(() => _selectedAnnotation = null),
       );
     }
 
@@ -826,13 +699,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
         onDocumentLoaded: onLoaded,
         onPageChanged: onChanged,
         onTap: _handlePageTap,
-        onAnnotationAdded: (_) => _hasViewerEdits = true,
-        onAnnotationEdited: (_) => _hasViewerEdits = true,
-        onAnnotationRemoved: (_) => _hasViewerEdits = true,
-        onFormFieldValueChanged: (_) => _hasViewerEdits = true,
-        onAnnotationSelected: (a) => setState(() => _selectedAnnotation = a),
-        onAnnotationDeselected: (_) =>
-            setState(() => _selectedAnnotation = null),
       );
     }
 
@@ -975,8 +841,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                     await _flattenCurrentPdf();
                   case 'extract_text':
                     await _extractAllText();
-                  case 'security':
-                    await _passwordActionDialog();
                   case 'compress':
                     await _compressCurrentPdf();
                   case 'save_as':
@@ -1016,8 +880,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 _menuRow('extract_text', Icons.text_snippet_outlined,
                     'PDF\'den Metin Çıkar'),
                 const PopupMenuDivider(),
-                _menuRow(
-                    'security', Icons.lock_outline, 'Şifre Koy / Şifreyi Kaldır'),
                 _menuRow(
                     'compress', Icons.compress, 'Optimize Et / Sıkıştır'),
                 const PopupMenuDivider(),
@@ -1087,3 +949,39 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             border: Border(top: BorderSide(color: Colors.grey.shade300)),
           ),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: [
+              _ProToolBtn(
+                icon: Icons.pan_tool_alt_outlined,
+                label: 'Gezin',
+                active: _activeTool == _ProTool.none,
+                onTap: () => _setTool(_ProTool.none),
+              ),
+              _ProToolBtn(
+                icon: Icons.gesture,
+                label: 'Kalem',
+                active: false,
+                onTap: _openPenEditor,
+              ),
+              _ProToolBtn(
+                icon: Icons.edit_note,
+                label: 'Yazı Düzelt',
+                active: false,
+                onTap: _openTextFixEditor,
+              ),
+              _ProToolBtn(
+                icon: Icons.border_color,
+                label: 'Vurgula',
+                active: _activeTool == _ProTool.highlight,
+                onTap: () => _setTool(
+                  _activeTool == _ProTool.highlight
+                      ? _ProTool.none
+                      : _ProTool.highlight,
+                ),
+              ),
+              _ProToolBtn(
+                icon: Icons.format_underlined,
+                label: 'Altı Çiz',
+                act
