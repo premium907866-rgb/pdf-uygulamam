@@ -3,6 +3,7 @@
 L=build_proj/lib
 python3 android_patch/patch_viewer.py $L/pro_viewer.dart || echo "viewer yamasi atlandi"
 python3 android_patch/patch_night.py $L/pro_viewer.dart || true
+python3 android_patch/patch_big.py $L/pro_viewer.dart || echo "buyuk dosya yamasi atlandi"
 python3 android_patch/patch_perf.py $L/main.dart || echo "perf yamasi atlandi"
 python3 android_patch/patch_pen.py $L/page_editor.dart || echo "kalem yamasi atlandi"
 python3 android_patch/patch_home.py $L/home_page.dart || echo "home yamasi atlandi"
