@@ -407,6 +407,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       );
       if (noteText != null && noteText.trim().isNotEmpty) {
         final note = StickyNoteAnnotation(
+          icon: PdfStickyNoteIcon.comment,
           pageNumber: details.pageNumber,
           text: noteText.trim(),
           position: details.pagePosition,
