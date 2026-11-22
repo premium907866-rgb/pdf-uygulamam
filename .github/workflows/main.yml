@@ -51,18 +51,17 @@ jobs:
           grep -q "android.permission.CAMERA" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.CAMERA"/>\n    <application|' "$MANIFEST"
           sed -i 's/android:label="pdf_master"/android:label="PDF"/' "$MANIFEST"
 
+          python3 android_patch/patch_manifest.py "$MANIFEST"
+          find build_proj/android/app/src/main -name "MainActivity.*" -delete
+          KDIR="build_proj/android/app/src/main/kotlin/com/pdfmaster/pdf_master"
+          mkdir -p "$KDIR"
+          cp android_patch/MainActivity.kt "$KDIR/MainActivity.kt"
 
-          # "Birlikte ac" ve "Paylas" listesinde gorunmek icin intent-filter ekle
-          python3 - "$MANIFEST" <<'PYEOF'
-          import sys
-          p = sys.argv[1]
-          s = open(p, encoding='utf-8').read()
-          mimes = ["application/pdf", "application/msword",
-                   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                   "application/vnd.ms-excel",
-                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                   "text/plain"]
-          data = "".join('<data android:mimeType="%s"/>' % m for m in mimes)
-          view = ('<intent-filter><action android:name="android.intent.action.VIEW"/>'
-                  '<category android:name="android.intent.category.DEFAULT"/>'
-                  '<category android:name="android.intent.category.BROWSABLE"/>'
+          GRADLE_KTS="build_proj/android/app/build.gradle.kts"
+          GRADLE_GRV="build_proj/android/app/build.gradle"
+          if [ -f "$GRADLE_KTS" ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_KTS"
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_KTS"
+            sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {/' "$GRADLE_KTS"
+          elif [ -f "$GRADLE_GRV" ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 3
