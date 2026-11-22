@@ -234,7 +234,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     if (sigBytes != null && mounted) {
       _pendingSignatureBytes = sigBytes;
       _setTool(_ProTool.placeSignature);
-      _showSnack('İmzayı koymak istediğiniz yere dokunun.');
+      _showSnack('İmza konulacak yere dokunun.');
     }
   }
 
@@ -243,7 +243,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     if (st != null && mounted) {
       _pendingStamp = st;
       _setTool(_ProTool.placeStamp);
-      _showSnack('Damgayı basmak istediğiniz yere dokunun.');
+      _showSnack('Damga basılacak yere dokunun.');
     }
   }
 
@@ -253,7 +253,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       _pendingImageBytes = res.bytes;
       _pendingImageWidth = res.width;
       _setTool(_ProTool.placeImage);
-      _showSnack('Resmi koymak istediğiniz yere dokunun.');
+      _showSnack('Resim konulacak yere dokunun.');
     }
   }
 
@@ -262,7 +262,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     if (res != null && mounted) {
       _pendingRedact = res;
       _setTool(_ProTool.placeRedact);
-      _showSnack('Karartmak istediğiniz yazının üzerine dokunun.');
+      _showSnack('Karartılacak yazının üzerine dokunun.');
     }
   }
 
@@ -955,33 +955,3 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
             children: [
               _ProToolBtn(
                 icon: Icons.pan_tool_alt_outlined,
-                label: 'Gezin',
-                active: _activeTool == _ProTool.none,
-                onTap: () => _setTool(_ProTool.none),
-              ),
-              _ProToolBtn(
-                icon: Icons.gesture,
-                label: 'Kalem',
-                active: false,
-                onTap: _openPenEditor,
-              ),
-              _ProToolBtn(
-                icon: Icons.edit_note,
-                label: 'Yazı Düzelt',
-                active: false,
-                onTap: _openTextFixEditor,
-              ),
-              _ProToolBtn(
-                icon: Icons.border_color,
-                label: 'Vurgula',
-                active: _activeTool == _ProTool.highlight,
-                onTap: () => _setTool(
-                  _activeTool == _ProTool.highlight
-                      ? _ProTool.none
-                      : _ProTool.highlight,
-                ),
-              ),
-              _ProToolBtn(
-                icon: Icons.format_underlined,
-                label: 'Altı Çiz',
-                act
