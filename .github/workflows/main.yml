@@ -24,11 +24,14 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Android Projesini Hazirla ve APK Derle
-        run: bash android_patch/build.sh
+      - name: Paketleri Al
+        run: flutter pub get
+
+      - name: APK Derle
+        run: flutter build apk --release
 
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v7
         with:
-          path: build_proj/build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           archive: false
