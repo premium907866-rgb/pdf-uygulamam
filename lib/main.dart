@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:signature/signature.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'app_main.dart' show AppShell;
+import 'tools_screen.dart' show TrashService;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,7 +41,7 @@ class PdfMasterApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: const HomeScreen(),
+      home: const AppShell(),
     );
   }
 }
@@ -92,7 +94,7 @@ class PdfService {
 
   static Future<void> deleteSavedPdf(File file) async {
     if (await file.exists()) {
-      await file.delete();
+      await TrashService.moveToTrash(file);
     }
   }
 
