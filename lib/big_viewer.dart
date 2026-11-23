@@ -13,7 +13,7 @@ const int kEditMaxBytes = 80 * 1024 * 1024;
 
 // Akici goruntuleyici (PDFium): sadece ekrandaki sayfalar cizilir.
 // Tek dokunusla ust/alt cubuklar gizlenir. Cubuklar goruntuleyicinin ustunde
-// durur ve sadece kayar; PDF alani yeniden olculmez (takilma olmaz).
+// durur ve sadece kayar + solar; PDF alani yeniden olculmez (takilma olmaz).
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
@@ -256,7 +256,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const dur = Duration(milliseconds: 180);
+    const dur = Duration(milliseconds: 260);
+    const curve = Curves.easeInOutCubic;
     return Scaffold(
       body: Stack(
         children: [
@@ -287,7 +288,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 controller: _controller,
                 params: PdfViewerParams(
                   onPageChanged: _onPage,
-                  interactionEndFrictionCoefficient: 0.0001,
+                  // Dusuk deger = parmak birakildiktan sonra daha uzun suzulme.
+                  interactionEndFrictionCoefficient: 0.000004,
                 ),
               ),
             ),
@@ -299,10 +301,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             child: IgnorePointer(
               ignoring: _fs,
               child: AnimatedSlide(
-                offset: _fs ? const Offset(0, -1) : Offset.zero,
+                offset: _fs ? const Offset(0, -1.3) : Offset.zero,
                 duration: dur,
-                curve: Curves.easeOut,
-                child: _header(context),
+                curve: curve,
+                child: AnimatedOpacity(
+                  opacity: _fs ? 0.0 : 1.0,
+                  duration: dur,
+                  child: _header(context),
+                ),
               ),
             ),
           ),
@@ -314,15 +320,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: IgnorePointer(
                 ignoring: _fs,
                 child: AnimatedSlide(
-                  offset: _fs ? const Offset(0, 1) : Offset.zero,
+                  offset: _fs ? const Offset(0, 1.3) : Offset.zero,
                   duration: dur,
-                  curve: Curves.easeOut,
-                  child: Material(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainer
-                        .withValues(alpha: 0.96),
-                    child: SafeArea(top: false, child: _thumbStrip()),
+                  curve: curve,
+                  child: AnimatedOpacity(
+                    opacity: _fs ? 0.0 : 1.0,
+                    duration: dur,
+                    child: Material(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainer
+                          .withValues(alpha: 0.96),
+                      child: SafeArea(top: false, child: _thumbStrip()),
+                    ),
                   ),
                 ),
               ),
