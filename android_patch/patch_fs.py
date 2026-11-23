@@ -38,6 +38,7 @@ rep("  Future<void> _handlePageTap(PdfGestureDetails details) async {\n",
     "    }\n")
 
 # Ust cubuk: sabit boyutlu, PDF'in ustunde kayar + solar.
+# Kapanis: AppBar + AnimatedOpacity + AnimatedSlide + IgnorePointer + PreferredSize = 5 parantez.
 rep("    return Scaffold(\n      appBar: AppBar(\n        title: _isSearching",
     "    return Scaffold(\n"
     "      extendBody: true,\n"
@@ -56,7 +57,7 @@ rep("    return Scaffold(\n      appBar: AppBar(\n        title: _isSearching",
     "              child: AppBar(\n"
     "        title: _isSearching")
 rep("        ],\n      ),\n      body: Stack(\n",
-    "        ],\n      )))),\n      body: Stack(\n")
+    "        ],\n      ),\n            ),\n          ),\n        ),\n      ),\n      body: Stack(\n")
 
 # Bant/secili isaret cubugu ust cubugun altinda kalmasin.
 rep("          Column(\n            children: [\n              if (_activeBannerText != null)\n",
