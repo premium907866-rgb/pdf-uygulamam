@@ -12,7 +12,8 @@ const int kBigPdfBytes = 0;
 const int kEditMaxBytes = 80 * 1024 * 1024;
 
 // Akici goruntuleyici (PDFium): sadece ekrandaki sayfalar cizilir.
-// Tek dokunusla ust/alt cubuklar animasyonla gizlenir (tam ekran).
+// Tek dokunusla ust/alt cubuklar gizlenir. Cubuklar goruntuleyicinin ustunde
+// durur ve sadece kayar; PDF alani yeniden olculmez (takilma olmaz).
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
@@ -43,12 +44,40 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   static const double _thumbExtent = 72;
 
   @override
+  void initState() {
+    super.initState();
+    // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
+    _controller.addListener(_syncPage);
+  }
+
+  @override
   void dispose() {
+    _controller.removeListener(_syncPage);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _strip.dispose();
     _page.dispose();
     _total.dispose();
     super.dispose();
+  }
+
+  void _syncPage() {
+    try {
+      final p = _controller.pageNumber;
+      if (p != null && p != _page.value) _setPage(p);
+      if (_total.value == 0) {
+        final c = _controller.pageCount;
+        if (c > 0) _total.value = c;
+      }
+    } catch (_) {}
+  }
+
+  void _setPage(int p) {
+    _page.value = p;
+    if (_showStrip && _strip.hasClients) {
+      final target = ((p - 1) * _thumbExtent - 100)
+          .clamp(0.0, _strip.position.maxScrollExtent);
+      _strip.jumpTo(target);
+    }
   }
 
   void _toggleFs() {
@@ -63,21 +92,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_total.value > 0) page = page.clamp(1, _total.value);
     if (page < 1) page = 1;
     await _controller.goToPage(pageNumber: page);
+    _page.value = page;
   }
 
   void _onPage(int? p) {
     if (p == null || !mounted) return;
-    _page.value = p;
-    if (_total.value == 0) {
-      try {
-        _total.value = _controller.pageCount;
-      } catch (_) {}
-    }
-    if (_showStrip && _strip.hasClients) {
-      final target = ((p - 1) * _thumbExtent - 100)
-          .clamp(0.0, _strip.position.maxScrollExtent);
-      _strip.jumpTo(target);
-    }
+    _setPage(p);
+    _syncPage();
   }
 
   Future<void> _jumpDialog() async {
@@ -163,7 +184,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Widget _header(BuildContext context) {
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
+      color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.96),
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -226,11 +247,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 icon: const Icon(Icons.share_outlined),
                 onPressed: _share,
               ),
-              IconButton(
-                tooltip: 'Tam Ekran',
-                icon: const Icon(Icons.fullscreen),
-                onPressed: _toggleFs,
-              ),
             ],
           ),
         ),
@@ -240,18 +256,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const dur = Duration(milliseconds: 180);
     return Scaffold(
-      body: Column(
+      body: Stack(
         children: [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: _fs
-                ? const SizedBox(width: double.infinity)
-                : _header(context),
-          ),
-          Expanded(
+          Positioned.fill(
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (e) {
@@ -276,18 +285,48 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: PdfViewer.file(
                 widget.file.path,
                 controller: _controller,
-                params: PdfViewerParams(onPageChanged: _onPage),
+                params: PdfViewerParams(
+                  onPageChanged: _onPage,
+                  interactionEndFrictionCoefficient: 0.0001,
+                ),
               ),
             ),
           ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            alignment: Alignment.bottomCenter,
-            child: (_showStrip && !_fs)
-                ? SafeArea(top: false, child: _thumbStrip())
-                : const SizedBox(width: double.infinity),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              ignoring: _fs,
+              child: AnimatedSlide(
+                offset: _fs ? const Offset(0, -1) : Offset.zero,
+                duration: dur,
+                curve: Curves.easeOut,
+                child: _header(context),
+              ),
+            ),
           ),
+          if (_showStrip)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: _fs,
+                child: AnimatedSlide(
+                  offset: _fs ? const Offset(0, 1) : Offset.zero,
+                  duration: dur,
+                  curve: Curves.easeOut,
+                  child: Material(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainer
+                        .withValues(alpha: 0.96),
+                    child: SafeArea(top: false, child: _thumbStrip()),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
