@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -13,40 +14,125 @@ class _Raster {
   _Raster(this.png, this.w, this.h);
 }
 
-Future<_Raster> _rasterPageFast(Uint8List bytes, int pageIndex, {String? password}) async {
-  final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
-  final singleDoc = sfpdf.PdfDocument();
-  try {
-    final sp = doc.pages[pageIndex];
-    final tpl = sp.createTemplate();
-    final sec = singleDoc.sections!.add();
-    sec.pageSettings.size = tpl.size;
-    sec.pageSettings.margins.all = 0;
-    final page = sec.pages.add();
+typedef _Prep = ({Uint8List bytes, double w, double h, int total});
 
-    page.graphics.drawRectangle(
-      brush: sfpdf.PdfBrushes.white,
-      bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
-    );
-    page.graphics.drawPdfTemplate(tpl, Offset.zero);
+// Agir PDF ayristirma isi arka planda (isolate) yapilir; arayuz donmaz.
+Future<_Prep> _prepPage(Uint8List bytes, int pageIndex, String? password) =>
+    Isolate.run(() async {
+      final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
+      final singleDoc = sfpdf.PdfDocument();
+      try {
+        final total = doc.pages.count;
+        final idx = pageIndex.clamp(0, total - 1).toInt();
+        final sp = doc.pages[idx];
+        final tpl = sp.createTemplate();
+        final sec = singleDoc.sections!.add();
+        sec.pageSettings.size = tpl.size;
+        sec.pageSettings.margins.all = 0;
+        final page = sec.pages.add();
+        page.graphics.drawRectangle(
+          brush: sfpdf.PdfBrushes.white,
+          bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
+        );
+        page.graphics.drawPdfTemplate(tpl, Offset.zero);
+        final out = Uint8List.fromList(await singleDoc.save());
+        return (bytes: out, w: tpl.size.width, h: tpl.size.height, total: total);
+      } finally {
+        doc.dispose();
+        singleDoc.dispose();
+      }
+    });
 
-    final singleBytes = Uint8List.fromList(await singleDoc.save());
-    await for (final r in Printing.raster(singleBytes, pages: [0], dpi: 96)) {
-      final png = await r.toPng();
-      return _Raster(png, r.width, r.height);
-    }
-  } finally {
-    doc.dispose();
-    singleDoc.dispose();
+Future<_Raster> _rasterPageFast(
+  Uint8List bytes,
+  int pageIndex, {
+  String? password,
+  void Function(int total)? onTotal,
+}) async {
+  final prep = await _prepPage(bytes, pageIndex, password);
+  onTotal?.call(prep.total);
+  // Cok buyuk sayfalarda goruntu boyutu sinirlanir (kasma olmasin).
+  final longSide = math.max(prep.w, prep.h);
+  final dpi = (2000 / longSide * 72).clamp(50.0, 120.0).toDouble();
+  await for (final r in Printing.raster(prep.bytes, pages: [0], dpi: dpi)) {
+    final png = await r.toPng();
+    return _Raster(png, r.width, r.height);
   }
   throw Exception('Sayfa görüntüsü oluşturulamadı.');
 }
 
-sfpdf.PdfColor _toPdf(Color c) => sfpdf.PdfColor(
-      (c.r * 255).round(),
-      (c.g * 255).round(),
-      (c.b * 255).round(),
-    );
+typedef _InkData = (int, List<double>, int, double);
+
+// Cizimleri PDF'e isleme: arka planda.
+Future<Uint8List> _applyStrokes(
+  Uint8List bytes,
+  String? password,
+  List<_InkData> data,
+) =>
+    Isolate.run(() async {
+      final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
+      try {
+        for (final d in data) {
+          final pIdx = d.$1;
+          final flat = d.$2;
+          final argb = d.$3;
+          final widthFrac = d.$4;
+          if (pIdx < 0 || pIdx >= doc.pages.count || flat.length < 2) continue;
+          final page = doc.pages[pIdx];
+          final g = page.graphics;
+          final pw = page.size.width;
+          final ph = page.size.height;
+          final pen = sfpdf.PdfPen(
+            sfpdf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
+            width: widthFrac * pw,
+          );
+          pen.lineCap = sfpdf.PdfLineCap.round;
+          pen.lineJoin = sfpdf.PdfLineJoin.round;
+          final n = flat.length ~/ 2;
+          if (n == 1) {
+            final a = Offset(flat[0] * pw, flat[1] * ph);
+            g.drawLine(pen, a, a.translate(0.1, 0));
+            continue;
+          }
+          for (int i = 1; i < n; i++) {
+            g.drawLine(
+              pen,
+              Offset(flat[(i - 1) * 2] * pw, flat[(i - 1) * 2 + 1] * ph),
+              Offset(flat[i * 2] * pw, flat[i * 2 + 1] * ph),
+            );
+          }
+        }
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+
+typedef _LineData = (double, double, double, double, String, double, String);
+
+Future<({double w, double h, List<_LineData> lines})> _extractLines(
+  Uint8List bytes,
+  int idx,
+  String? password,
+) =>
+    Isolate.run(() {
+      final doc = sfpdf.PdfDocument(inputBytes: bytes, password: password);
+      try {
+        final page = doc.pages[idx];
+        final size = page.size;
+        final raw = sfpdf.PdfTextExtractor(doc)
+            .extractTextLines(startPageIndex: idx, endPageIndex: idx);
+        final out = <_LineData>[];
+        for (final l in raw) {
+          if (l.text.trim().isEmpty) continue;
+          final b = l.bounds;
+          out.add((b.left, b.top, b.right, b.bottom, l.text, l.fontSize, l.fontName));
+        }
+        return (w: size.width, h: size.height, lines: out);
+      } finally {
+        doc.dispose();
+      }
+    });
 
 class _Stroke {
   final List<Offset> pts;
@@ -55,36 +141,57 @@ class _Stroke {
   _Stroke(this.pts, this.color, this.widthFrac);
 }
 
+void _paintStroke(Canvas canvas, Size size, _Stroke s) {
+  if (s.pts.isEmpty) return;
+  if (s.pts.length == 1) {
+    final p = Offset(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
+    canvas.drawCircle(p, s.widthFrac * size.width / 2, Paint()..color = s.color);
+    return;
+  }
+  final paint = Paint()
+    ..color = s.color
+    ..strokeWidth = s.widthFrac * size.width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..style = PaintingStyle.stroke;
+  final path = Path()..moveTo(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
+  for (int i = 1; i < s.pts.length; i++) {
+    path.lineTo(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+  }
+  canvas.drawPath(path, paint);
+}
+
+// Biten cizgiler: sadece cizgi eklenince/geri alinince yeniden cizilir.
 class _InkPainter extends CustomPainter {
   final List<_Stroke> strokes;
-  final _Stroke? current;
-  _InkPainter(this.strokes, this.current);
+  final int version;
+  _InkPainter(this.strokes, this.version);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final all = [...strokes, if (current != null) current!];
-    for (final s in all) {
-      final paint = Paint()
-        ..color = s.color
-        ..strokeWidth = s.widthFrac * size.width
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke;
-      if (s.pts.length == 1) {
-        final p = Offset(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
-        canvas.drawCircle(p, s.widthFrac * size.width / 2, Paint()..color = s.color);
-        continue;
-      }
-      final path = Path()..moveTo(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
-      for (int i = 1; i < s.pts.length; i++) {
-        path.lineTo(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
-      }
-      canvas.drawPath(path, paint);
+    for (final s in strokes) {
+      _paintStroke(canvas, size, s);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _InkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _InkPainter oldDelegate) =>
+      oldDelegate.version != version;
+}
+
+// Cizilmekte olan cizgi: setState olmadan, sadece bu katman yeniden cizilir.
+class _LiveInkPainter extends CustomPainter {
+  final _Stroke? Function() current;
+  _LiveInkPainter(this.current, Listenable repaint) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = current();
+    if (s != null) _paintStroke(canvas, size, s);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveInkPainter oldDelegate) => true;
 }
 
 class PenEditorScreen extends StatefulWidget {
@@ -110,42 +217,56 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   String? _error;
   final Map<int, List<_Stroke>> _pageStrokes = {};
   _Stroke? _current;
+  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  int _inkVersion = 0;
   Color _color = Colors.black;
-  double _width = 3;
+  final double _width = 3;
   bool _busy = false;
-
-  static const List<Color> _palette = [
-    Colors.black,
-    Color(0xFF1565C0),
-    Color(0xFFC62828),
-    Color(0xFF2E7D32),
-    Color(0xFFEF6C00),
-  ];
+  bool _draw = true;
+  int? _ptr;
+  Offset? _lastPx;
 
   @override
   void initState() {
     super.initState();
     _currentPage = widget.initialPageIndex;
-    _loadDocInfo();
     _loadPage(_currentPage);
   }
 
-  Future<void> _loadDocInfo() async {
-    try {
-      final doc = sfpdf.PdfDocument(inputBytes: widget.bytes, password: widget.password);
-      _totalPages = doc.pages.count;
-      doc.dispose();
-      if (mounted) setState(() {});
-    } catch (_) {}
+  @override
+  void dispose() {
+    _tick.dispose();
+    super.dispose();
   }
 
   Future<void> _loadPage(int idx) async {
-    setState(() { _busy = true; _raster = null; _error = null; });
+    setState(() {
+      _busy = true;
+      _raster = null;
+      _error = null;
+    });
     try {
-      final r = await _rasterPageFast(widget.bytes, idx, password: widget.password);
-      if (mounted) setState(() { _raster = r; _busy = false; });
+      final r = await _rasterPageFast(
+        widget.bytes,
+        idx,
+        password: widget.password,
+        onTotal: (t) {
+          if (mounted && t != _totalPages) setState(() => _totalPages = t);
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _raster = r;
+          _busy = false;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() { _error = '$e'; _busy = false; });
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -154,37 +275,75 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         (p.dy / size.height).clamp(0.0, 1.0),
       );
 
+  void _down(PointerDownEvent e, Size size) {
+    if (!_draw || _ptr != null) {
+      // Ikinci parmak: cizimi iptal et.
+      _ptr = null;
+      _current = null;
+      _tick.value++;
+      return;
+    }
+    _ptr = e.pointer;
+    _lastPx = e.localPosition;
+    _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width);
+    _tick.value++;
+  }
+
+  void _move(PointerMoveEvent e, Size size) {
+    final c = _current;
+    if (e.pointer != _ptr || c == null) return;
+    final last = _lastPx;
+    // Cok yakin noktalar atlanir: hafif ve akici cizim.
+    if (last != null && (e.localPosition - last).distanceSquared < 4) return;
+    _lastPx = e.localPosition;
+    c.pts.add(_norm(e.localPosition, size));
+    _tick.value++;
+  }
+
+  void _up(PointerUpEvent e) {
+    if (e.pointer != _ptr) return;
+    _ptr = null;
+    final c = _current;
+    _current = null;
+    if (c != null) {
+      _pageStrokes.putIfAbsent(_currentPage, () => []).add(c);
+    }
+    setState(() => _inkVersion++);
+  }
+
+  void _cancel(PointerCancelEvent e) {
+    if (e.pointer != _ptr) return;
+    _ptr = null;
+    _current = null;
+    _tick.value++;
+  }
+
   Future<void> _saveAll() async {
+    final data = <_InkData>[];
+    _pageStrokes.forEach((pIdx, strokes) {
+      for (final s in strokes) {
+        final flat = <double>[];
+        for (final o in s.pts) {
+          flat
+            ..add(o.dx)
+            ..add(o.dy);
+        }
+        data.add((pIdx, flat, s.color.toARGB32(), s.widthFrac));
+      }
+    });
+    if (data.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final doc = sfpdf.PdfDocument(inputBytes: widget.bytes, password: widget.password);
-      _pageStrokes.forEach((pIdx, strokes) {
-        if (strokes.isEmpty || pIdx >= doc.pages.count) return;
-        final page = doc.pages[pIdx];
-        final g = page.graphics;
-        final pw = page.size.width;
-        final ph = page.size.height;
-        for (final s in strokes) {
-          final pen = sfpdf.PdfPen(_toPdf(s.color), width: s.widthFrac * pw);
-          pen.lineCap = sfpdf.PdfLineCap.round;
-          pen.lineJoin = sfpdf.PdfLineJoin.round;
-          if (s.pts.length == 1) {
-            final a = Offset(s.pts[0].dx * pw, s.pts[0].dy * ph);
-            g.drawLine(pen, a, a.translate(0.1, 0));
-            continue;
-          }
-          for (int i = 1; i < s.pts.length; i++) {
-            g.drawLine(pen, Offset(s.pts[i - 1].dx * pw, s.pts[i - 1].dy * ph), Offset(s.pts[i].dx * pw, s.pts[i].dy * ph));
-          }
-        }
-      });
-      final out = Uint8List.fromList(await doc.save());
-      doc.dispose();
+      final out = await _applyStrokes(widget.bytes, widget.password, data);
       if (mounted) Navigator.pop(context, out);
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Hata: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Hata: $e')));
       }
     }
   }
@@ -198,10 +357,33 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text('Kalem - Sayfa ${_currentPage + 1} / $_totalPages'),
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
-          IconButton(icon: const Icon(Icons.undo), onPressed: currentStrokes.isEmpty ? null : () => setState(() => currentStrokes.removeLast())),
-          IconButton(icon: const Icon(Icons.check), onPressed: _busy ? null : _saveAll),
+          IconButton(
+            tooltip: _draw ? 'Yakınlaştırma moduna geç' : 'Çizim moduna geç',
+            icon: Icon(_draw ? Icons.zoom_in : Icons.edit),
+            onPressed: () => setState(() {
+              _draw = !_draw;
+              _current = null;
+              _ptr = null;
+            }),
+          ),
+          IconButton(
+            icon: const Icon(Icons.undo),
+            onPressed: currentStrokes.isEmpty
+                ? null
+                : () => setState(() {
+                      currentStrokes.removeLast();
+                      _inkVersion++;
+                    }),
+          ),
+          IconButton(
+            icon: const Icon(Icons.check),
+            onPressed: _busy ? null : _saveAll,
+          ),
         ],
       ),
       body: _error != null
@@ -217,13 +399,24 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           TextButton.icon(
-                            onPressed: _currentPage > 0 && !_busy ? () { setState(() => _currentPage--); _loadPage(_currentPage); } : null,
+                            onPressed: _currentPage > 0 && !_busy
+                                ? () {
+                                    setState(() => _currentPage--);
+                                    _loadPage(_currentPage);
+                                  }
+                                : null,
                             icon: const Icon(Icons.chevron_left),
                             label: const Text('Önceki'),
                           ),
-                          Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text('Sayfa ${_currentPage + 1}',
+                              style: const TextStyle(fontWeight: FontWeight.bold)),
                           TextButton.icon(
-                            onPressed: _currentPage < _totalPages - 1 && !_busy ? () { setState(() => _currentPage++); _loadPage(_currentPage); } : null,
+                            onPressed: _currentPage < _totalPages - 1 && !_busy
+                                ? () {
+                                    setState(() => _currentPage++);
+                                    _loadPage(_currentPage);
+                                  }
+                                : null,
                             icon: const Icon(Icons.chevron_right),
                             label: const Text('Sonraki'),
                             style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
@@ -233,6 +426,8 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                     ),
                     Expanded(
                       child: InteractiveViewer(
+                        panEnabled: !_draw,
+                        scaleEnabled: !_draw,
                         minScale: 1.0,
                         maxScale: 5.0,
                         child: Center(
@@ -243,16 +438,31 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                 final size = c.biggest;
                                 return Listener(
                                   behavior: HitTestBehavior.opaque,
-                                  onPointerDown: (e) => setState(() => _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width)),
-                                  onPointerMove: (e) => setState(() => _current?.pts.add(_norm(e.localPosition, size))),
-                                  onPointerUp: (e) => setState(() { if (_current != null) _pageStrokes.putIfAbsent(_currentPage, () => []).add(_current!); _current = null; }),
+                                  onPointerDown: (e) => _down(e, size),
+                                  onPointerMove: (e) => _move(e, size),
+                                  onPointerUp: _up,
+                                  onPointerCancel: _cancel,
                                   child: Container(
                                     color: Colors.white,
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Image.memory(r.png, fit: BoxFit.fill),
-                                        CustomPaint(painter: _InkPainter(currentStrokes, _current)),
+                                        RepaintBoundary(
+                                          child: Image.memory(
+                                            r.png,
+                                            fit: BoxFit.fill,
+                                            gaplessPlayback: true,
+                                            filterQuality: FilterQuality.low,
+                                          ),
+                                        ),
+                                        RepaintBoundary(
+                                          child: CustomPaint(
+                                            painter: _InkPainter(currentStrokes, _inkVersion),
+                                          ),
+                                        ),
+                                        CustomPaint(
+                                          painter: _LiveInkPainter(() => _current, _tick),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -287,10 +497,14 @@ class _LinesPainter extends CustomPainter {
     final sx = size.width / pageSize.width;
     final sy = size.height / pageSize.height;
     final fill = Paint()..color = const Color(0x221E88E5);
-    final stroke = Paint()..color = const Color(0x881E88E5)..style = PaintingStyle.stroke..strokeWidth = 1;
+    final stroke = Paint()
+      ..color = const Color(0x881E88E5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
     for (final l in lines) {
       final r = Rect.fromLTRB(l.bounds.left * sx, l.bounds.top * sy, l.bounds.right * sx, l.bounds.bottom * sy);
-      canvas.drawRect(r, fill); canvas.drawRect(r, stroke);
+      canvas.drawRect(r, fill);
+      canvas.drawRect(r, stroke);
     }
   }
 
@@ -332,36 +546,44 @@ class _TextFixScreenState extends State<TextFixScreen> {
     super.initState();
     _bytes = widget.bytes;
     _currentPage = widget.initialPageIndex;
-    _loadDocInfo();
     _loadPageData(_currentPage);
   }
 
-  Future<void> _loadDocInfo() async {
-    try {
-      final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
-      _totalPages = doc.pages.count;
-      doc.dispose();
-      if (mounted) setState(() {});
-    } catch (_) {}
-  }
-
   Future<void> _loadPageData(int idx) async {
-    setState(() { _busy = true; _raster = null; _error = null; });
+    setState(() {
+      _busy = true;
+      _raster = null;
+      _error = null;
+    });
     try {
-      final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
-      final page = doc.pages[idx];
-      final size = page.size;
-      final raw = sfpdf.PdfTextExtractor(doc).extractTextLines(startPageIndex: idx, endPageIndex: idx);
-      final lines = <_Ln>[];
-      for (final l in raw) {
-        if (l.text.trim().isEmpty) continue;
-        lines.add(_Ln(l.bounds, l.text, l.fontSize, l.fontName));
+      final ex = await _extractLines(_bytes, idx, widget.password);
+      final lines = <_Ln>[
+        for (final l in ex.lines)
+          _Ln(Rect.fromLTRB(l.$1, l.$2, l.$3, l.$4), l.$5, l.$6, l.$7),
+      ];
+      final r = await _rasterPageFast(
+        _bytes,
+        idx,
+        password: widget.password,
+        onTotal: (t) {
+          if (mounted && t != _totalPages) setState(() => _totalPages = t);
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _pageSize = Size(ex.w, ex.h);
+          _lines = lines;
+          _raster = r;
+          _busy = false;
+        });
       }
-      doc.dispose();
-      final r = await _rasterPageFast(_bytes, idx, password: widget.password);
-      if (mounted) { setState(() { _pageSize = Size(size.width, size.height); _lines = lines; _raster = r; _busy = false; }); }
     } catch (e) {
-      if (mounted) setState(() { _error = '$e'; _busy = false; });
+      if (mounted) {
+        setState(() {
+          _error = '$e';
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -380,10 +602,16 @@ class _TextFixScreenState extends State<TextFixScreen> {
       final r = l.bounds.inflate(4);
       if (r.contains(Offset(px, py))) {
         final area = r.width * r.height;
-        if (area < best) { best = area; hit = l; }
+        if (area < best) {
+          best = area;
+          hit = l;
+        }
       }
     }
-    if (hit == null) { _snack('Yazı bulunamadı.'); return; }
+    if (hit == null) {
+      _snack('Yazı bulunamadı.');
+      return;
+    }
 
     final ctrl = TextEditingController(text: hit.text);
     double chosenSize = hit.fontSize > 4 ? hit.fontSize : 12.0;
@@ -398,19 +626,37 @@ class _TextFixScreenState extends State<TextFixScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: ctrl, autofocus: true, maxLines: 3, decoration: const InputDecoration(border: OutlineInputBorder())),
-              Slider(min: 8, max: 32, value: chosenSize, onChanged: (v) => setDlgState(() => chosenSize = v)),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                maxLines: 3,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+              ),
+              Slider(
+                min: 8,
+                max: 32,
+                value: chosenSize,
+                onChanged: (v) => setDlgState(() => chosenSize = v),
+              ),
               Row(
                 children: [
-                  Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)), const Text('Kalın'),
-                  Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)), const Text('İtalik'),
+                  Checkbox(value: isBold, onChanged: (v) => setDlgState(() => isBold = v ?? false)),
+                  const Text('Kalın'),
+                  Checkbox(value: isItalic, onChanged: (v) => setDlgState(() => isItalic = v ?? false)),
+                  const Text('İtalik'),
                 ],
               ),
             ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, (text: ctrl.text, size: chosenSize, bold: isBold, italic: isItalic)), child: const Text('Uygula')),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                ctx,
+                (text: ctrl.text, size: chosenSize, bold: isBold, italic: isItalic),
+              ),
+              child: const Text('Uygula'),
+            ),
           ],
         ),
       ),
@@ -426,7 +672,9 @@ class _TextFixScreenState extends State<TextFixScreen> {
     try {
       final data = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
       _ttf = data.buffer.asUint8List();
-    } catch (_) { _ttf = null; }
+    } catch (_) {
+      _ttf = null;
+    }
   }
 
   static String _ascii(String t) {
@@ -434,16 +682,19 @@ class _TextFixScreenState extends State<TextFixScreen> {
     final b = StringBuffer();
     for (final rune in t.runes) {
       final ch = String.fromCharCode(rune);
-      if (map.containsKey(ch)) { b.write(map[ch]); }
-      else if (rune <= 255) { b.write(ch); }
-      else { b.write('?'); }
+      if (map.containsKey(ch)) {
+        b.write(map[ch]);
+      } else if (rune <= 255) {
+        b.write(ch);
+      } else {
+        b.write('?');
+      }
     }
     return b.toString();
   }
 
-  // Burada düzeltildi: | operatörü yerine güvenli kontrol
   sfpdf.PdfFontStyle _getStyle(bool bold, bool italic) {
-    if (bold && italic) return sfpdf.PdfFontStyle.bold; 
+    if (bold && italic) return sfpdf.PdfFontStyle.bold;
     if (bold) return sfpdf.PdfFontStyle.bold;
     if (italic) return sfpdf.PdfFontStyle.italic;
     return sfpdf.PdfFontStyle.regular;
@@ -456,14 +707,29 @@ class _TextFixScreenState extends State<TextFixScreen> {
       final doc = sfpdf.PdfDocument(inputBytes: _bytes, password: widget.password);
       final page = doc.pages[_currentPage];
       final g = page.graphics;
-      g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)), bounds: ln.bounds.inflate(1.5));
+      g.drawRectangle(
+        brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(255, 255, 255)),
+        bounds: ln.bounds.inflate(1.5),
+      );
 
       final style = _getStyle(bold, italic);
-      sfpdf.PdfFont font = (_ttf != null) ? sfpdf.PdfTrueTypeFont(_ttf!, size, style: style) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
+      sfpdf.PdfFont font = (_ttf != null)
+          ? sfpdf.PdfTrueTypeFont(_ttf!, size, style: style)
+          : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size, style: style);
 
       final shown = (font is sfpdf.PdfTrueTypeFont) ? text : _ascii(text);
       if (shown.trim().isNotEmpty) {
-        g.drawString(shown, font, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(0, 0, 0)), bounds: Rect.fromLTWH(ln.bounds.left, ln.bounds.top, math.max(ln.bounds.width, page.size.width - ln.bounds.left - 8), ln.bounds.height * 4));
+        g.drawString(
+          shown,
+          font,
+          brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(0, 0, 0)),
+          bounds: Rect.fromLTWH(
+            ln.bounds.left,
+            ln.bounds.top,
+            math.max(ln.bounds.width, page.size.width - ln.bounds.left - 8),
+            ln.bounds.height * 4,
+          ),
+        );
       }
 
       final out = Uint8List.fromList(await doc.save());
@@ -484,9 +750,15 @@ class _TextFixScreenState extends State<TextFixScreen> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text('Yazı Düzelt - Sayfa ${_currentPage + 1} / $_totalPages'),
-        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
-          IconButton(icon: const Icon(Icons.check), onPressed: _busy ? null : () => Navigator.pop(context, _changed ? _bytes : null)),
+          IconButton(
+            icon: const Icon(Icons.check),
+            onPressed: _busy ? null : () => Navigator.pop(context, _changed ? _bytes : null),
+          ),
         ],
       ),
       body: _error != null
@@ -502,13 +774,24 @@ class _TextFixScreenState extends State<TextFixScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           TextButton.icon(
-                            onPressed: _currentPage > 0 && !_busy ? () { setState(() => _currentPage--); _loadPageData(_currentPage); } : null,
+                            onPressed: _currentPage > 0 && !_busy
+                                ? () {
+                                    setState(() => _currentPage--);
+                                    _loadPageData(_currentPage);
+                                  }
+                                : null,
                             icon: const Icon(Icons.chevron_left),
                             label: const Text('Önceki'),
                           ),
-                          Text('Sayfa ${_currentPage + 1}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text('Sayfa ${_currentPage + 1}',
+                              style: const TextStyle(fontWeight: FontWeight.bold)),
                           TextButton.icon(
-                            onPressed: _currentPage < _totalPages - 1 && !_busy ? () { setState(() => _currentPage++); _loadPageData(_currentPage); } : null,
+                            onPressed: _currentPage < _totalPages - 1 && !_busy
+                                ? () {
+                                    setState(() => _currentPage++);
+                                    _loadPageData(_currentPage);
+                                  }
+                                : null,
                             icon: const Icon(Icons.chevron_right),
                             label: const Text('Sonraki'),
                             style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
@@ -534,7 +817,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Image.memory(r.png, fit: BoxFit.fill),
+                                        Image.memory(r.png, fit: BoxFit.fill, gaplessPlayback: true),
                                         CustomPaint(painter: _LinesPainter(_lines, _pageSize)),
                                       ],
                                     ),
