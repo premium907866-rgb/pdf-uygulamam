@@ -1,19 +1,29 @@
 import 'dart:io';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:share_plus/share_plus.dart';
 
-// Bu boyuttan buyuk PDF'ler bu hizli goruntuleyicide acilir (bayt).
-const int kBigPdfBytes = 25 * 1024 * 1024;
+// Bu boyuttan buyuk PDF'ler hizli goruntuleyicide acilir (bayt). 0 = hepsi.
+const int kBigPdfBytes = 0;
+// Hizli goruntuleyiciden "Duzenle" ile editore gecis icin ust sinir (bayt).
+const int kEditMaxBytes = 80 * 1024 * 1024;
 
-// Buyuk dosyalar icin akici goruntuleyici: sadece ekrandaki sayfalar cizilir.
-// Kucuk sayfa onizleme seridi istege baglidir (kaydirma hizi icin kapali baslar).
+// Akici goruntuleyici (PDFium): sadece ekrandaki sayfalar cizilir.
+// Tek dokunusla ust/alt cubuklar animasyonla gizlenir (tam ekran).
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
+  final VoidCallback? onEdit;
 
-  const BigPdfViewerScreen({super.key, required this.file, required this.title});
+  const BigPdfViewerScreen({
+    super.key,
+    required this.file,
+    required this.title,
+    this.onEdit,
+  });
 
   @override
   State<BigPdfViewerScreen> createState() => _BigPdfViewerScreenState();
@@ -25,15 +35,27 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   final ValueNotifier<int> _page = ValueNotifier<int>(1);
   final ValueNotifier<int> _total = ValueNotifier<int>(0);
   bool _showStrip = false;
+  bool _fs = false;
+  Offset? _down;
+  int _downMs = 0;
+  int _pointers = 0;
 
   static const double _thumbExtent = 72;
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _strip.dispose();
     _page.dispose();
     _total.dispose();
     super.dispose();
+  }
+
+  void _toggleFs() {
+    setState(() => _fs = !_fs);
+    SystemChrome.setEnabledSystemUIMode(
+      _fs ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
   }
 
   Future<void> _go(int n) async {
@@ -92,10 +114,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Future<void> _share() async {
     await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(widget.file.path)],
-        subject: widget.title,
-      ),
+      ShareParams(files: [XFile(widget.file.path)], subject: widget.title),
     );
   }
 
@@ -142,60 +161,133 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  Widget _header(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    ValueListenableBuilder<int>(
+                      valueListenable: _page,
+                      builder: (context, page, _) =>
+                          ValueListenableBuilder<int>(
+                        valueListenable: _total,
+                        builder: (context, total, _) => Text(
+                          total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onEdit != null)
+                IconButton(
+                  tooltip: 'Düzenle',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: widget.onEdit,
+                ),
+              IconButton(
+                tooltip: 'Önizlemeler',
+                icon: Icon(
+                  _showStrip
+                      ? Icons.view_carousel
+                      : Icons.view_carousel_outlined,
+                ),
+                onPressed: () => setState(() => _showStrip = !_showStrip),
+              ),
+              IconButton(
+                tooltip: 'Sayfaya Git',
+                icon: const Icon(Icons.pin_outlined),
+                onPressed: _jumpDialog,
+              ),
+              IconButton(
+                tooltip: 'Paylaş',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: _share,
+              ),
+              IconButton(
+                tooltip: 'Tam Ekran',
+                icon: const Icon(Icons.fullscreen),
+                onPressed: _toggleFs,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title,
-              style: const TextStyle(fontSize: 16),
-              overflow: TextOverflow.ellipsis,
-            ),
-            ValueListenableBuilder<int>(
-              valueListenable: _page,
-              builder: (context, page, _) => ValueListenableBuilder<int>(
-                valueListenable: _total,
-                builder: (context, total, _) => Text(
-                  total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Önizlemeler',
-            icon: Icon(
-              _showStrip ? Icons.view_carousel : Icons.view_carousel_outlined,
-            ),
-            onPressed: () => setState(() => _showStrip = !_showStrip),
-          ),
-          IconButton(
-            tooltip: 'Sayfaya Git',
-            icon: const Icon(Icons.pin_outlined),
-            onPressed: _jumpDialog,
-          ),
-          IconButton(
-            tooltip: 'Paylaş',
-            icon: const Icon(Icons.share_outlined),
-            onPressed: _share,
-          ),
-        ],
-      ),
       body: Column(
         children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _fs
+                ? const SizedBox(width: double.infinity)
+                : _header(context),
+          ),
           Expanded(
-            child: PdfViewer.file(
-              widget.file.path,
-              controller: _controller,
-              params: PdfViewerParams(onPageChanged: _onPage),
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (e) {
+                _pointers++;
+                _down = _pointers == 1 ? e.position : null;
+                _downMs = e.timeStamp.inMilliseconds;
+              },
+              onPointerUp: (e) {
+                final d = _down;
+                _pointers = _pointers > 0 ? _pointers - 1 : 0;
+                if (d != null &&
+                    (e.position - d).distance < 12 &&
+                    e.timeStamp.inMilliseconds - _downMs < 250) {
+                  _toggleFs();
+                }
+                _down = null;
+              },
+              onPointerCancel: (_) {
+                _pointers = 0;
+                _down = null;
+              },
+              child: PdfViewer.file(
+                widget.file.path,
+                controller: _controller,
+                params: PdfViewerParams(onPageChanged: _onPage),
+              ),
             ),
           ),
-          if (_showStrip) SafeArea(top: false, child: _thumbStrip()),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            alignment: Alignment.bottomCenter,
+            child: (_showStrip && !_fs)
+                ? SafeArea(top: false, child: _thumbStrip())
+                : const SizedBox(width: double.infinity),
+          ),
         ],
       ),
     );

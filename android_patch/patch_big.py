@@ -1,4 +1,4 @@
-# Buyuk PDF'leri hizli goruntuleyiciye (big_viewer.dart) yonlendirir.
+# PDF'leri hizli goruntuleyiciye (big_viewer.dart) yonlendirir; "Duzenle" ile eski editor acilir.
 import sys
 
 p = sys.argv[1]
@@ -16,19 +16,42 @@ def rep(old, new):
 
 rep("import 'main.dart' show PdfService;\n",
     "import 'big_viewer.dart';\nimport 'main.dart' show PdfService;\n")
-rep("  int _viewerRevision = 0;\n",
-    "  int _viewerRevision = 0;\n  File? _bigFile;\n")
+rep("  final File? displayFile;\n", "  final File? displayFile;\n  final bool forceEditor;\n")
+rep("    this.displayFile,\n  });", "    this.displayFile,\n    this.forceEditor = false,\n  });")
+rep("  int _viewerRevision = 0;\n", "  int _viewerRevision = 0;\n  File? _bigFile;\n")
 rep("    _activeDisplayFile = widget.sourceFile ?? widget.displayFile;\n",
     "    _activeDisplayFile = widget.sourceFile ?? widget.displayFile;\n"
     "    try {\n"
     "      final bf = _activeDisplayFile;\n"
-    "      if (bf != null && bf.lengthSync() > kBigPdfBytes) _bigFile = bf;\n"
+    "      if (!widget.forceEditor && bf != null && bf.lengthSync() > kBigPdfBytes) {\n"
+    "        _bigFile = bf;\n"
+    "      }\n"
     "    } catch (_) {}\n")
 rep("  Widget build(BuildContext context) {\n    Widget viewer = RepaintBoundary(",
     "  Widget build(BuildContext context) {\n"
     "    final big = _bigFile;\n"
     "    if (big != null) {\n"
-    "      return BigPdfViewerScreen(file: big, title: _fileName);\n"
+    "      var canEdit = false;\n"
+    "      try {\n"
+    "        canEdit = big.lengthSync() <= kEditMaxBytes;\n"
+    "      } catch (_) {}\n"
+    "      return BigPdfViewerScreen(\n"
+    "        file: big,\n"
+    "        title: _fileName,\n"
+    "        onEdit: canEdit\n"
+    "            ? () => Navigator.pushReplacement(\n"
+    "                  context,\n"
+    "                  MaterialPageRoute(\n"
+    "                    builder: (_) => ProPdfViewerScreen(\n"
+    "                      title: _fileName,\n"
+    "                      sourceFile: _sourceFile,\n"
+    "                      displayFile: big,\n"
+    "                      forceEditor: true,\n"
+    "                    ),\n"
+    "                  ),\n"
+    "                )\n"
+    "            : null,\n"
+    "      );\n"
     "    }\n"
     "    Widget viewer = RepaintBoundary(")
 open(p, 'w', encoding='utf-8').write(s)
