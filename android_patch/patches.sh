@@ -7,6 +7,7 @@ python3 android_patch/patch_night.py $L/pro_viewer.dart || true
 python3 android_patch/patch_big.py $L/pro_viewer.dart || echo "buyuk dosya yamasi atlandi"
 python3 android_patch/patch_fs.py $L/pro_viewer.dart || echo "tam ekran yamasi atlandi"
 python3 android_patch/patch_prefetch.py $L/big_viewer.dart || echo "prefetch yamasi atlandi"
+python3 android_patch/patch_share.py $L/main.dart || echo "paylas yamasi atlandi"
 python3 android_patch/patch_perf.py $L/main.dart || echo "perf yamasi atlandi"
 python3 android_patch/patch_home.py $L/home_page.dart || echo "home yamasi atlandi"
 python3 android_patch/patch_ui.py $L || echo "ui yamasi atlandi"
