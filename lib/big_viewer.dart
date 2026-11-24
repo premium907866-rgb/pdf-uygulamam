@@ -355,7 +355,7 @@ Future<Uint8List> _burn(String path, List<_InkRec> inks, List<_TxtJob> txts) =>
 // Akici goruntuleyici (PDFium): sadece ekrandaki sayfalar cizilir.
 // Tek dokunusla ust/alt cubuklar gizlenir. Cubuklar goruntuleyicinin ustunde
 // durur ve sadece kayar + solar; PDF alani yeniden olculmez (takilma olmaz).
-// Tum kalem/vurgu/silgi/yazi araclari ve sayfa islemleri bu ekranda.
+// Tum kalem/vurgu/silgi/yazi araclari, arama ve sayfa islemleri bu ekranda.
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
@@ -393,6 +393,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   ];
 
   late PdfViewerController _controller;
+  late PdfTextSearcher _searcher;
+  final TextEditingController _q = TextEditingController();
+  bool _searchOpen = false;
+  bool _searched = false;
+  String _lastQ = '';
   final ScrollController _strip = ScrollController();
   final ValueNotifier<int> _page = ValueNotifier<int>(1);
   final ValueNotifier<int> _total = ValueNotifier<int>(0);
@@ -449,6 +454,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     super.initState();
     _view = widget.file;
     _controller = PdfViewerController();
+    _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
     _controller.addListener(_syncPage);
     widget.file.length().then((v) {
@@ -459,6 +465,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   @override
   void dispose() {
     _controller.removeListener(_syncPage);
+    _searcher.removeListener(_onSearch);
+    _searcher.dispose();
+    _q.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _idleTimer?.cancel();
     _scrolling.dispose();
@@ -470,6 +479,58 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _tempView?.deleteSync();
     } catch (_) {}
     super.dispose();
+  }
+
+  void _onSearch() {
+    if (mounted) setState(() {});
+  }
+
+  void _runSearch(String text) {
+    final q = text.trim();
+    if (q.isEmpty) return;
+    _lastQ = q;
+    _searched = true;
+    // Ilk sayfadan baslayip son sayfaya dogru sonuclar siralanir.
+    _searcher.startTextSearch(
+      q,
+      caseInsensitive: true,
+      goToFirstMatch: true,
+      startPageNumber: 1,
+    );
+    setState(() {});
+  }
+
+  void _nextMatch() {
+    if (_q.text.trim() != _lastQ || !_searched) {
+      _runSearch(_q.text);
+      return;
+    }
+    if (_searcher.matches.isNotEmpty) _searcher.goToNextMatch();
+  }
+
+  void _prevMatch() {
+    if (_q.text.trim() != _lastQ || !_searched) {
+      _runSearch(_q.text);
+      return;
+    }
+    if (_searcher.matches.isNotEmpty) _searcher.goToPrevMatch();
+  }
+
+  void _openSearch() {
+    setState(() {
+      _searchOpen = true;
+      _fs = false;
+    });
+  }
+
+  void _closeSearch() {
+    _searcher.resetTextSearch();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _searchOpen = false;
+      _searched = false;
+      _lastQ = '';
+    });
   }
 
   void _syncPage() {
@@ -510,6 +571,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _toggleFs() {
+    if (_searchOpen) return;
     setState(() => _fs = !_fs);
     SystemChrome.setEnabledSystemUIMode(
       _fs ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
@@ -998,8 +1060,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (!mounted) return;
     final old = _tempView;
     _controller.removeListener(_syncPage);
+    _searcher.removeListener(_onSearch);
+    _searcher.dispose();
     final c = PdfViewerController();
     c.addListener(_syncPage);
+    final s = PdfTextSearcher(c)..addListener(_onSearch);
     setState(() {
       _items = {};
       _hist.clear();
@@ -1008,6 +1073,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _tempView = nf;
       _view = nf;
       _controller = c;
+      _searcher = s;
+      _searched = false;
+      _lastQ = '';
       _rev++;
       _total.value = 0;
       _fileLen = out.length;
@@ -1141,6 +1209,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
 
   Future<void> _menu(String v) async {
+    if (v == 'jump') {
+      await _jumpDialog();
+      return;
+    }
     if (v == 'share') {
       await SharePlus.instance.share(
         ShareParams(files: [XFile(widget.file.path)], subject: widget.title),
@@ -1301,6 +1373,64 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  // Arama cubugu: yazip klavyedeki ara tusuna bas; asagi ok = sonraki,
+  // yukari ok = onceki sonuc (ilk sayfadan son sayfaya dogru).
+  Widget _searchBar(BuildContext context) {
+    final m = _searcher.matches.length;
+    final cur = _searcher.currentIndex;
+    String info = '';
+    if (_searched) {
+      if (_searcher.isSearching) {
+        info = m > 0 ? '${(cur ?? 0) + 1} / $m…' : 'Aranıyor…';
+      } else {
+        info = m == 0 ? 'Bulunamadı' : '${(cur ?? 0) + 1} / $m';
+      }
+    }
+    final canNav = _q.text.trim().isNotEmpty;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.98),
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Aramayı kapat',
+                icon: const Icon(Icons.close),
+                onPressed: _closeSearch,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _q,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _runSearch,
+                  decoration: const InputDecoration(
+                    hintText: 'PDF içinde ara',
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+              Text(
+                info,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              _hb(Icons.keyboard_arrow_up, 'Önceki sonuç',
+                  canNav ? _prevMatch : null),
+              _hb(Icons.keyboard_arrow_down, 'Sonraki sonuç',
+                  canNav ? _nextMatch : null),
+              const SizedBox(width: 2),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _header(BuildContext context) {
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.96),
@@ -1341,6 +1471,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   ],
                 ),
               ),
+              _hb(Icons.search, 'PDF içinde ara', _openSearch),
               _hb(
                 Icons.brush_outlined,
                 'Çizim araçları',
@@ -1352,13 +1483,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 'Önizlemeler',
                 () => setState(() => _showStrip = !_showStrip),
               ),
-              _hb(Icons.pin_outlined, 'Sayfaya Git', _jumpDialog),
               PopupMenuButton<String>(
                 tooltip: 'Menü',
                 icon: const Icon(Icons.more_vert, size: 22),
                 padding: EdgeInsets.zero,
                 onSelected: _menu,
                 itemBuilder: (_) => [
+                  _mi('jump', Icons.pin_outlined, 'Sayfaya Git'),
+                  const PopupMenuDivider(),
                   _mi('studio', Icons.grid_view_rounded, 'Sayfa Stüdyosu'),
                   _mi('crop', Icons.crop, 'Sayfaları Kırp'),
                   _mi('rotate', Icons.rotate_right, 'Bu Sayfayı Döndür'),
@@ -1600,9 +1732,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     const curve = Curves.easeInOutCubic;
     final showBar = _tool != _Tool.off;
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_searchOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmLeave();
+        if (didPop) return;
+        if (_searchOpen) {
+          _closeSearch();
+        } else {
+          _confirmLeave();
+        }
       },
       child: Scaffold(
         body: Stack(
@@ -1646,6 +1783,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     panEnabled: !_drawing,
                     scaleEnabled: !_drawing,
                     pageOverlaysBuilder: _pageOverlays,
+                    pagePaintCallbacks: [
+                      (canvas, pageRect, page) =>
+                          _searcher.pageTextMatchPaintCallback(
+                              canvas, pageRect, page),
+                    ],
                   ),
                 ),
               ),
@@ -1663,7 +1805,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   child: AnimatedOpacity(
                     opacity: _fs ? 0.0 : 1.0,
                     duration: dur,
-                    child: _header(context),
+                    child: _searchOpen ? _searchBar(context) : _header(context),
                   ),
                 ),
               ),
