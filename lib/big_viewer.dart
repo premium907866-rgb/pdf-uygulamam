@@ -10,11 +10,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:printing/printing.dart' show Printing;
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'crop_screen.dart' show CropScreen;
 import 'main.dart' show PdfService;
+import 'pdf_to_word.dart' show PdfToWord;
 import 'pro_tools.dart' show ProPageOrganizerScreen;
 import 'pro_viewer_ops.dart' show ProViewerOps;
 
@@ -23,7 +25,7 @@ const int kBigPdfBytes = 0;
 // Cizimi PDF'e isleme ve sayfa islemleri icin ust sinir (bayt).
 const int kEditMaxBytes = 100 * 1024 * 1024;
 
-enum _Tool { off, pen, hl, line, fix, text, eraser }
+enum _Tool { off, pen, hl, line, fix, text, eraser, redact }
 
 abstract class _Item {}
 
@@ -44,6 +46,12 @@ class _BText extends _Item {
   final String font; // PDF'ten algilanan font adi ('' = bilinmiyor)
   _BText(this.rect, this.text, this.color, this.fs, this.cover,
       [this.font = '']);
+}
+
+// Kalici karartma alani (sayfaya gore 0..1).
+class _BRedact extends _Item {
+  final Rect rect;
+  _BRedact(this.rect);
 }
 
 // ---- Font yardimcilari ----
@@ -155,6 +163,16 @@ class _BInkPainter extends CustomPainter {
         _paintBStroke(canvas, size, it);
       } else if (it is _BText) {
         _paintBText(canvas, size, it);
+      } else if (it is _BRedact) {
+        canvas.drawRect(
+          Rect.fromLTRB(
+            it.rect.left * size.width,
+            it.rect.top * size.height,
+            it.rect.right * size.width,
+            it.rect.bottom * size.height,
+          ),
+          Paint()..color = const Color(0xF2000000),
+        );
       }
     }
   }
@@ -214,6 +232,13 @@ class _TxtJob {
       this.fs, this.cover, this.font, this.png, this.w, this.h);
 }
 
+// Karartilmis sayfa gorseli (siyah alanlar icine islenmis, metin geri okunamaz).
+class _RedImg {
+  final Uint8List png;
+  final double w, h; // pt
+  _RedImg(this.png, this.w, this.h);
+}
+
 // Sayfadaki bir kelime (PDF'ten okunan, 0..1 koordinat).
 class _Wd {
   final double l, t, r, b, fs;
@@ -266,12 +291,43 @@ sf.PdfFont _pickFont(String name, double size) {
   return sf.PdfStandardFont(family, size, style: style);
 }
 
-// Cizimleri ve metinleri PDF'e isleme: arka planda (arayuz donmaz).
+// Cizimleri, metinleri ve karartmalari PDF'e isleme: arka planda (arayuz donmaz).
 // Dosya isolate icinde diskten okunur (buyuk veri kopyalanmaz).
-Future<Uint8List> _burn(String path, List<_InkRec> inks, List<_TxtJob> txts) =>
+Future<Uint8List> _burn(
+  String path,
+  List<_InkRec> inks,
+  List<_TxtJob> txts,
+  Map<int, _RedImg> reds,
+) =>
     Isolate.run(() async {
-      final doc = sf.PdfDocument(inputBytes: File(path).readAsBytesSync());
+      var doc = sf.PdfDocument(inputBytes: File(path).readAsBytesSync());
       try {
+        // Karartma: o sayfalar resim olarak yeniden kurulur (alttaki yazi tamamen silinir).
+        if (reds.isNotEmpty) {
+          final out = sf.PdfDocument();
+          for (int i = 0; i < doc.pages.count; i++) {
+            final r = reds[i + 1];
+            final sec = out.sections!.add();
+            sec.pageSettings.margins.all = 0;
+            if (r != null) {
+              sec.pageSettings.size = Size(r.w, r.h);
+              final pg = sec.pages.add();
+              pg.graphics.drawImage(
+                sf.PdfBitmap(r.png),
+                Rect.fromLTWH(0, 0, r.w, r.h),
+              );
+            } else {
+              final sp = doc.pages[i];
+              final tpl = sp.createTemplate();
+              sec.pageSettings.size = tpl.size;
+              final pg = sec.pages.add();
+              pg.graphics.drawPdfTemplate(tpl, Offset.zero);
+              pg.rotation = sp.rotation;
+            }
+          }
+          doc.dispose();
+          doc = out;
+        }
         for (final d in inks) {
           final pIdx = d.$1 - 1;
           final flat = d.$2;
@@ -355,7 +411,7 @@ Future<Uint8List> _burn(String path, List<_InkRec> inks, List<_TxtJob> txts) =>
 // Akici goruntuleyici (PDFium): sadece ekrandaki sayfalar cizilir.
 // Tek dokunusla ust/alt cubuklar gizlenir. Cubuklar goruntuleyicinin ustunde
 // durur ve sadece kayar + solar; PDF alani yeniden olculmez (takilma olmaz).
-// Tum kalem/vurgu/silgi/yazi araclari, arama ve sayfa islemleri bu ekranda.
+// Tum kalem/vurgu/silgi/yazi/karartma araclari, arama ve sayfa islemleri bu ekranda.
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
@@ -700,6 +756,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         final kind = _tool == _Tool.hl ? 1 : (_tool == _Tool.line ? 2 : 0);
         _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool), kind);
       case _Tool.fix:
+      case _Tool.redact:
         _liveStart = n;
         _liveRect = Rect.fromPoints(n, n);
       case _Tool.text:
@@ -727,6 +784,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.line:
         _live?.pts.add(n);
       case _Tool.fix:
+      case _Tool.redact:
         final st = _liveStart;
         if (st != null) _liveRect = Rect.fromPoints(st, n);
       case _Tool.eraser:
@@ -769,6 +827,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _liveStart = null;
         _tick.value++;
         if (r != null) await _placeFix(pn, r);
+      case _Tool.redact:
+        final rrd = _liveRect;
+        _liveRect = null;
+        _liveStart = null;
+        _tick.value++;
+        if (rrd != null && rrd.width > 0.01 && rrd.height > 0.004) {
+          _pushHist();
+          _items.putIfAbsent(pn, () => []).add(_BRedact(rrd));
+        }
       case _Tool.text:
         final p = _liveStart;
         _liveStart = null;
@@ -941,6 +1008,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     var changed = false;
     for (final it in list) {
       if (it is _BText) {
+        final r = Rect.fromLTRB(
+          it.rect.left * size.width,
+          it.rect.top * size.height,
+          it.rect.right * size.width,
+          it.rect.bottom * size.height,
+        );
+        if (r.inflate(rad * 0.5).contains(p)) {
+          changed = true;
+          continue;
+        }
+        out.add(it);
+      } else if (it is _BRedact) {
         final r = Rect.fromLTRB(
           it.rect.left * size.width,
           it.rect.top * size.height,
@@ -1138,6 +1217,49 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return (bd.buffer.asUint8List(), w, h);
   }
 
+  // Karartilacak sayfalari resme cevirip siyah alanlari icine isler.
+  Future<Map<int, _RedImg>> _redactImages(
+    Uint8List bytes,
+    Map<int, List<Rect>> rects,
+  ) async {
+    final out = <int, _RedImg>{};
+    const dpi = 160.0;
+    for (final e in rects.entries) {
+      await for (final pg in Printing.raster(bytes, pages: [e.key - 1], dpi: dpi)) {
+        final png = await pg.toPng();
+        final codec = await ui.instantiateImageCodec(png);
+        final frame = await codec.getNextFrame();
+        final img = frame.image;
+        final w = img.width.toDouble();
+        final h = img.height.toDouble();
+        final rec = ui.PictureRecorder();
+        final c = Canvas(rec);
+        c.drawImage(img, Offset.zero, Paint());
+        final paint = Paint()..color = Colors.black;
+        for (final r in e.value) {
+          c.drawRect(
+            Rect.fromLTRB(
+              r.left * w - 1,
+              r.top * h - 1,
+              r.right * w + 1,
+              r.bottom * h + 1,
+            ),
+            paint,
+          );
+        }
+        final res = await rec.endRecording().toImage(img.width, img.height);
+        final bd = await res.toByteData(format: ui.ImageByteFormat.png);
+        img.dispose();
+        res.dispose();
+        if (bd != null) {
+          out[e.key] = _RedImg(bd.buffer.asUint8List(), w * 72 / dpi, h * 72 / dpi);
+        }
+        break;
+      }
+    }
+    return out;
+  }
+
   Future<void> _saveInk() async {
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
@@ -1153,6 +1275,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     await _busyRun(() async {
       final inks = <_InkRec>[];
       final txts = <_TxtJob>[];
+      final redRects = <int, List<Rect>>{};
       final entries = _items.entries.toList();
       for (final e in entries) {
         final pn = e.key;
@@ -1165,6 +1288,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 ..add(o.dy);
             }
             inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind));
+          } else if (it is _BRedact) {
+            redRects.putIfAbsent(pn, () => []).add(it.rect);
           } else if (it is _BText) {
             Uint8List? png;
             double iw = 0, ih = 0;
@@ -1201,9 +1326,37 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
         }
       }
-      final out = await _burn(widget.file.path, inks, txts);
+      var reds = <int, _RedImg>{};
+      if (redRects.isNotEmpty) {
+        final bytes = await widget.file.readAsBytes();
+        reds = await _redactImages(bytes, redRects);
+        if (reds.length != redRects.length) {
+          throw 'Karartma için sayfa görüntüsü alınamadı.';
+        }
+      }
+      final out = await _burn(widget.file.path, inks, txts, reds);
       await _applyBytes(out, 'Değişiklikler PDF\'e kaydedildi.');
     });
+  }
+
+  // PDF -> Word (.docx): paragraf, font ve bicim korunur; paylasim ekrani acilir.
+  Future<void> _toWord() async {
+    final out = await PdfToWord.convert(widget.file.path);
+    if (out == null) {
+      _snack('PDF içinde metin bulunamadı (taranmış olabilir).');
+      return;
+    }
+    final dir = await getTemporaryDirectory();
+    var stem = widget.title;
+    if (stem.toLowerCase().endsWith('.pdf')) {
+      stem = stem.substring(0, stem.length - 4);
+    }
+    stem = stem.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final f = File('${dir.path}/$stem.docx');
+    await f.writeAsBytes(out, flush: true);
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(f.path)], subject: '$stem.docx'),
+    );
   }
 
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
@@ -1221,6 +1374,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (_dirty && v != 'print' && v != 'saveas') {
       _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+      return;
+    }
+    if (v == 'word') {
+      await _busyRun(_toWord);
       return;
     }
     await _busyRun(() async {
@@ -1498,6 +1655,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       color: Colors.red),
                   _mi('compress', Icons.compress, 'Sıkıştır'),
                   const PopupMenuDivider(),
+                  _mi('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)'),
                   _mi('print', Icons.print_outlined, 'Yazdır'),
                   _mi('saveas', Icons.save_as_outlined, 'Cihaza Farklı Kaydet'),
                   _mi('share', Icons.share_outlined, 'Paylaş'),
@@ -1560,7 +1718,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   Widget _drawBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isErase = _tool == _Tool.eraser;
-    final usesSize = _tool != _Tool.fix;
+    final isRedact = _tool == _Tool.redact;
+    final usesSize = _tool != _Tool.fix && !isRedact;
     final cur = _toolColor[_tool];
     final big = _fileLen > kEditMaxBytes;
     return Material(
@@ -1586,6 +1745,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       () => _setTool(_Tool.fix)),
                   _toolBtn(Icons.text_fields, 'Metin', _tool == _Tool.text,
                       () => _setTool(_Tool.text)),
+                  _toolBtn(Icons.hide_source, 'Karart', isRedact,
+                      () => _setTool(_Tool.redact)),
                   _toolBtn(Icons.cleaning_services_outlined, 'Silgi',
                       _tool == _Tool.eraser, () => _setTool(_Tool.eraser)),
                   const SizedBox(width: 6),
@@ -1651,7 +1812,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                         onPressed: _clearPage,
                       ),
                     ),
-                  ] else
+                  ] else if (!isRedact)
                     for (final c in _palette)
                       GestureDetector(
                         onTap: () => setState(() => _toolColor[_tool] = c),
@@ -1683,11 +1844,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: Text(
                 big
                     ? 'Bu dosya 100 MB üstü: çizimler ekranda görünür ama PDF\'e kaydedilemez.'
-                    : (_tool == _Tool.fix
-                        ? 'Yazının üzerine dokun veya sürükle: mevcut yazı düzenlenir.'
-                        : (_drawing
-                            ? 'Çizerken sayfa kaymaz. Gezinmek için "Kaydır"a bas.'
-                            : 'Kaydır modu açık: sayfayı gezebilirsin. Çizmek için "Çiz"e bas.')),
+                    : (isRedact
+                        ? 'Gizlenecek yeri sürükle. Kaydedince o sayfa resme çevrilir, yazı geri okunamaz.'
+                        : (_tool == _Tool.fix
+                            ? 'Yazının üzerine dokun veya sürükle: mevcut yazı düzenlenir.'
+                            : (_drawing
+                                ? 'Çizerken sayfa kaymaz. Gezinmek için "Kaydır"a bas.'
+                                : 'Kaydır modu açık: sayfayı gezebilirsin. Çizmek için "Çiz"e bas.'))),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
