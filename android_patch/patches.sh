@@ -1,14 +1,14 @@
 #!/bin/bash
 # Derleme oncesi tolerant yamalar. Biri tutmazsa dosya oldugu gibi kalir.
-# Not: kalem ekrani (page_editor.dart) artik kaynakta duzeltildi, patch_pen kullanilmiyor.
+# Not: kalem ekrani (page_editor.dart), hizli okuyucu (big_viewer.dart; prefetch ve serit erteleme dahil)
+# artik kaynakta duzeltildi; patch_pen / patch_prefetch / patch_strip kullanilmiyor.
 L=build_proj/lib
 python3 android_patch/patch_viewer.py $L/pro_viewer.dart || echo "viewer yamasi atlandi"
 python3 android_patch/patch_night.py $L/pro_viewer.dart || true
 python3 android_patch/patch_big.py $L/pro_viewer.dart || echo "buyuk dosya yamasi atlandi"
 python3 android_patch/patch_fs.py $L/pro_viewer.dart || echo "tam ekran yamasi atlandi"
 python3 android_patch/patch_crop.py $L/pro_viewer.dart || echo "kirpma yamasi atlandi"
-python3 android_patch/patch_prefetch.py $L/big_viewer.dart || echo "prefetch yamasi atlandi"
-python3 android_patch/patch_strip.py $L/big_viewer.dart || echo "serit yamasi atlandi"
+python3 android_patch/patch_nopen.py $L/pro_viewer.dart || echo "kalem dugmesi yamasi atlandi"
 python3 android_patch/patch_share.py $L/main.dart || echo "paylas yamasi atlandi"
 python3 android_patch/patch_perf.py $L/main.dart || echo "perf yamasi atlandi"
 python3 android_patch/patch_home.py $L/home_page.dart || echo "home yamasi atlandi"
