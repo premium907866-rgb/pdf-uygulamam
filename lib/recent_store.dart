@@ -28,7 +28,7 @@ class RecentEntry {
 }
 
 // Acilan her PDF'in kaydi (Son Kullanilanlar). Kitaplik disindan (Drive, indirilenler,
-// baska uygulama) acilan dosyalar uygulama klasorune kopyalanir; onbellek temizlense de kalir.
+// baska uygulama) acilan dosyalar uygulama klasorune tasinir/kopyalanir; onbellek temizlense de kalir.
 class RecentStore {
   static const int maxCount = 40;
   static const int maxCopyBytes = 300 * 1024 * 1024;
@@ -81,8 +81,8 @@ class RecentStore {
 
   static String _safe(String n) => n.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
-  // Kutuphane/son-kullanilanlar disindaki dosyayi uygulama klasorune kopyalar
-  // ve kopyayi dondurur. Ayni ad+boyut varsa eski kopya kullanilir.
+  // Kutuphane/son-kullanilanlar disindaki dosyayi uygulama klasorune alir ve yeni yolu dondurur.
+  // Onbellekteki dosya (Drive/secici) kopyalanmaz, tasinir: buyuk dosyada anlik olur.
   static Future<File> adopt(File src, String name) async {
     try {
       final lib = (await PdfService.getSavedPdfsDir()).path;
@@ -90,7 +90,6 @@ class RecentStore {
       final p = src.path;
       if (p.startsWith(lib) || p.startsWith(rdir.path)) return src;
       final len = await src.length();
-      if (len > maxCopyBytes) return src;
       final list = await _read();
       for (final e in list) {
         if (e.name == name &&
@@ -103,6 +102,13 @@ class RecentStore {
       final dst = File(
         '${rdir.path}/${DateTime.now().millisecondsSinceEpoch}_${_safe(name)}',
       );
+      if (p.contains('/cache/')) {
+        try {
+          await src.rename(dst.path);
+          return dst;
+        } catch (_) {}
+      }
+      if (len > maxCopyBytes) return src;
       await src.copy(dst.path);
       return dst;
     } catch (_) {
