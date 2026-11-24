@@ -17,4 +17,5 @@ python3 android_patch/patch_chips.py $L/home_page.dart || echo "klasor sekmesi y
 python3 android_patch/patch_size.py $L/home_page.dart || echo "boyut yamasi atlandi"
 python3 android_patch/patch_tools2.py $L/tools_screen.dart || echo "araclar temizligi atlandi"
 python3 android_patch/patch_wordfix.py $L/tools_screen.dart || echo "word yamasi atlandi"
+python3 android_patch/patch_extra.py $L/pro_converters.dart || echo "ek donusturucu yamasi atlandi"
 python3 android_patch/patch_backup.py $L || echo "yedek yamasi atlandi"
