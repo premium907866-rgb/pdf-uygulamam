@@ -9,7 +9,7 @@ import 'main.dart' show PdfService;
 class RecentEntry {
   final String path;
   final String name;
-  final int ms; // en son açılma zamanı
+  final int ms; // en son acilma zamani
   final int size;
   RecentEntry(this.path, this.name, this.ms, this.size);
 
@@ -27,8 +27,8 @@ class RecentEntry {
   }
 }
 
-// Açılan her PDF'in kaydı (Son Kullanılanlar). Kitaplık dışından (Drive, indirilenler,
-// başka uygulama) açılan dosyalar uygulama klasörüne kopyalanır; önbellek temizlense de kalir.
+// Acilan her PDF'in kaydi (Son Kullanilanlar). Kitaplik disindan (Drive, indirilenler,
+// baska uygulama) acilan dosyalar uygulama klasorune kopyalanir; onbellek temizlense de kalir.
 class RecentStore {
   static const int maxCount = 40;
   static const int maxCopyBytes = 300 * 1024 * 1024;
@@ -69,7 +69,7 @@ class RecentStore {
     } catch (_) {}
   }
 
-  // Var olan dosyaları en son açılandan başa doğru verir.
+  // Var olan dosyalari en son acilandan basa dogru verir.
   static Future<List<RecentEntry>> load() async {
     final list = await _read();
     final out = <RecentEntry>[];
@@ -81,8 +81,8 @@ class RecentStore {
 
   static String _safe(String n) => n.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
-  // Kütüphane/son-kullanılanlar dışındaki dosyayı uygulama klasörüne kopyalar
-  // ve kopyayı döndürür (düzenlemeler kalıcı olur). Aynı ad+boyut varsa eski kopya kullanılır.
+  // Kutuphane/son-kullanilanlar disindaki dosyayi uygulama klasorune kopyalar
+  // ve kopyayi dondurur. Ayni ad+boyut varsa eski kopya kullanilir.
   static Future<File> adopt(File src, String name) async {
     try {
       final lib = (await PdfService.getSavedPdfsDir()).path;
@@ -110,7 +110,7 @@ class RecentStore {
     }
   }
 
-  // Yolu olmayan (bulut) dosyayı RAM'e almadan parça parça diske yazar, ilerleme bildirir.
+  // Yolu olmayan (bulut) dosyayi RAM'e almadan parca parca diske yazar, ilerleme bildirir.
   static Future<File> materialize(
     PlatformFile f,
     void Function(double) onProgress,
@@ -119,10 +119,15 @@ class RecentStore {
     final dst = File(
       '${rdir.path}/${DateTime.now().millisecondsSinceEpoch}_${_safe(f.name)}',
     );
-    final total = f.size;
+    final dynamic d = f;
+    int total = 0;
+    try {
+      final dynamic v = d.size;
+      if (v is int) total = v;
+    } catch (_) {}
     Stream<List<int>>? stream;
     try {
-      final dynamic s = await Future.value((f as dynamic).readAsByteStream());
+      final dynamic s = await Future.value(d.readAsByteStream());
       stream = s as Stream<List<int>>;
     } catch (_) {
       stream = null;
@@ -149,7 +154,7 @@ class RecentStore {
     return dst;
   }
 
-  // Açılan dosyayı listenin başına yazar.
+  // Acilan dosyayi listenin basina yazar.
   static Future<void> add(String path, String name) async {
     try {
       final file = File(path);
