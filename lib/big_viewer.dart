@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ import 'pro_viewer_ops.dart' show ProViewerOps;
 // Bu boyuttan buyuk PDF'ler hizli goruntuleyicide acilir (bayt). 0 = hepsi.
 const int kBigPdfBytes = 0;
 // Cizimi PDF'e isleme ve sayfa islemleri icin ust sinir (bayt).
-const int kEditMaxBytes = 80 * 1024 * 1024;
+const int kEditMaxBytes = 100 * 1024 * 1024;
 
 enum _Tool { off, pen, hl, line, fix, text, eraser }
 
@@ -40,8 +41,52 @@ class _BText extends _Item {
   final Color color;
   final double fs; // sayfa yuksekligine oran
   final bool cover; // altini beyazla kapat (yazi duzeltme)
-  _BText(this.rect, this.text, this.color, this.fs, this.cover);
+  final String font; // PDF'ten algilanan font adi ('' = bilinmiyor)
+  _BText(this.rect, this.text, this.color, this.fs, this.cover,
+      [this.font = '']);
 }
+
+// ---- Font yardimcilari ----
+
+// 0 sans, 1 serif, 2 mono
+int _famOf(String name) {
+  final n = name.toLowerCase();
+  if (n.contains('courier') ||
+      n.contains('mono') ||
+      n.contains('consolas') ||
+      n.contains('menlo')) {
+    return 2;
+  }
+  if (n.contains('sans') || n.contains('arial') || n.contains('helvet')) {
+    return 0;
+  }
+  if (n.contains('times') ||
+      n.contains('serif') ||
+      n.contains('georgia') ||
+      n.contains('garamond') ||
+      n.contains('cambria') ||
+      n.contains('minion') ||
+      n.contains('palatino') ||
+      n.contains('book')) {
+    return 1;
+  }
+  return 0;
+}
+
+bool _isBold(String name) {
+  final n = name.toLowerCase();
+  return n.contains('bold') ||
+      n.contains('black') ||
+      n.contains('heavy') ||
+      n.contains('semibold');
+}
+
+bool _isItalic(String name) {
+  final n = name.toLowerCase();
+  return n.contains('italic') || n.contains('oblique');
+}
+
+bool _needsUnicode(String t) => t.runes.any((r) => r > 255);
 
 void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   if (s.pts.isEmpty) return;
@@ -76,6 +121,7 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
     t.rect.bottom * size.height,
   );
   if (t.cover) canvas.drawRect(r, Paint()..color = Colors.white);
+  final fam = _famOf(t.font);
   final tp = TextPainter(
     text: TextSpan(
       text: t.text,
@@ -83,10 +129,17 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
         color: t.color,
         fontSize: t.fs * size.height,
         height: 1.15,
+        fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
+        fontWeight: _isBold(t.font) ? FontWeight.bold : FontWeight.normal,
+        fontStyle: _isItalic(t.font) ? FontStyle.italic : FontStyle.normal,
       ),
     ),
     textDirection: TextDirection.ltr,
-  )..layout(maxWidth: math.max(10.0, r.width));
+  )..layout(
+      maxWidth: t.cover
+          ? math.max(10.0, size.width - r.left)
+          : math.max(10.0, r.width),
+    );
   tp.paint(canvas, r.topLeft);
 }
 
@@ -145,8 +198,54 @@ class _BLivePainter extends CustomPainter {
 
 // (sayfa no, [x0,y0,x1,y1...], renk, genislik orani, tur)
 typedef _InkRec = (int, List<double>, int, double, int);
-// (sayfa no, sol, ust, sag, alt, metin, renk, yazi boyu orani, kapat)
-typedef _TxtRec = (int, double, double, double, double, String, int, double, bool);
+
+// PDF'e islenecek metin isi (isolate'a gonderilir).
+class _TxtJob {
+  final int page;
+  final double l, t, r, b; // 0..1
+  final String text;
+  final int argb;
+  final double fs; // sayfa yuksekligine oran
+  final bool cover;
+  final String font;
+  final Uint8List? png; // Turkce/unicode icin gorsel (yoksa gercek metin)
+  final double w, h; // png boyutu (pt)
+  _TxtJob(this.page, this.l, this.t, this.r, this.b, this.text, this.argb,
+      this.fs, this.cover, this.font, this.png, this.w, this.h);
+}
+
+// Sayfadaki bir kelime (PDF'ten okunan, 0..1 koordinat).
+class _Wd {
+  final double l, t, r, b, fs;
+  final String text, font;
+  final int line;
+  _Wd(this.l, this.t, this.r, this.b, this.fs, this.text, this.font, this.line);
+}
+
+// Bir sayfanin kelimelerini, konumlarini ve fontlarini arka planda okur.
+Future<List<_Wd>> _readWords(String path, int pIdx) =>
+    Isolate.run<List<_Wd>>(() {
+      final doc = sf.PdfDocument(inputBytes: File(path).readAsBytesSync());
+      try {
+        if (pIdx < 0 || pIdx >= doc.pages.count) return <_Wd>[];
+        final pw = doc.pages[pIdx].size.width;
+        final ph = doc.pages[pIdx].size.height;
+        if (pw <= 0 || ph <= 0) return <_Wd>[];
+        final lines = sf.PdfTextExtractor(doc)
+            .extractTextLines(startPageIndex: pIdx, endPageIndex: pIdx);
+        final out = <_Wd>[];
+        for (int li = 0; li < lines.length; li++) {
+          for (final w in lines[li].wordCollection) {
+            final b = w.bounds;
+            out.add(_Wd(b.left / pw, b.top / ph, b.right / pw, b.bottom / ph,
+                w.fontSize / ph, w.text, w.fontName, li));
+          }
+        }
+        return out;
+      } finally {
+        doc.dispose();
+      }
+    });
 
 String _latin(String t) {
   final b = StringBuffer();
@@ -156,15 +255,22 @@ String _latin(String t) {
   return b.toString();
 }
 
+sf.PdfFont _pickFont(String name, double size) {
+  final fam = _famOf(name);
+  final family = fam == 1
+      ? sf.PdfFontFamily.timesRoman
+      : (fam == 2 ? sf.PdfFontFamily.courier : sf.PdfFontFamily.helvetica);
+  final style = _isBold(name)
+      ? sf.PdfFontStyle.bold
+      : (_isItalic(name) ? sf.PdfFontStyle.italic : sf.PdfFontStyle.regular);
+  return sf.PdfStandardFont(family, size, style: style);
+}
+
 // Cizimleri ve metinleri PDF'e isleme: arka planda (arayuz donmaz).
-Future<Uint8List> _burn(
-  Uint8List bytes,
-  List<_InkRec> inks,
-  List<_TxtRec> txts,
-  Uint8List? font,
-) =>
+// Dosya isolate icinde diskten okunur (buyuk veri kopyalanmaz).
+Future<Uint8List> _burn(String path, List<_InkRec> inks, List<_TxtJob> txts) =>
     Isolate.run(() async {
-      final doc = sf.PdfDocument(inputBytes: bytes);
+      final doc = sf.PdfDocument(inputBytes: File(path).readAsBytesSync());
       try {
         for (final d in inks) {
           final pIdx = d.$1 - 1;
@@ -205,33 +311,37 @@ Future<Uint8List> _burn(
           }
           g.restore(st);
         }
-        final hasFont = font != null && font.isNotEmpty;
         for (final t in txts) {
-          final pIdx = t.$1 - 1;
+          final pIdx = t.page - 1;
           if (pIdx < 0 || pIdx >= doc.pages.count) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
           final pw = page.size.width;
           final ph = page.size.height;
-          final rect = Rect.fromLTRB(t.$2 * pw, t.$3 * ph, t.$4 * pw, t.$5 * ph);
-          if (t.$9) {
+          final rect = Rect.fromLTRB(t.l * pw, t.t * ph, t.r * pw, t.b * ph);
+          if (t.cover) {
             g.drawRectangle(brush: sf.PdfBrushes.white, bounds: rect);
           }
-          final size = t.$8 * ph;
-          final sf.PdfFont f = hasFont
-              ? sf.PdfTrueTypeFont(font!, size)
-              : sf.PdfStandardFont(sf.PdfFontFamily.helvetica, size);
-          final argb = t.$7;
+          final size = t.fs * ph;
+          final png = t.png;
+          if (png != null) {
+            g.drawImage(
+              sf.PdfBitmap(png),
+              Rect.fromLTWH(rect.left, rect.top, t.w, t.h),
+            );
+            continue;
+          }
+          final argb = t.argb;
           g.drawString(
-            hasFont ? t.$6 : _latin(t.$6),
-            f,
+            _latin(t.text),
+            _pickFont(t.font, size),
             brush: sf.PdfSolidBrush(
               sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
             ),
             bounds: Rect.fromLTWH(
               rect.left,
               rect.top,
-              rect.width,
+              math.max(20.0, pw - rect.left),
               math.max(rect.height, size * 1.3),
             ),
           );
@@ -301,6 +411,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   File? _tempView;
   int _rev = 0;
   int _fileLen = 0;
+
+  // Sayfa boyutlari (pt) ve okunan kelimeler (yazi duzeltme icin).
+  final Map<int, Size> _pageSz = {};
+  final Map<int, List<_Wd>> _wordCache = {};
 
   // Cizim durumu
   _Tool _tool = _Tool.off;
@@ -592,9 +706,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _liveRect = null;
         _liveStart = null;
         _tick.value++;
-        if (r != null && r.width > 0.02 && r.height > 0.006) {
-          await _placeFix(pn, r);
-        }
+        if (r != null) await _placeFix(pn, r);
       case _Tool.text:
         final p = _liveStart;
         _liveStart = null;
@@ -613,8 +725,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _cancelLive();
   }
 
-  Future<String?> _askText(String title, String hint) {
-    final ctrl = TextEditingController();
+  Future<String?> _askText(String title, String hint, {String initial = ''}) {
+    final ctrl = TextEditingController(text: initial);
+    ctrl.selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -642,12 +755,77 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  // Sayfadaki kelimeleri (konum + font) okur; sayfa basina bir kez.
+  Future<List<_Wd>> _wordsFor(int pn) async {
+    final c = _wordCache[pn];
+    if (c != null) return c;
+    if (_fileLen > kEditMaxBytes) return const [];
+    final w = await _readWords(widget.file.path, pn - 1);
+    _wordCache[pn] = w;
+    return w;
+  }
+
+  // Yazi Duzelt: dokunulan/secilen mevcut kelimeler bulunur, sadece onlar
+  // kapatilir, yeni yazi PDF'in kendi font ailesi/boyutuyla yazilir.
   Future<void> _placeFix(int pn, Rect r) async {
-    final t = await _askText('Yazıyı Düzelt', 'Yeni metni yazın');
+    var rr = r;
+    if (rr.width < 0.02 || rr.height < 0.006) {
+      rr = Rect.fromCenter(
+        center: r.center,
+        width: math.max(r.width, 0.03),
+        height: math.max(r.height, 0.012),
+      );
+    }
+    List<_Wd> words = const [];
+    setState(() => _busy = true);
+    try {
+      words = await _wordsFor(pn);
+    } catch (_) {
+      words = const [];
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+
+    final hits = words
+        .where((w) =>
+            w.r > rr.left && w.l < rr.right && w.b > rr.top && w.t < rr.bottom)
+        .toList();
+    Rect cover = rr;
+    String initial = '';
+    String font = '';
+    double fs = rr.height * 0.72;
+    if (hits.isNotEmpty) {
+      // En yakin satiri sec (tek satir duzeltilir).
+      hits.sort((a, b) => ((a.t + a.b) / 2 - rr.center.dy)
+          .abs()
+          .compareTo(((b.t + b.b) / 2 - rr.center.dy).abs()));
+      final line = hits.first.line;
+      final sel = hits.where((w) => w.line == line).toList()
+        ..sort((a, b) => a.l.compareTo(b.l));
+      var l = sel.first.l, t = sel.first.t, rt = sel.first.r, b = sel.first.b;
+      for (final w in sel) {
+        l = math.min(l, w.l);
+        t = math.min(t, w.t);
+        rt = math.max(rt, w.r);
+        b = math.max(b, w.b);
+      }
+      cover = Rect.fromLTRB(l - 0.001, t - 0.001, rt + 0.001, b + 0.001);
+      initial = sel.map((w) => w.text).join(' ');
+      font = sel.first.font;
+      if (sel.first.fs > 0) fs = sel.first.fs;
+    }
+
+    final t = await _askText(
+      hits.isNotEmpty ? 'Yazıyı Düzelt' : 'Yazıyı Değiştir',
+      'Yeni metni yazın',
+      initial: initial,
+    );
     if (t == null || t.trim().isEmpty) return;
+    if (t.trim() == initial.trim()) return;
     _pushHist();
     _items.putIfAbsent(pn, () => []).add(
-          _BText(r, t.trim(), _toolColor[_Tool.fix]!, r.height * 0.72, true),
+          _BText(cover, t.trim(), _toolColor[_Tool.fix]!, fs, true, font),
         );
   }
 
@@ -753,6 +931,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   List<Widget> _pageOverlays(BuildContext context, Rect pageRect, PdfPage page) {
     final pn = page.pageNumber;
+    _pageSz[pn] = Size(page.width, page.height);
     return [
       Positioned.fill(
         child: ValueListenableBuilder<int>(
@@ -797,7 +976,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (len > kEditMaxBytes) {
       _snack(
         'Bu dosya ${(len / 1048576).toStringAsFixed(0)} MB. '
-        'Bu işlem 80 MB üstü dosyalarda kapalı.',
+        'Bu işlem 100 MB üstü dosyalarda kapalı.',
       );
       return null;
     }
@@ -814,7 +993,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final nf = File(
       '${dir.path}/fastview_${DateTime.now().millisecondsSinceEpoch}.pdf',
     );
-    await nf.writeAsBytes(out, flush: true);
+    // Ikinci kez yazmak yerine yerel kopyalama (daha hizli).
+    await widget.file.copy(nf.path);
     if (!mounted) return;
     final old = _tempView;
     _controller.removeListener(_syncPage);
@@ -824,6 +1004,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _items = {};
       _hist.clear();
       _redo.clear();
+      _wordCache.clear();
       _tempView = nf;
       _view = nf;
       _controller = c;
@@ -852,6 +1033,43 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
   }
 
+  // Turkce/unicode metni gorsel olarak olusturur (PNG, 3x netlik).
+  Future<(Uint8List, double, double)?> _renderText(
+    String text,
+    Color color,
+    double fsPts,
+    String font,
+    double maxW,
+  ) async {
+    final fam = _famOf(font);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: fsPts,
+          height: 1.15,
+          fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
+          fontWeight: _isBold(font) ? FontWeight.bold : FontWeight.normal,
+          fontStyle: _isItalic(font) ? FontStyle.italic : FontStyle.normal,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: math.max(20.0, maxW));
+    const sc = 3.0;
+    final w = tp.width.ceilToDouble() + 2;
+    final h = tp.height.ceilToDouble() + 2;
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    c.scale(sc);
+    tp.paint(c, const Offset(1, 1));
+    final img = await rec.endRecording().toImage((w * sc).ceil(), (h * sc).ceil());
+    final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    if (bd == null) return null;
+    return (bd.buffer.asUint8List(), w, h);
+  }
+
   Future<void> _saveInk() async {
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
@@ -859,17 +1077,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (_fileLen > kEditMaxBytes) {
       _snack(
-        'Dosya ${(_fileLen / 1048576).toStringAsFixed(0)} MB. Çizimler 80 MB '
+        'Dosya ${(_fileLen / 1048576).toStringAsFixed(0)} MB. Çizimler 100 MB '
         'üstü dosyalara işlenemiyor.',
       );
       return;
     }
     await _busyRun(() async {
-      final bytes = await widget.file.readAsBytes();
       final inks = <_InkRec>[];
-      final txts = <_TxtRec>[];
-      _items.forEach((pn, list) {
-        for (final it in list) {
+      final txts = <_TxtJob>[];
+      final entries = _items.entries.toList();
+      for (final e in entries) {
+        final pn = e.key;
+        for (final it in e.value) {
           if (it is _BStroke) {
             final flat = <double>[];
             for (final o in it.pts) {
@@ -879,7 +1098,24 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind));
           } else if (it is _BText) {
-            txts.add((
+            Uint8List? png;
+            double iw = 0, ih = 0;
+            if (_needsUnicode(it.text)) {
+              final sz = _pageSz[pn] ?? const Size(595, 842);
+              final res = await _renderText(
+                it.text,
+                it.color,
+                it.fs * sz.height,
+                it.font,
+                (1 - it.rect.left) * sz.width,
+              );
+              if (res != null) {
+                png = res.$1;
+                iw = res.$2;
+                ih = res.$3;
+              }
+            }
+            txts.add(_TxtJob(
               pn,
               it.rect.left,
               it.rect.top,
@@ -889,18 +1125,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               it.color.toARGB32(),
               it.fs,
               it.cover,
+              it.font,
+              png,
+              iw,
+              ih,
             ));
           }
         }
-      });
-      Uint8List? font;
-      try {
-        final data = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
-        font = data.buffer.asUint8List();
-      } catch (_) {
-        font = null;
       }
-      final out = await _burn(bytes, inks, txts, font);
+      final out = await _burn(widget.file.path, inks, txts);
       await _applyBytes(out, 'Değişiklikler PDF\'e kaydedildi.');
     });
   }
@@ -908,10 +1141,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
 
   Future<void> _menu(String v) async {
-    if (v == 'edit') {
-      widget.onEdit?.call();
-      return;
-    }
     if (v == 'share') {
       await SharePlus.instance.share(
         ShareParams(files: [XFile(widget.file.path)], subject: widget.title),
@@ -1140,11 +1369,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   _mi('print', Icons.print_outlined, 'Yazdır'),
                   _mi('saveas', Icons.save_as_outlined, 'Cihaza Farklı Kaydet'),
                   _mi('share', Icons.share_outlined, 'Paylaş'),
-                  if (widget.onEdit != null) ...[
-                    const PopupMenuDivider(),
-                    _mi('edit', Icons.edit_outlined,
-                        'Gelişmiş Düzenleme (eski mod)'),
-                  ],
                 ],
               ),
               const SizedBox(width: 2),
@@ -1326,10 +1550,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
               child: Text(
                 big
-                    ? 'Bu dosya 80 MB üstü: çizimler ekranda görünür ama PDF\'e kaydedilemez.'
-                    : (_drawing
-                        ? 'Çizerken sayfa kaymaz. Gezinmek için "Kaydır"a bas.'
-                        : 'Kaydır modu açık: sayfayı gezebilirsin. Çizmek için "Çiz"e bas.'),
+                    ? 'Bu dosya 100 MB üstü: çizimler ekranda görünür ama PDF\'e kaydedilemez.'
+                    : (_tool == _Tool.fix
+                        ? 'Yazının üzerine dokun veya sürükle: mevcut yazı düzenlenir.'
+                        : (_drawing
+                            ? 'Çizerken sayfa kaymaz. Gezinmek için "Kaydır"a bas.'
+                            : 'Kaydır modu açık: sayfayı gezebilirsin. Çizmek için "Çiz"e bas.')),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
