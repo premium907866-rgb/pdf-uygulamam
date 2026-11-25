@@ -80,6 +80,24 @@ class _NotesScreenState extends State<_NotesScreen> {
     return 'Not';
   }
 
+  // Vurgunun kapsadigi kelimeleri sayfa metninden bulur (surume bagli olmayan yol).
+  String _markedText(dynamic lines, dynamic annBounds) {
+    try {
+      final Rect ab = annBounds as Rect;
+      final words = <String>[];
+      for (final dynamic line in lines as List) {
+        final dynamic wc = line.wordCollection;
+        for (final dynamic w in wc as List) {
+          final Rect wb = w.bounds as Rect;
+          if (ab.contains(wb.center)) words.add('${w.text}');
+        }
+      }
+      return words.join(' ').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _load() async {
     try {
       final doc = sf.PdfDocument(inputBytes: widget.bytes);
@@ -88,6 +106,7 @@ class _NotesScreenState extends State<_NotesScreen> {
         for (var i = 0; i < doc.pages.count; i++) {
           final dynamic anns = doc.pages[i].annotations;
           final int n = anns.count as int;
+          dynamic lines;
           for (var j = 0; j < n; j++) {
             final dynamic a = anns[j];
             final k = _kind(a);
@@ -99,14 +118,8 @@ class _NotesScreenState extends State<_NotesScreen> {
             var marked = '';
             if (k == 'Vurgu' || k == 'Altı çizili' || k == 'Üstü çizili' || k == 'Dalgalı çizgi') {
               try {
-                marked = ext
-                    .extractText(
-                      startPageIndex: i,
-                      endPageIndex: i,
-                      bounds: a.bounds as Rect,
-                    )
-                    .trim()
-                    .replaceAll(RegExp(r'\s+'), ' ');
+                lines ??= ext.extractTextLines(startPageIndex: i, endPageIndex: i);
+                marked = _markedText(lines, a.bounds);
               } catch (_) {}
             }
             final shown = [marked, text].where((e) => e.isNotEmpty).join('\nNot: ');
