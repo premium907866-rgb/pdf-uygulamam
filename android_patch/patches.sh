@@ -19,13 +19,14 @@ python3 android_patch/patch_recent.py $L || echo "son kullanilanlar yamasi atlan
 python3 android_patch/patch_home2.py $L || echo "ana ekran duzeltmeleri atlandi"
 python3 android_patch/patch_home3.py $L || echo "ana ekran gosterge atlandi"
 python3 android_patch/patch_bigbar.py $L || echo "arac cubugu yamasi atlandi"
-# patch_search (arama ortalama) kapali: aramayi bozuyordu
+# patch_search (arama ortalama) ve patch_scroll (dinamik suzulme + acilis gostergesi) kapali
 python3 android_patch/patch_tools2.py $L/tools_screen.dart || echo "araclar temizligi atlandi"
 python3 android_patch/patch_wordfix.py $L/tools_screen.dart || echo "word yamasi atlandi"
 python3 android_patch/patch_extra.py $L/pro_converters.dart || echo "ek donusturucu yamasi atlandi"
 python3 android_patch/patch_toolshub.py $L || echo "araclar duzeni yamasi atlandi"
 python3 android_patch/patch_viewerextras.py $L || echo "yer imi/form yamasi atlandi"
-python3 android_patch/patch_scroll.py $L || echo "suzulme yamasi atlandi"
 # Syncfusion onay kutusu: ozellik adi isChecked
 sed -i 's/e.checked = f.checked == true;/final dynamic dc = f; e.checked = dc.isChecked == true;/; s/f.checked = e.checked;/f.isChecked = e.checked;/' $L/viewer_extras.dart || true
+# Kaydirma suzulmesi (buyuk deger = daha uzun suzulme)
+sed -i 's/interactionEndFrictionCoefficient: 0.008/interactionEndFrictionCoefficient: 0.05/' $L/big_viewer.dart || true
 python3 android_patch/patch_backup.py $L || echo "yedek yamasi atlandi"
