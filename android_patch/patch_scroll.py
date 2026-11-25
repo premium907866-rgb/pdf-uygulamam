@@ -1,4 +1,5 @@
 # Okuyucu: parmak hizina gore suzulme (hizli = uzun, yavas = kisa). Tolerant.
+# Optimize: yeniden cizim en fazla 150 ms'de bir ve sadece kademe degisince; hiz kucuk dalgalanmalarda kademe degismez.
 import os
 import sys
 
@@ -13,15 +14,29 @@ def one(t, old, new):
 
 try:
     s = one(s, "  bool get _drawing => _tool != _Tool.off && !_nav;\n",
-            "  VelocityTracker? _vt;\n  int _fb = 1;\n\n  bool get _drawing => _tool != _Tool.off && !_nav;\n")
+            "  VelocityTracker? _vt;\n  int _fb = 1;\n  int _fbAt = 0;\n\n  bool get _drawing => _tool != _Tool.off && !_nav;\n")
     s = one(s, "                onPointerDown: (e) {\n                  _pointers++;\n",
             "                onPointerMove: (e) {\n"
             "                  final vt = _vt;\n"
             "                  if (vt == null || _drawing) return;\n"
             "                  vt.addPosition(e.timeStamp, e.position);\n"
+            "                  final now = e.timeStamp.inMilliseconds;\n"
+            "                  if (now - _fbAt < 150) return;\n"
             "                  final v = vt.getVelocity().pixelsPerSecond.distance;\n"
-            "                  final b = v > 2200 ? 2 : (v < 700 ? 0 : 1);\n"
-            "                  if (b != _fb) setState(() => _fb = b);\n"
+            "                  int b = _fb;\n"
+            "                  if (v > 2400) {\n"
+            "                    b = 2;\n"
+            "                  } else if (v < 600) {\n"
+            "                    b = 0;\n"
+            "                  } else if (_fb == 2 && v < 1900) {\n"
+            "                    b = 1;\n"
+            "                  } else if (_fb == 0 && v > 900) {\n"
+            "                    b = 1;\n"
+            "                  }\n"
+            "                  if (b != _fb) {\n"
+            "                    _fbAt = now;\n"
+            "                    setState(() => _fb = b);\n"
+            "                  }\n"
             "                },\n"
             "                onPointerDown: (e) {\n"
             "                  _vt = VelocityTracker.withKind(e.kind);\n"
