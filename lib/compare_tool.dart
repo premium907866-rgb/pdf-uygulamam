@@ -1,8 +1,12 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 // Iki PDF'in metnini sayfa sayfa karsilastirir; farkli sayfalari listeler.
+// Agir is arka planda (isolate) yapilir, ekran donmaz.
 class CompareTool {
   static Future<void> run(BuildContext context) async {
     final a = await FilePicker.pickFile(
@@ -35,6 +39,54 @@ class CompareTool {
   }
 }
 
+List<String> _lines(String t) => t
+    .split(RegExp(r'[\r\n]+'))
+    .map((e) => e.trim())
+    .where((e) => e.isNotEmpty)
+    .take(400)
+    .toList();
+
+// Arka plan isi: [sayfaSayisiA, sayfaSayisiB, satirlar]
+// satir = [sayfa, sadeceA(List<String>), sadeceB(List<String>)]
+List<Object> _job(Uint8List a, Uint8List b) {
+  final da = sf.PdfDocument(inputBytes: a);
+  final db = sf.PdfDocument(inputBytes: b);
+  try {
+    final pa = da.pages.count;
+    final pb = db.pages.count;
+    final ea = sf.PdfTextExtractor(da);
+    final eb = sf.PdfTextExtractor(db);
+    final rows = <List<Object>>[];
+    final n = pa > pb ? pa : pb;
+    for (var i = 0; i < n; i++) {
+      List<String> la = <String>[];
+      List<String> lb = <String>[];
+      try {
+        if (i < pa) {
+          la = _lines(ea.extractText(startPageIndex: i, endPageIndex: i));
+        }
+      } catch (_) {}
+      try {
+        if (i < pb) {
+          lb = _lines(eb.extractText(startPageIndex: i, endPageIndex: i));
+        }
+      } catch (_) {}
+      final sa = la.toSet();
+      final sb = lb.toSet();
+      final oa = la.where((e) => !sb.contains(e)).toList();
+      final ob = lb.where((e) => !sa.contains(e)).toList();
+      rows.add(<Object>[i + 1, oa, ob]);
+    }
+    return <Object>[pa, pb, rows];
+  } finally {
+    da.dispose();
+    db.dispose();
+  }
+}
+
+Future<List<Object>> _spawn(Uint8List a, Uint8List b) =>
+    Isolate.run(() => _job(a, b));
+
 class _Row {
   final int page;
   final bool same;
@@ -46,8 +98,8 @@ class _Row {
 class _CompareScreen extends StatefulWidget {
   final String nameA;
   final String nameB;
-  final dynamic bytesA;
-  final dynamic bytesB;
+  final Uint8List bytesA;
+  final Uint8List bytesB;
   const _CompareScreen({
     required this.nameA,
     required this.nameB,
@@ -69,42 +121,18 @@ class _CompareScreenState extends State<_CompareScreen> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 100), _run);
+    _run();
   }
-
-  List<String> _lines(String t) => t
-      .split(RegExp(r'[\r\n]+'))
-      .map((e) => e.trim())
-      .where((e) => e.isNotEmpty)
-      .toList();
 
   Future<void> _run() async {
     try {
-      final da = sf.PdfDocument(inputBytes: widget.bytesA);
-      final db = sf.PdfDocument(inputBytes: widget.bytesB);
-      try {
-        _pa = da.pages.count;
-        _pb = db.pages.count;
-        final ea = sf.PdfTextExtractor(da);
-        final eb = sf.PdfTextExtractor(db);
-        final n = _pa > _pb ? _pa : _pb;
-        for (var i = 0; i < n; i++) {
-          final la = i < _pa
-              ? _lines(ea.extractText(startPageIndex: i, endPageIndex: i))
-              : <String>[];
-          final lb = i < _pb
-              ? _lines(eb.extractText(startPageIndex: i, endPageIndex: i))
-              : <String>[];
-          final sa = la.toSet();
-          final sb = lb.toSet();
-          final oa = la.where((e) => !sb.contains(e)).toList();
-          final ob = lb.where((e) => !sa.contains(e)).toList();
-          _rows.add(_Row(i + 1, oa.isEmpty && ob.isEmpty, oa, ob));
-          if (i % 5 == 4) await Future.delayed(Duration.zero);
-        }
-      } finally {
-        da.dispose();
-        db.dispose();
+      final res = await _spawn(widget.bytesA, widget.bytesB);
+      _pa = res[0] as int;
+      _pb = res[1] as int;
+      for (final dynamic r in res[2] as List) {
+        final oa = List<String>.from(r[1] as List);
+        final ob = List<String>.from(r[2] as List);
+        _rows.add(_Row(r[0] as int, oa.isEmpty && ob.isEmpty, oa, ob));
       }
       if (mounted) setState(() => _loading = false);
     } catch (e) {
@@ -151,7 +179,16 @@ class _CompareScreenState extends State<_CompareScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('PDF Karşılaştır')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Karşılaştırılıyor… büyük dosyalarda biraz sürebilir.'),
+                ],
+              ),
+            )
           : _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Karşılaştırılamadı: $_error')))
               : ListView(
