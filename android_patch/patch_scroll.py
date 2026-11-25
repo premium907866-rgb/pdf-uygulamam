@@ -44,7 +44,7 @@ try:
             "                  _vt!.addPosition(e.timeStamp, e.position);\n"
             "                  _pointers++;\n")
     s = one(s, "interactionEndFrictionCoefficient: 0.008,",
-            "interactionEndFrictionCoefficient: _fb == 2 ? 0.16 : (_fb == 1 ? 0.08 : 0.035),")
+            "interactionEndFrictionCoefficient: _fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06),")
     s = "import 'package:flutter/gestures.dart' show VelocityTracker;\n" + s
     open(P, 'w', encoding='utf-8').write(s)
     print('dinamik suzulme eklendi')
