@@ -1,5 +1,6 @@
 # Okuyucu: parmak hizina gore suzulme (hizli = uzun, yavas = kisa). Tolerant.
 # Optimize: yeniden cizim en fazla 150 ms'de bir ve sadece kademe degisince; hiz kucuk dalgalanmalarda kademe degismez.
+# Buyuk katsayi = daha uzun, ozgur suzulme.
 import os
 import sys
 
@@ -24,13 +25,13 @@ try:
             "                  if (now - _fbAt < 150) return;\n"
             "                  final v = vt.getVelocity().pixelsPerSecond.distance;\n"
             "                  int b = _fb;\n"
-            "                  if (v > 2400) {\n"
+            "                  if (v > 2000) {\n"
             "                    b = 2;\n"
-            "                  } else if (v < 600) {\n"
+            "                  } else if (v < 450) {\n"
             "                    b = 0;\n"
-            "                  } else if (_fb == 2 && v < 1900) {\n"
+            "                  } else if (_fb == 2 && v < 1600) {\n"
             "                    b = 1;\n"
-            "                  } else if (_fb == 0 && v > 900) {\n"
+            "                  } else if (_fb == 0 && v > 700) {\n"
             "                    b = 1;\n"
             "                  }\n"
             "                  if (b != _fb) {\n"
@@ -43,7 +44,7 @@ try:
             "                  _vt!.addPosition(e.timeStamp, e.position);\n"
             "                  _pointers++;\n")
     s = one(s, "interactionEndFrictionCoefficient: 0.008,",
-            "interactionEndFrictionCoefficient: _fb == 2 ? 0.06 : (_fb == 1 ? 0.03 : 0.012),")
+            "interactionEndFrictionCoefficient: _fb == 2 ? 0.16 : (_fb == 1 ? 0.08 : 0.035),")
     s = "import 'package:flutter/gestures.dart' show VelocityTracker;\n" + s
     open(P, 'w', encoding='utf-8').write(s)
     print('dinamik suzulme eklendi')
