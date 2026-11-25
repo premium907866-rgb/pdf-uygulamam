@@ -24,3 +24,4 @@ python3 android_patch/patch_wordfix.py $L/tools_screen.dart || echo "word yamasi
 python3 android_patch/patch_extra.py $L/pro_converters.dart || echo "ek donusturucu yamasi atlandi"
 python3 android_patch/patch_backup.py $L || echo "yedek yamasi atlandi"
 python3 android_patch/patch_toolshub.py $L || echo "araclar duzeni yamasi atlandi"
+python3 android_patch/patch_ocr.py $L || echo "OCR yamasi atlandi"
