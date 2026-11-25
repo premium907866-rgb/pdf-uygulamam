@@ -19,7 +19,6 @@ dependencies:
   share_plus: ^13.3.1
   printing: ^5.15.1
   signature: ^6.4.0
-  google_mlkit_text_recognition: ^0.15.0
 
 dev_dependencies:
   flutter_test:
