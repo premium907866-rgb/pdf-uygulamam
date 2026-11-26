@@ -31,6 +31,8 @@ python3 android_patch/patch_batch3.py $L || echo "vurgu ve notlar yamasi atlandi
 python3 android_patch/patch_batch4.py $L || echo "yapiskan not yamasi atlandi"
 python3 android_patch/patch_postit.py $L || echo "gercek post-it yamasi atlandi"
 python3 android_patch/patch_drawplus.py $L || echo "lasso/sekil/cikartma yamasi atlandi"
+python3 android_patch/patch_drawplus2.py $L || echo "cetvel/lazer yamasi atlandi"
+python3 android_patch/patch_paper.py $L || echo "bos defter yamasi atlandi"
 python3 android_patch/patch_theme.py $L || echo "tema yamasi atlandi"
 python3 android_patch/patch_theme2.py $L || echo "tema ince ayar atlandi"
 python3 android_patch/patch_batch5.py $L || echo "ayarlar/excel/cop yamasi atlandi"
