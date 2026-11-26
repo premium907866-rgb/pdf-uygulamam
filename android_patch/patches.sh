@@ -36,6 +36,7 @@ python3 android_patch/patch_paper.py $L || echo "bos defter yamasi atlandi"
 python3 android_patch/patch_theme.py $L || echo "tema yamasi atlandi"
 python3 android_patch/patch_theme2.py $L || echo "tema ince ayar atlandi"
 python3 android_patch/patch_batch5.py $L || echo "ayarlar/excel/cop yamasi atlandi"
+python3 android_patch/patch_batch6.py $L || echo "post-it yazi/kalinlik/cikartma/cop kutusu yamasi atlandi"
 python3 android_patch/patch_scroll.py $L || echo "suzulme yamasi atlandi"
 # Syncfusion onay kutusu: ozellik adi isChecked
 sed -i 's/e.checked = f.checked == true;/final dynamic dc = f; e.checked = dc.isChecked == true;/; s/f.checked = e.checked;/f.isChecked = e.checked;/' $L/viewer_extras.dart || true
