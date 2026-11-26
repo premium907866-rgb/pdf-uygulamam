@@ -32,6 +32,53 @@ class PdfMasterShellApp extends StatelessWidget {
   }
 }
 
+// Arka plandaki yumusak mor dalgalar.
+class _WavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    Path wave(double y0, double amp, double phase) {
+      final p = Path()..moveTo(0, y0);
+      p.cubicTo(w * 0.25, y0 - amp + phase, w * 0.5, y0 + amp, w * 0.75, y0 - amp * 0.4 + phase);
+      p.cubicTo(w * 0.88, y0 - amp * 0.8, w * 0.96, y0 - amp * 0.2, w, y0 - amp * 0.6);
+      return p;
+    }
+
+    final glow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFF7C4DFF).withValues(alpha: 0.28),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromCircle(center: Offset(w * 0.7, h * 0.18), radius: w * 0.9));
+    canvas.drawRect(Offset.zero & size, glow);
+
+    for (var i = 0; i < 4; i++) {
+      final y = h * (0.16 + i * 0.07);
+      final path = wave(y, 46 + i * 8, i * 10.0);
+      final fill = Path.from(path)
+        ..lineTo(w, h)
+        ..lineTo(0, h)
+        ..close();
+      canvas.drawPath(
+        fill,
+        Paint()..color = const Color(0xFF6A3DE8).withValues(alpha: 0.035),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = const Color(0xFFB388FF).withValues(alpha: 0.16 - i * 0.025),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -69,8 +116,8 @@ class _AppShellState extends State<AppShell> {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.w500,
+          fontSize: 26,
+          fontWeight: FontWeight.w600,
           color: Colors.white,
         ),
       ),
@@ -97,38 +144,134 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 52,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  margin: const EdgeInsets.only(top: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF9575FF), Color(0xFF4527A0)],
+                    ),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF7C4DFF).withValues(alpha: 0.5),
+                        blurRadius: 14,
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'PDF',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  right: 0,
+                  top: -2,
+                  child: Icon(Icons.workspace_premium, color: Color(0xFFFFC107), size: 20),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'PDF Master ',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: 'Premium',
+                    style: TextStyle(color: Color(0xFFFFC107), fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              style: TextStyle(fontSize: 22),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Ayarlar',
+            icon: const Icon(Icons.settings_outlined, color: Color(0xFFB388FF), size: 28),
+            onPressed: () => showAboutDialog(
+              context: context,
+              applicationName: 'PDF Master Premium',
+              applicationVersion: '1.0.0',
+              children: const [Text('Tüm PDF işlemleri tek uygulamada.')],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1030),
+      backgroundColor: const Color(0xFF07050F),
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color(0xFF0B1030),
-              Color(0xFF151047),
-              Color(0xFF2A1458),
+              Color(0xFF07050F),
+              Color(0xFF120A2E),
+              Color(0xFF1E0F4A),
             ],
           ),
         ),
-        child: SafeArea(
-          bottom: false,
-          child: Theme(
-            data: _glassTheme(context),
-            child: IndexedStack(
-              index: _index,
-              children: [
-                HomePage(key: ValueKey(_homeVersion)),
-                const ToolsScreen(),
-              ],
+        child: Stack(
+          children: [
+            Positioned.fill(child: CustomPaint(painter: _WavePainter())),
+            SafeArea(
+              bottom: false,
+              child: Theme(
+                data: _glassTheme(context),
+                child: Column(
+                  children: [
+                    _header(),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _index,
+                        children: [
+                          HomePage(key: ValueKey(_homeVersion)),
+                          const ToolsScreen(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
       bottomNavigationBar: Container(
-        color: const Color(0xFF0B1030),
+        color: const Color(0xFF0B0720),
         child: SafeArea(
           top: false,
           child: Padding(
