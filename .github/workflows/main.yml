@@ -2,8 +2,8 @@ name: PDF Master APK Derle
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main, master ]
+  
+
 
 jobs:
   build_apk:
