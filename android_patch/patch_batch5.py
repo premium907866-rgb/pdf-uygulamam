@@ -1,5 +1,5 @@
 # 1) Sag ustteki ayarlar simgesini kaldir. 2) Excel/CSV donusturucu kutularini gizle.
-# 3) Cop kutusuna tasima: rename olmazsa kopyala+sil, son kullanilanlar listesinden de dus. Tolerant.
+# 3) Cop kutusuna tasima: rename olmazsa kopyala+sil. Tolerant.
 import os
 import re
 import sys
@@ -50,11 +50,7 @@ try:
         "    } catch (_) {\n"
         "      await file.copy(target);\n"
         "      await file.delete();\n"
-        "    }\n"
-        "    try {\n"
-        "      await RecentStore.removePath(file.path);\n"
-        "    } catch (_) {}\n")
-    s = "import 'recent_store.dart';\n" + s
+        "    }\n")
     open(P, 'w', encoding='utf-8').write(s)
     print('cop kutusu saglamlastirildi')
 except Exception as e:
