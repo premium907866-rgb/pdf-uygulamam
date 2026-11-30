@@ -2,8 +2,8 @@ name: PDF Master APK Derle
 
 on:
   workflow_dispatch:
-  
-
+  push:
+    branches: [ main, master ]
 
 jobs:
   build_apk:
@@ -26,12 +26,10 @@ jobs:
 
       - name: Android Projesini Hazirla ve APK Derle
         run: bash android_patch/build.sh
-          
-
-          
 
       - name: APK Dosyasini Yukle
         uses: actions/upload-artifact@v7
         with:
           path: build_proj/build/app/outputs/flutter-apk/app-release.apk
           archive: false
+          retention-days: 1
