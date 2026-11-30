@@ -2,6 +2,7 @@
 # Derleme oncesi tolerant yamalar. Biri tutmazsa dosya oldugu gibi kalir.
 # Not: kalem ekrani (page_editor.dart), hizli okuyucu (big_viewer.dart; prefetch ve serit erteleme dahil)
 # artik kaynakta duzeltildi; patch_pen / patch_prefetch / patch_strip kullanilmiyor.
+# Yeni yamalar: android_patch/patch_x_*.py adiyla eklenir, asagidaki dongu otomatik calistirir (bu dosyayi tekrar duzenlemeye gerek yok).
 L=build_proj/lib
 python3 android_patch/patch_viewer.py $L/pro_viewer.dart || echo "viewer yamasi atlandi"
 python3 android_patch/patch_night.py $L/pro_viewer.dart || true
@@ -38,6 +39,9 @@ python3 android_patch/patch_theme2.py $L || echo "tema ince ayar atlandi"
 python3 android_patch/patch_batch5.py $L || echo "ayarlar/excel/cop yamasi atlandi"
 python3 android_patch/patch_batch6.py $L || echo "post-it yazi/kalinlik/cikartma/cop kutusu yamasi atlandi"
 python3 android_patch/patch_batch7.py $L || echo "favori kalem / secim rengi yamasi atlandi"
+for f in android_patch/patch_x_*.py; do
+  [ -f "$f" ] && { python3 "$f" $L || echo "$f atlandi"; }
+done
 python3 android_patch/patch_scroll.py $L || echo "suzulme yamasi atlandi"
 # Syncfusion onay kutusu: ozellik adi isChecked
 sed -i 's/e.checked = f.checked == true;/final dynamic dc = f; e.checked = dc.isChecked == true;/; s/f.checked = e.checked;/f.isChecked = e.checked;/' $L/viewer_extras.dart || true
