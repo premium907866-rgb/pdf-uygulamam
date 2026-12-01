@@ -1,6 +1,6 @@
 # Okuyucu: parmak hizina gore suzulme (hizli = uzun, yavas = kisa). Tolerant.
 # Optimize: yeniden cizim en fazla 150 ms'de bir ve sadece kademe degisince; hiz kucuk dalgalanmalarda kademe degismez.
-# Buyuk katsayi = daha uzun, ozgur suzulme.
+# Buyuk katsayi = daha uzun, ozgur suzulme. Ayarlar'daki carpan (AppSettings.scrollMul) ile olceklenir.
 import os
 import sys
 
@@ -44,9 +44,9 @@ try:
             "                  _vt!.addPosition(e.timeStamp, e.position);\n"
             "                  _pointers++;\n")
     s = one(s, "interactionEndFrictionCoefficient: 0.008,",
-            "interactionEndFrictionCoefficient: _fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06),")
-    s = "import 'package:flutter/gestures.dart' show VelocityTracker;\n" + s
+            "interactionEndFrictionCoefficient: ((_fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06)) * AppSettings.scrollMul).clamp(0.01, 0.9).toDouble(),")
+    s = "import 'package:flutter/gestures.dart' show VelocityTracker;\nimport 'app_settings.dart';\n" + s
     open(P, 'w', encoding='utf-8').write(s)
-    print('dinamik suzulme eklendi')
+    print('dinamik suzulme eklendi (ayarlanabilir)')
 except Exception as e:
     print('dinamik suzulme atlandi:', e)
