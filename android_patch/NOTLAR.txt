@@ -1,0 +1,2 @@
+Paket 1: lib/app_main.dart (premium arayuz), create_hub.dart, img_pdf.dart, settings_page.dart, app_settings.dart, paper_tool.dart (sablonlar+kapak), patch_x_batch10.py, patch_scroll.py (ayarli suzulme).
+Bekleyen: sekmeli acilis, kayitli cizim duzenleme, PDF ici metin duzenleme, akilli cetvel, parca kesme, disa aktarma paneli, sinirsiz defter, OCR, uygulama ici dosya secici, ikon/isim.
