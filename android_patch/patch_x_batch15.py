@@ -1,7 +1,7 @@
 # 1) Kaydedilmis cizimleri sonradan duzenleme: kayitta ham cizim bilgisi + kayit oncesi PDF kopyasi saklanir;
 #    menu 'Cizimleri Duzenle' PDF'i kayit oncesine dondurup cizimleri tekrar secilebilir yapar.
-# 2) Kalemle cizip parmagi/kalemi ~0.55 sn hareketsiz tutup kaldirinca sekil duzeltme (cizgi, daire, ucgen, dortgen).
-# Her grup bagimsiz ve tolerant.
+# 2) Kalemle cizip ~0.55 sn hareketsiz tutup kaldirinca sekil duzeltme (cizgi, daire, ucgen, dortgen).
+# NOT: patch_x_batch9 (sonra calisir) _pMove/_pUp imzasi ve sonraki satiri arar; burada o satirlara dokunulmaz.
 import os
 import sys
 
@@ -153,7 +153,6 @@ def g_side(s):
             "      }\n"
             "      _editingInk = false;\n"
             "      await _applyBytes(out, 'Değişiklikler PDF\\'e kaydedildi.');\n")
-    # menu ogesi (sadece yan katman varsa)
     old = "_mi('jump', Icons.pin_outlined, 'Sayfaya Git'),"
     assert s.count(old) == 1
     s = s.replace(old, old + "\n                  if (File('${widget.file.path}.ink.json').existsSync()) _mi('editink', Icons.gesture, 'Çizimleri Düzenle (seçilebilir)'),")
@@ -190,20 +189,21 @@ def g_hold(s):
     assert '_holdP' not in s
     s = one(s, "  bool get _drawing => _tool != _Tool.off && !_nav;\n",
             "  Offset? _holdP;\n  int _holdT = 0;\n\n  bool get _drawing => _tool != _Tool.off && !_nav;\n")
-    s = one(s, "  void _pMove(PointerMoveEvent e, Size size) {\n",
-            "  void _pMove(PointerMoveEvent e, Size size) {\n"
-            "    if (e.pointer == _ptr) {\n"
-            "      final hp = e.localPosition;\n"
-            "      if (_holdP == null || (hp - _holdP!).distance > 8) {\n"
-            "        _holdP = hp;\n        _holdT = e.timeStamp.inMilliseconds;\n      }\n    }\n")
+    # _pMove: imza + 'if (e.pointer != _ptr) return;' satirindan SONRA (batch9 ayni oneki arar)
+    a = "  void _pMove(PointerMoveEvent e, Size size) {\n    if (e.pointer != _ptr) return;\n"
+    s = one(s, a, a +
+            "    final hp = e.localPosition;\n"
+            "    if (_holdP == null || (hp - _holdP!).distance > 8) {\n"
+            "      _holdP = hp;\n      _holdT = e.timeStamp.inMilliseconds;\n    }\n")
+    # _pDown: imza satirindan sonra sifirla (batch9 yalniz imza satirini arar, sonrasina dokunmaz)
+    d = "  void _pDown(PointerDownEvent e, int pn, Size size) {\n"
+    s = one(s, d, d + "    _holdP = null;\n")
     s = one(s, "          var fin = s;\n",
             "          var fin = s;\n"
             "          if (s.kind == 0 && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {\n"
             "            final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));\n"
             "            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);\n"
             "          }\n")
-    s = one(s, "  Future<void> _pUp(PointerUpEvent e) async {\n",
-            "  Future<void> _pUp(PointerUpEvent e) async {\n    if (e.pointer == _ptr) {\n      // _holdP bu cagrida okunur; cikista sifirlanir\n    }\n")
     if "'shape_fix.dart'" not in s:
         s = "import 'shape_fix.dart';\n" + s
     return s
