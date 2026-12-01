@@ -30,10 +30,10 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "Max_a_offff_olm_PDF_ili_al.jpeg"
-  adaptive_icon_background: "#EFEFF9"
-  adaptive_icon_foreground: "Max_a_offff_olm_PDF_ili_al.jpeg"
-  adaptive_icon_foreground_inset: 0
+  image_path: "file_00000000e7d081fd8888a6f87dd0bba6.png"
+  adaptive_icon_background: "#1A1033"
+  adaptive_icon_foreground: "file_00000000e7d081fd8888a6f87dd0bba6.png"
+  adaptive_icon_foreground_inset: 14
   min_sdk_android: 24
 
 flutter:

@@ -3,7 +3,8 @@ set -e
 
 flutter create --platforms=android --org com.pdfmaster --project-name pdf_master build_proj
 cp pubspec.yaml build_proj/
-cp Max_a_offff_olm_PDF_ili_al.jpeg build_proj/
+cp Max_a_offff_olm_PDF_ili_al.jpeg build_proj/ || true
+cp file_00000000e7d081fd8888a6f87dd0bba6.png build_proj/ || true
 rm -rf build_proj/lib build_proj/test
 cp -r lib build_proj/
 sed -i 's/StickyNoteAnnotation(/StickyNoteAnnotation(icon: PdfStickyNoteIcon.comment, /g' build_proj/lib/main.dart
