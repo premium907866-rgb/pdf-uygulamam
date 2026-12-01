@@ -51,6 +51,9 @@ elif [ -f "$GRADLE_GRV" ]; then
 fi
 
 cd build_proj
+# Ikonu kirp / ortala / kare yap (basarisiz olursa eski ikon kalir)
+(pip install pillow >/dev/null 2>&1 || pip install --break-system-packages pillow >/dev/null 2>&1 || true)
+python3 ../android_patch/make_icon.py . || echo "ikon yamasi atlandi"
 flutter pub get
 dart run flutter_launcher_icons
 find android/app/src/main/res -name "ic_launcher*.webp" -delete || true
