@@ -3,14 +3,13 @@ import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'app_theme.dart';
-import 'create_hub.dart';
 import 'files_screen.dart';
 import 'home_hero.dart';
 import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
-// Uygulamanin giris noktasi. Alt menu: Ana Sayfa - Dosyalar - (+) - Arac Merkezi - Ayarlar.
+// Alt menü: Ana Sayfa - Araçlar - Dosyalar. Ayarlar ana sayfadaki dişli düğmesinden açılır.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const PdfMasterShellApp());
@@ -46,6 +45,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  // 0 ana sayfa, 1 dosyalar, 2 araçlar, 3 ayarlar
   int _index = 0;
   int _version = 0;
 
@@ -58,37 +58,33 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  Widget _navItem(IconData icon, IconData sel, String label, {int? tab, VoidCallback? onTap}) {
-    final on = tab != null && _index == tab;
+  Widget _navItem(IconData icon, IconData sel, String label, int tab) {
+    final on = _index == tab;
     final color = on ? AppTheme.accent(context) : AppTheme.sub(context);
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () {
-          if (tab != null) {
-            setState(() {
-              if (_index != tab) _version++;
-              _index = tab;
-            });
-          } else if (onTap != null) {
-            onTap();
-          }
+          setState(() {
+            if (_index != tab) _version++;
+            _index = tab;
+          });
         },
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 42,
-              height: 28,
+              width: 46,
+              height: 30,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(15),
                 color: on ? AppTheme.accentSoft(context) : Colors.transparent,
               ),
-              child: Icon(on ? sel : icon, color: color, size: 22),
+              child: Icon(on ? sel : icon, color: color, size: 23),
             ),
             const SizedBox(height: 2),
-            Text(label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),
+            Text(label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),
           ],
         ),
       ),
@@ -97,57 +93,25 @@ class _AppShellState extends State<AppShell> {
 
   Widget _bottomBar() {
     final dark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: SizedBox(
-          height: 78,
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            clipBehavior: Clip.none,
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: Container(
+          height: 66,
+          decoration: BoxDecoration(
+            color: AppTheme.card(context),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: dark ? AppTheme.line(context) : Colors.white, width: 1.2),
+            boxShadow: dark
+                ? null
+                : const [BoxShadow(color: Color(0x40402E96), blurRadius: 30, offset: Offset(0, 10), spreadRadius: -12)],
+          ),
+          child: Row(
             children: [
-              Container(
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppTheme.card(context),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: dark ? AppTheme.line(context) : Colors.white, width: 1.2),
-                  boxShadow: dark
-                      ? null
-                      : const [BoxShadow(color: Color(0x40402E96), blurRadius: 30, offset: Offset(0, 10), spreadRadius: -12)],
-                ),
-                child: Row(
-                  children: [
-                    _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', tab: 0),
-                    _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', tab: 1),
-                    const SizedBox(width: 70),
-                    _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', tab: 2),
-                    _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', tab: 3),
-                  ],
-                ),
-              ),
-              Positioned(
-                top: 0,
-                child: GestureDetector(
-                  onTap: () async {
-                    await CreateHub.show(context);
-                    if (mounted) setState(() => _version++);
-                  },
-                  child: Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: accent,
-                      border: Border.all(color: AppTheme.bg(context), width: 4),
-                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 6))],
-                    ),
-                    child: Icon(Icons.add_rounded, size: 33, color: AppTheme.onAccent(context)),
-                  ),
-                ),
-              ),
+              _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
+              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
             ],
           ),
         ),

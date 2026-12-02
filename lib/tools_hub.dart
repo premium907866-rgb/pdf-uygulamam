@@ -9,17 +9,18 @@ class _Cat {
   final String title;
   final String desc;
   final IconData icon;
-  const _Cat(this.id, this.title, this.desc, this.icon);
+  final Color color;
+  const _Cat(this.id, this.title, this.desc, this.icon, this.color);
 }
 
 const List<_Cat> _cats = [
-  _Cat('edit', 'Düzenle', 'Yazı, not ve işaret ekle', Icons.edit_note_rounded),
-  _Cat('org', 'Sayfalar', 'Birleştir, ayır, sıkıştır, düzenle', Icons.auto_awesome_motion_rounded),
-  _Cat('conv', 'Dönüştür', 'Dosyayı başka biçime çevir', Icons.swap_horiz_rounded),
-  _Cat('scan', 'Tara', 'Kamerayla belge tara', Icons.document_scanner_outlined),
-  _Cat('sec', 'Güvenlik', 'Şifrele ve koru', Icons.shield_outlined),
-  _Cat('file', 'Dosyalar', 'Dosyalarını yönet', Icons.folder_outlined),
-  _Cat('other', 'Diğer', 'Ek araçlar', Icons.more_horiz_rounded),
+  _Cat('edit', 'Düzenleme', 'PDF dosyalarınızı düzenleyin', Icons.edit_rounded, Color(0xFF6D4AFF)),
+  _Cat('org', 'Sayfa İşlemleri', 'Sayfalarınızı yönetin', Icons.auto_awesome_motion_rounded, Color(0xFF2F6FE6)),
+  _Cat('conv', 'Dönüştür & Dışa Aktar', 'PDF\'inizi farklı biçimlere çevirin', Icons.ios_share_rounded, Color(0xFFEF5DA8)),
+  _Cat('scan', 'Tara', 'Kamerayla belge tarayın', Icons.document_scanner_outlined, Color(0xFF22A06B)),
+  _Cat('sec', 'Güvenlik', 'Dosyalarınızı koruyun', Icons.shield_outlined, Color(0xFF1A8FD1)),
+  _Cat('file', 'Dosyalar', 'Dosyalarınızı yönetin', Icons.folder_outlined, Color(0xFFF08A24)),
+  _Cat('other', 'Diğer', 'Ek araçlar', Icons.more_horiz_rounded, Color(0xFFF5B301)),
 ];
 
 String _lc(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
@@ -46,7 +47,7 @@ String _catOf(String label) {
   return 'other';
 }
 
-// Arac Merkezi: ust kart + arama + kategori sekmeleri + net arac kartlari. Araclar ToolRegistry'den okunur.
+// Araç Merkezi: üst kart, arama, gruplu kartlar (her grupta araç düğmeleri). Araçlar ToolRegistry'den okunur.
 class ToolsHubView extends StatefulWidget {
   const ToolsHubView({super.key});
 
@@ -56,7 +57,7 @@ class ToolsHubView extends StatefulWidget {
 
 class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
-  String _cat = 'all';
+  final Set<String> _open = {};
 
   @override
   void initState() {
@@ -78,35 +79,83 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     return out;
   }
 
-  Widget _toolCard(RegTool t) {
-    final c = _cats.firstWhere((e) => e.id == _catOf(t.label));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: SoftCard(
-        radius: 22,
-        padding: const EdgeInsets.all(13),
-        onTap: t.onTap,
-        child: Row(
+  Widget _toolBtn(RegTool t) {
+    final dark = AppTheme.isDark(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: t.onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: dark ? const Color(0xFF221E48) : const Color(0xFFF8F6FF),
+          border: Border.all(color: AppTheme.line(context)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            TintIcon(t.icon, t.color, size: 54, iconSize: 26, radius: 17),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Icon(t.icon, color: t.color, size: 25),
+            const SizedBox(height: 6),
+            Text(
+              t.label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, height: 1.15, fontWeight: FontWeight.w700, color: AppTheme.text2(context)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _group(_Cat c, List<RegTool> tools, bool searching) {
+    final expanded = searching || _open.contains(c.id);
+    final shown = expanded ? tools : tools.take(4).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SoftCard(
+        radius: 24,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: tools.length > 4
+                  ? () => setState(() {
+                        if (!_open.add(c.id)) _open.remove(c.id);
+                      })
+                  : null,
+              child: Row(
                 children: [
-                  Text(t.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-                  const SizedBox(height: 2),
-                  Text(c.desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
-                  const SizedBox(height: 5),
-                  Text(c.title.toUpperCase(), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: AppTheme.sub(context).withValues(alpha: 0.8))),
+                  TintIcon(c.icon, c.color, size: 44, iconSize: 22, radius: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(c.title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+                        Text(c.desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
+                      ],
+                    ),
+                  ),
+                  if (tools.length > 4)
+                    Text(expanded ? 'Daralt' : '${tools.length} araç', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.accent(context))),
+                  if (tools.length > 4)
+                    Icon(expanded ? Icons.expand_less_rounded : Icons.chevron_right_rounded, color: AppTheme.accent(context)),
                 ],
               ),
             ),
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: AppTheme.accentSoft(context)),
-              child: Icon(Icons.chevron_right_rounded, color: AppTheme.accent(context), size: 20),
+            const SizedBox(height: 10),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.82,
+              children: [for (final t in shown) _toolBtn(t)],
             ),
           ],
         ),
@@ -120,75 +169,71 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     final q = _lc(_q.trim());
     final byCat = <String, List<RegTool>>{};
     for (final t in all) {
+      if (q.isNotEmpty && !_lc(t.label).contains(q)) continue;
       byCat.putIfAbsent(_catOf(t.label), () => []).add(t);
     }
     final dark = AppTheme.isDark(context);
     final accent = AppTheme.accent(context);
-    List<RegTool> shown = all;
-    if (_cat != 'all') shown = byCat[_cat] ?? const [];
-    if (q.isNotEmpty) shown = shown.where((t) => _lc(t.label).contains(q)).toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
+        Text('Araç Merkezi', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+        const SizedBox(height: 12),
         SoftCard(
-          radius: 28,
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+          radius: 26,
+          padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: dark
-                ? const [Color(0xFF221E48), Color(0xFF2E2766), Color(0xFF3A2F85)]
-                : const [Colors.white, Color(0xFFEFEAFF), Color(0xFFDCD2FF)],
+                ? const [Color(0xFF2A2366), Color(0xFF3A2F85)]
+                : const [Color(0xFFE3DBFF), Color(0xFFF3EFFF)],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text('ARAÇ MERKEZİ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: accent)),
-              const SizedBox(height: 8),
-              Text('Tüm güçlü araçlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.1, color: AppTheme.text(context))),
-              Stack(children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: Text('tek yerde', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.15, color: accent)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tüm araçlar\ntek bir yerde', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.15, color: AppTheme.text(context))),
+                    const SizedBox(height: 6),
+                    Text('PDF işlemlerinizi kolayca yönetin', style: TextStyle(fontSize: 12.5, color: AppTheme.text2(context))),
+                  ],
                 ),
-                Positioned(left: 0, bottom: 0, width: 110, child: SketchUnderline(accent)),
-              ]),
-              const SizedBox(height: 8),
-              Text('Düzenle, not al, koru, dışa aktar. Bir araca dokun, hemen kullan.', style: TextStyle(fontSize: 13.5, color: AppTheme.text2(context))),
-              const SizedBox(height: 14),
-              TextField(
-                onChanged: (v) => setState(() => _q = v),
-                decoration: const InputDecoration(
-                  hintText: 'Araçlarda ara…',
-                  prefixIcon: Icon(Icons.search_rounded),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
+              ),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: dark ? const Color(0xFF1A1733) : Colors.white,
+                  boxShadow: const [AppTheme.shadow],
                 ),
+                child: Icon(Icons.edit_document, size: 34, color: accent),
               ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              PillChip('Tümü', _cat == 'all', () => setState(() => _cat = 'all'), icon: Icons.grid_view_rounded),
-              for (final c in _cats)
-                if ((byCat[c.id] ?? const []).isNotEmpty) PillChip(c.title, _cat == c.id, () => setState(() => _cat = c.id)),
-            ],
+        TextField(
+          onChanged: (v) => setState(() => _q = v),
+          decoration: const InputDecoration(
+            hintText: 'Araçlarda ara…',
+            prefixIcon: Icon(Icons.search_rounded),
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(vertical: 14),
           ),
         ),
         const SizedBox(height: 14),
-        if (shown.isEmpty)
+        if (byCat.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 40),
             child: Center(child: Text('Araç bulunamadı.', style: TextStyle(color: AppTheme.sub(context)))),
           )
         else
-          for (final t in shown) _toolCard(t),
+          for (final c in _cats)
+            if ((byCat[c.id] ?? const []).isNotEmpty) _group(c, byCat[c.id]!, q.isNotEmpty),
       ],
     );
   }

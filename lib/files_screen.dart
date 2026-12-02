@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'main.dart' show PdfService;
@@ -19,7 +21,7 @@ class _Doc {
 
 String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
 
-// Dosyalar: arama, klasor/son acilan sekmeleri, kucuk resimli liste, uc nokta menusu.
+// Dosyalar: arama, Tümü / Favoriler / Son açılan / klasör sekmeleri, küçük resimli liste.
 class FilesScreen extends StatefulWidget {
   const FilesScreen({super.key});
 
@@ -31,6 +33,7 @@ class _FilesScreenState extends State<FilesScreen> {
   List<_Doc> _docs = [];
   List<_Doc> _recent = [];
   List<String> _folders = [];
+  Set<String> _favs = {};
   String _q = '';
   String _tab = 'all';
   bool _loading = true;
@@ -41,8 +44,30 @@ class _FilesScreenState extends State<FilesScreen> {
     _load();
   }
 
+  Future<File> _favFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/favorites.json');
+  }
+
+  Future<void> _toggleFav(_Doc d) async {
+    setState(() {
+      if (!_favs.add(d.name)) _favs.remove(d.name);
+    });
+    try {
+      await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     try {
+      final favs = <String>{};
+      try {
+        final ff = await _favFile();
+        if (await ff.exists()) {
+          final data = jsonDecode(await ff.readAsString());
+          if (data is List) favs.addAll(data.whereType<String>());
+        }
+      } catch (_) {}
       final root = await PdfService.getSavedPdfsDir();
       final docs = <_Doc>[];
       final folders = <String>[];
@@ -52,15 +77,13 @@ class _FilesScreenState extends State<FilesScreen> {
           final st = await e.stat();
           docs.add(_Doc(e, base, st.size, st.modified, ''));
         } else if (e is Directory && !base.startsWith('.')) {
-          var any = false;
+          folders.add(base);
           await for (final f in e.list()) {
             if (f is File && f.path.toLowerCase().endsWith('.pdf')) {
               final st = await f.stat();
               docs.add(_Doc(f, _base(f.path), st.size, st.modified, base));
-              any = true;
             }
           }
-          if (any) folders.add(base);
         }
       }
       docs.sort((a, b) => b.modified.compareTo(a.modified));
@@ -74,6 +97,7 @@ class _FilesScreenState extends State<FilesScreen> {
           _docs = docs;
           _recent = rec;
           _folders = folders;
+          _favs = favs;
           _loading = false;
         });
       }
@@ -114,6 +138,8 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _menu(_Doc d, String v) async {
     if (v == 'open') {
       await _open(d);
+    } else if (v == 'fav') {
+      await _toggleFav(d);
     } else if (v == 'share') {
       final b = await d.file.readAsBytes();
       await PdfService.sharePdf(b, d.name);
@@ -129,6 +155,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   Widget _row(_Doc d, bool isRecent) {
+    final fav = _favs.contains(d.name);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SoftCard(
@@ -152,11 +179,13 @@ class _FilesScreenState extends State<FilesScreen> {
                 ],
               ),
             ),
+            if (fav) const Icon(Icons.star_rounded, color: Color(0xFFF5B301), size: 20),
             PopupMenuButton<String>(
               icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context)),
               onSelected: (v) => _menu(d, v),
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'open', child: Text('Aç')),
+                PopupMenuItem(value: 'fav', child: Text(fav ? 'Favorilerden çıkar' : 'Favorilere ekle')),
                 const PopupMenuItem(value: 'share', child: Text('Paylaş')),
                 if (!isRecent) const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
                 if (!isRecent) const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
@@ -177,6 +206,8 @@ class _FilesScreenState extends State<FilesScreen> {
       list = _recent;
     } else if (_tab == 'all') {
       list = _docs;
+    } else if (_tab == 'fav') {
+      list = _docs.where((d) => _favs.contains(d.name)).toList();
     } else {
       list = _docs.where((d) => d.folder == _tab).toList();
     }
@@ -209,6 +240,7 @@ class _FilesScreenState extends State<FilesScreen> {
               scrollDirection: Axis.horizontal,
               children: [
                 PillChip('Tümü', _tab == 'all', () => setState(() => _tab = 'all'), icon: Icons.grid_view_rounded),
+                PillChip('Favoriler', _tab == 'fav', () => setState(() => _tab = 'fav'), icon: Icons.star_rounded),
                 PillChip('Son açılan', _tab == 'recent', () => setState(() => _tab = 'recent'), icon: Icons.access_time_rounded),
                 for (final f in _folders) PillChip(f, _tab == f, () => setState(() => _tab = f), icon: Icons.folder_outlined),
               ],
@@ -225,7 +257,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 const SizedBox(height: 14),
                 Text('Burada henüz dosya yok', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
                 const SizedBox(height: 4),
-                Text('Alttaki + düğmesiyle oluştur ya da dosya aç.', style: TextStyle(color: AppTheme.sub(context))),
+                Text('Ana sayfadan dosya aç ya da yeni not oluştur.', style: TextStyle(color: AppTheme.sub(context))),
               ]),
             )
           else
