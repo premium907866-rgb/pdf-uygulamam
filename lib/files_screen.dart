@@ -6,7 +6,6 @@ import 'app_theme.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
-import 'tools_screen.dart' show LibraryService, TrashService;
 import 'ui_kit.dart';
 
 class _Doc {
@@ -18,7 +17,9 @@ class _Doc {
   _Doc(this.file, this.name, this.size, this.modified, this.folder);
 }
 
-// Dosyalar: arama, klasor/son acilan sekmeleri, kucuk resimli liste, uzun basinca islemler.
+String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
+
+// Dosyalar: arama, klasor/son acilan sekmeleri, kucuk resimli liste, uc nokta menusu.
 class FilesScreen extends StatefulWidget {
   const FilesScreen({super.key});
 
@@ -46,18 +47,20 @@ class _FilesScreenState extends State<FilesScreen> {
       final docs = <_Doc>[];
       final folders = <String>[];
       await for (final e in root.list()) {
-        final base = LibraryService.baseName(e.path);
+        final base = _base(e.path);
         if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
           final st = await e.stat();
           docs.add(_Doc(e, base, st.size, st.modified, ''));
         } else if (e is Directory && !base.startsWith('.')) {
-          folders.add(base);
+          var any = false;
           await for (final f in e.list()) {
             if (f is File && f.path.toLowerCase().endsWith('.pdf')) {
               final st = await f.stat();
-              docs.add(_Doc(f, LibraryService.baseName(f.path), st.size, st.modified, base));
+              docs.add(_Doc(f, _base(f.path), st.size, st.modified, base));
+              any = true;
             }
           }
+          if (any) folders.add(base);
         }
       }
       docs.sort((a, b) => b.modified.compareTo(a.modified));
@@ -89,50 +92,23 @@ class _FilesScreenState extends State<FilesScreen> {
     await _load();
   }
 
-  Future<String?> _ask(String title, String label, {String initial = ''}) {
-    final c = TextEditingController(text: initial);
-    return showDialog<String>(
+  Future<void> _rename(_Doc d) async {
+    final c = TextEditingController(text: d.name.replaceAll('.pdf', ''));
+    final n = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(labelText: label)),
+        title: const Text('Yeniden adlandır'),
+        content: TextField(controller: c, autofocus: true),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Tamam')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Kaydet')),
         ],
       ),
     );
-  }
-
-  Future<void> _newFolder() async {
-    final n = await _ask('Yeni klasör', 'Klasör adı');
-    if (n == null || n.trim().isEmpty) return;
-    final root = await PdfService.getSavedPdfsDir();
-    await LibraryService.createFolder(root, n);
-    await _load();
-  }
-
-  Future<void> _move(_Doc d) async {
-    final root = await PdfService.getSavedPdfsDir();
-    final dirs = await LibraryService.listAllFolders();
-    if (!mounted) return;
-    final pick = await showModalBottomSheet<Directory>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(padding: EdgeInsets.all(16), child: Text('Klasöre taşı', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-            ListTile(leading: const Icon(Icons.home_outlined), title: const Text('Ana kütüphane'), onTap: () => Navigator.pop(ctx, root)),
-            for (final x in dirs)
-              ListTile(leading: const Icon(Icons.folder_outlined), title: Text(LibraryService.baseName(x.path)), onTap: () => Navigator.pop(ctx, x)),
-          ],
-        ),
-      ),
-    );
-    if (pick == null) return;
-    await LibraryService.moveFile(d.file, pick);
-    await _load();
+    if (n != null && n.trim().isNotEmpty) {
+      await PdfService.renameSavedPdf(d.file, n);
+      await _load();
+    }
   }
 
   Future<void> _menu(_Doc d, String v) async {
@@ -142,15 +118,9 @@ class _FilesScreenState extends State<FilesScreen> {
       final b = await d.file.readAsBytes();
       await PdfService.sharePdf(b, d.name);
     } else if (v == 'rename') {
-      final n = await _ask('Yeniden adlandır', 'Yeni ad', initial: d.name.replaceAll('.pdf', ''));
-      if (n != null && n.trim().isNotEmpty) {
-        await PdfService.renameSavedPdf(d.file, n);
-        await _load();
-      }
-    } else if (v == 'move') {
-      await _move(d);
-    } else if (v == 'trash') {
-      await TrashService.moveToTrash(d.file);
+      await _rename(d);
+    } else if (v == 'delete') {
+      await PdfService.deleteSavedPdf(d.file);
       await _load();
     } else if (v == 'unrecent') {
       await RecentStore.remove(d.file.path);
@@ -165,7 +135,6 @@ class _FilesScreenState extends State<FilesScreen> {
         radius: 20,
         padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
         onTap: () => _open(d),
-        onLongPress: () => _menu(d, 'rename'),
         child: Row(
           children: [
             PdfThumb(d.file, width: 50, height: 66, radius: 10),
@@ -190,8 +159,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 const PopupMenuItem(value: 'open', child: Text('Aç')),
                 const PopupMenuItem(value: 'share', child: Text('Paylaş')),
                 if (!isRecent) const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
-                if (!isRecent) const PopupMenuItem(value: 'move', child: Text('Klasöre taşı')),
-                if (!isRecent) const PopupMenuItem(value: 'trash', child: Text('Çöpe at', style: TextStyle(color: Colors.red))),
+                if (!isRecent) const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
                 if (isRecent) const PopupMenuItem(value: 'unrecent', child: Text('Geçmişten kaldır')),
               ],
             ),
@@ -243,7 +211,6 @@ class _FilesScreenState extends State<FilesScreen> {
                 PillChip('Tümü', _tab == 'all', () => setState(() => _tab = 'all'), icon: Icons.grid_view_rounded),
                 PillChip('Son açılan', _tab == 'recent', () => setState(() => _tab = 'recent'), icon: Icons.access_time_rounded),
                 for (final f in _folders) PillChip(f, _tab == f, () => setState(() => _tab = f), icon: Icons.folder_outlined),
-                PillChip('Yeni klasör', false, _newFolder, icon: Icons.create_new_folder_outlined),
               ],
             ),
           ),
