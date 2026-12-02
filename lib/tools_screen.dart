@@ -564,17 +564,45 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _tile(_ToolItem t) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: t.onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: Column(
-          children: [
-            CircleAvatar(radius: 26, backgroundColor: t.color.withValues(alpha: 0.15), child: Icon(t.icon, color: t.color)),
-            const SizedBox(height: 6),
-            Text(t.label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-          ],
+    final dark = AppTheme.isDark(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: t.onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: AppTheme.card(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppTheme.line(context)),
+            boxShadow: dark ? null : const [AppTheme.shadow],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: t.color.withValues(alpha: dark ? 0.22 : 0.13),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(t.icon, color: t.color, size: 23),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  t.label,
+                  textAlign: TextAlign.left,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w800, color: AppTheme.text(context)),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -589,10 +617,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
           child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         ),
         GridView.count(
-          crossAxisCount: 4,
+          crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.55,
           children: items.map(_tile).toList(),
         ),
       ],
