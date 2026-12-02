@@ -677,8 +677,8 @@ class _HomeDashState extends State<HomeDash> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('PDF Master', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.1, color: AppTheme.text(context))),
-                    Text('Tüm PDF işlemleri', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.sub(context))),
+                    Text('PDF Master Premium', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.1, color: AppTheme.text(context))),
+                    Text('PDF çalışma alanınız', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.sub(context))),
                   ],
                 ),
               ),
