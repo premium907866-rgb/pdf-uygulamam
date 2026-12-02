@@ -12,7 +12,7 @@ import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
-// Uygulamanin giris noktasi. Alt capsule menu: Ana - (+) - Araclar.
+// Uygulamanin giris noktasi. Alt menu: Ana Sayfa - Dosyalar - (+) - Araclar - Ayarlar.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const PdfMasterShellApp());
@@ -83,7 +83,6 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
   int _homeVersion = 0;
-  bool _heroOpen = true;
 
   @override
   void initState() {
@@ -134,95 +133,21 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  String _greet() {
-    final h = DateTime.now().hour;
-    if (h < 5) return 'İyi geceler';
-    if (h < 12) return 'Günaydın';
-    if (h < 18) return 'İyi günler';
-    return 'İyi akşamlar';
-  }
-
-  void _toggleTheme(bool dark) {
-    AppSettings.themeMode.value = dark ? 1 : 2;
-    AppSettings.save();
-  }
-
-  Widget _header(bool dark) {
-    final txt = AppTheme.text(context);
-    final sub = AppTheme.sub(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 6, 2),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFFF5C7A), Color(0xFFE5173F)],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFE5173F).withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.picture_as_pdf_rounded, color: Colors.white, size: 26),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _greet(),
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: txt),
-                ),
-                Text(
-                  'BELGELERİN HAZIR',
-                  style: TextStyle(fontSize: 10.5, letterSpacing: 2.0, color: sub),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: dark ? 'Aydınlık tema' : 'Karanlık tema',
-            icon: Icon(
-              dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              color: AppTheme.accent(context),
-              size: 24,
-            ),
-            onPressed: () => _toggleTheme(dark),
-          ),
-          IconButton(
-            tooltip: 'Ayarlar',
-            icon: Icon(Icons.settings_outlined, color: AppTheme.accent(context), size: 25),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsPage()),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(int i, IconData icon, IconData sel, String label) {
-    final on = _index == i;
+  Widget _navItem(IconData icon, IconData sel, String label, {int? tab, VoidCallback? onTap}) {
+    final on = tab != null && _index == tab;
     final color = on ? AppTheme.accent(context) : AppTheme.sub(context);
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
         onTap: () {
-          setState(() {
-            if (i == 0 && _index != 0) _homeVersion++;
-            _index = i;
-          });
+          if (tab != null) {
+            setState(() {
+              if (tab == 0 && _index != 0) _homeVersion++;
+              _index = tab;
+            });
+          } else if (onTap != null) {
+            onTap();
+          }
         },
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -231,9 +156,20 @@ class _AppShellState extends State<AppShell> {
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 1),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: on ? 22 : 0,
+              height: 2.5,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(2),
                 color: color,
               ),
             ),
@@ -248,7 +184,7 @@ class _AppShellState extends State<AppShell> {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
         child: SizedBox(
           height: 74,
           child: Stack(
@@ -258,7 +194,7 @@ class _AppShellState extends State<AppShell> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 58,
+                height: 60,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),
                   child: BackdropFilter(
@@ -283,9 +219,19 @@ class _AppShellState extends State<AppShell> {
                       ),
                       child: Row(
                         children: [
-                          _navItem(0, Icons.home_outlined, Icons.home_rounded, 'Ana'),
-                          const SizedBox(width: 84),
-                          _navItem(1, Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar'),
+                          _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', tab: 0),
+                          _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', tab: 1),
+                          const SizedBox(width: 70),
+                          _navItem(Icons.build_outlined, Icons.build_rounded, 'Araçlar', tab: 2),
+                          _navItem(
+                            Icons.settings_outlined,
+                            Icons.settings_rounded,
+                            'Ayarlar',
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const SettingsPage()),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -328,23 +274,6 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  bool _onScroll(ScrollNotification n) {
-    if (_index != 0 || n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
-    if (n is! ScrollUpdateNotification) return false;
-    final px = n.metrics.pixels;
-    final d = n.scrollDelta ?? 0;
-    if (_heroOpen && px > 160 && d > 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _heroOpen) setState(() => _heroOpen = false);
-      });
-    } else if (!_heroOpen && px <= 1 && d < 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_heroOpen) setState(() => _heroOpen = true);
-      });
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final dark = AppTheme.isDark(context);
@@ -368,37 +297,19 @@ class _AppShellState extends State<AppShell> {
                 bottom: false,
                 child: Theme(
                   data: _glassTheme(context),
-                  child: Column(
+                  child: IndexedStack(
+                    index: _index,
                     children: [
-                      _header(dark),
-                      if (_index == 0)
-                        ClipRect(
-                          child: AnimatedSize(
-                            duration: const Duration(milliseconds: 240),
-                            curve: Curves.easeOut,
-                            alignment: Alignment.topCenter,
-                            child: _heroOpen
-                                ? HomeHero(
-                                    onTools: () => setState(() => _index = 1),
-                                    onDone: () {
-                                      if (mounted) setState(() => _homeVersion++);
-                                    },
-                                  )
-                                : const SizedBox(width: double.infinity),
-                          ),
-                        ),
-                      Expanded(
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: IndexedStack(
-                            index: _index,
-                            children: [
-                              HomePage(key: ValueKey(_homeVersion)),
-                              const ToolsScreen(),
-                            ],
-                          ),
-                        ),
+                      HomeDash(
+                        key: ValueKey(_homeVersion),
+                        onTools: () => setState(() => _index = 2),
+                        onFiles: () => setState(() => _index = 1),
+                        onDone: () {
+                          if (mounted) setState(() => _homeVersion++);
+                        },
                       ),
+                      HomePage(key: ValueKey('files$_homeVersion')),
+                      const ToolsScreen(),
                     ],
                   ),
                 ),
