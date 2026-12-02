@@ -1,8 +1,1 @@
-import 'app_settings.dart';
-
-class AppSettingsHolder {
-  static void set(int v) {
-    AppSettings.themeMode.value = v;
-    AppSettings.save();
-  }
-}
+// Bos birakildi: AppSettingsHolder artik app_theme.dart icinde.

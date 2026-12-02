@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'app_settings.dart';
+
+class AppSettingsHolder {
+  static void set(int v) {
+    AppSettings.themeMode.value = v;
+    AppSettings.save();
+  }
+}
+
 // Lavanta tema (NotAl tasarimi): yumusak kartlar, tek vurgu rengi. PDF sayfalari hicbir temada ters cevrilmez.
 class AppTheme {
   static const Color violet = Color(0xFF6D4AFF);
