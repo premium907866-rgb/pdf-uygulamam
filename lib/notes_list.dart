@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback;
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+
+import 'app_theme.dart';
 
 // PDF icindeki vurgu, altini cizme, not ve yorumlari tek listede toplar.
 class NotesList {
@@ -52,6 +54,7 @@ class _NotesScreen extends StatefulWidget {
 class _NotesScreenState extends State<_NotesScreen> {
   bool _loading = true;
   String? _error;
+  String? _filter;
   final List<_Note> _items = [];
 
   @override
@@ -144,16 +147,195 @@ class _NotesScreenState extends State<_NotesScreen> {
       .map((e) => 'Sayfa ${e.page} (${e.kind})${e.text.isEmpty ? '' : ': ${e.text}'}')
       .join('\n\n');
 
+  IconData _icon(String k) {
+    switch (k) {
+      case 'Vurgu':
+        return Icons.highlight_rounded;
+      case 'Altı çizili':
+        return Icons.format_underlined_rounded;
+      case 'Üstü çizili':
+        return Icons.strikethrough_s_rounded;
+      case 'Dalgalı çizgi':
+        return Icons.waves_rounded;
+      case 'Çizim':
+        return Icons.draw_rounded;
+      case 'Yazı':
+        return Icons.text_fields_rounded;
+      default:
+        return Icons.sticky_note_2_rounded;
+    }
+  }
+
+  Color _color(String k) {
+    switch (k) {
+      case 'Vurgu':
+        return const Color(0xFFF2B600);
+      case 'Altı çizili':
+        return const Color(0xFF1E88E5);
+      case 'Üstü çizili':
+        return const Color(0xFFE53935);
+      case 'Dalgalı çizgi':
+        return const Color(0xFF8E24AA);
+      case 'Çizim':
+        return const Color(0xFF43A047);
+      case 'Yazı':
+        return const Color(0xFF00ACC1);
+      default:
+        return const Color(0xFFFB8C00);
+    }
+  }
+
+  Widget _chip(BuildContext context, String? k, int count) {
+    final on = _filter == k;
+    final accent = AppTheme.accent(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _filter = k);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.only(right: 8, top: 6, bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          color: on ? AppTheme.accentSoft(context) : Colors.transparent,
+          border: Border.all(color: on ? accent : AppTheme.line(context)),
+        ),
+        child: Row(
+          children: [
+            if (k != null) ...[
+              Icon(_icon(k), size: 16, color: on ? accent : _color(k)),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              k == null ? 'Tümü ($count)' : '$k ($count)',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                color: on ? accent : AppTheme.text2(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, _Note e, int i) {
+    final c = _color(e.kind);
+    final ms = 280 + (i < 8 ? i : 8) * 55;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('$i-$_filter'),
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: ms),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: child),
+      ),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        decoration: BoxDecoration(
+          color: AppTheme.card(context),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppTheme.line(context)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () async {
+              HapticFeedback.selectionClick();
+              await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Kopyalandı.')),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(_icon(e.kind), color: c, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                e.kind,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.text(context),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'Sayfa ${e.page}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.accent(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (e.text.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            e.text,
+                            style: TextStyle(
+                              height: 1.35,
+                              color: AppTheme.text2(context),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final kinds = <String>[];
+    for (final e in _items) {
+      if (!kinds.contains(e.kind)) kinds.add(e.kind);
+    }
+    final shown = _filter == null ? _items : _items.where((e) => e.kind == _filter).toList();
     return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: const Text('Vurgu ve Notlar'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: const Text('Vurgu ve Notlar', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           if (_items.isNotEmpty)
             IconButton(
               tooltip: 'Hepsini kopyala',
-              icon: const Icon(Icons.copy_all),
+              icon: const Icon(Icons.copy_all_rounded),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: _all));
                 if (!context.mounted) return;
@@ -165,33 +347,48 @@ class _NotesScreenState extends State<_NotesScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator(color: AppTheme.accent(context)))
           : _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Okunamadı: $_error')))
               : _items.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Bu PDF\'te vurgu veya not bulunamadı.',
-                          textAlign: TextAlign.center,
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.edit_note_rounded, size: 56, color: AppTheme.sub(context)),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Bu PDF\'te vurgu veya not bulunamadı.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      itemCount: _items.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final e = _items[i];
-                        return ListTile(
-                          leading: CircleAvatar(
-                            radius: 16,
-                            child: Text('${e.page}', style: const TextStyle(fontSize: 12)),
+                  : Column(
+                      children: [
+                        SizedBox(
+                          height: 52,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            children: [
+                              _chip(context, null, _items.length),
+                              for (final k in kinds)
+                                _chip(context, k, _items.where((e) => e.kind == k).length),
+                            ],
                           ),
-                          title: Text(e.kind),
-                          subtitle: e.text.isEmpty ? null : Text(e.text),
-                        );
-                      },
+                        ),
+                        Expanded(
+                          child: ListView.builder(
+                            padding: const EdgeInsets.only(top: 6, bottom: 20),
+                            itemCount: shown.length,
+                            itemBuilder: (_, i) => _card(context, shown[i], i),
+                          ),
+                        ),
+                      ],
                     ),
     );
   }
