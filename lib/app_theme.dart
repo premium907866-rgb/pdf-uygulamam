@@ -9,7 +9,19 @@ class AppSettingsHolder {
   }
 }
 
-// Lavanta tema (NotAl tasarimi): yumusak kartlar, tek vurgu rengi. PDF sayfalari hicbir temada ters cevrilmez.
+// iOS gibi: yaylanan kaydirma, parlama yok.
+class IosScrollBehavior extends MaterialScrollBehavior {
+  const IosScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  @override
+  Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
+}
+
+// Lavanta tema: yumusak kartlar, tek vurgu rengi. PDF sayfalari hicbir temada ters cevrilmez.
 class AppTheme {
   static const Color violet = Color(0xFF6D4AFF);
   static const Color lilac = Color(0xFFA78BFF);
@@ -50,12 +62,19 @@ class AppTheme {
     final bgc = dark ? const Color(0xFF0F0D1F) : const Color(0xFFF4F2FD);
     final cardc = dark ? const Color(0xFF1A1733) : Colors.white;
     final linec = dark ? const Color(0xFF2A2650) : const Color(0xFFE7E3F6);
+    final soft = dark ? const Color(0xFF2B2552) : const Color(0xFFE9E4FF);
     final txt = dark ? const Color(0xFFF1EFFF) : const Color(0xFF1F1B3D);
     return ThemeData(
       useMaterial3: true,
       brightness: b,
       colorScheme: scheme,
       scaffoldBackgroundColor: bgc,
+      splashColor: scheme.primary.withValues(alpha: 0.10),
+      highlightColor: Colors.transparent,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      }),
       appBarTheme: AppBarTheme(
         backgroundColor: bgc,
         foregroundColor: txt,
@@ -77,8 +96,48 @@ class AppTheme {
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide(color: linec)),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide(color: scheme.primary, width: 1.6)),
       ),
-      bottomSheetTheme: BottomSheetThemeData(backgroundColor: cardc, surfaceTintColor: Colors.transparent),
-      dialogTheme: DialogThemeData(backgroundColor: cardc, surfaceTintColor: Colors.transparent),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: cardc,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: cardc,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: dark ? const Color(0xFF2A2650) : const Color(0xFF1F1B3D),
+        contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: cardc,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+      sliderTheme: SliderThemeData(
+        trackHeight: 4,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
+      chipTheme: ChipThemeData(
+        backgroundColor: cardc,
+        selectedColor: soft,
+        side: BorderSide(color: linec),
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(fontWeight: FontWeight.w700, color: txt),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+        ),
+      ),
     );
   }
 }

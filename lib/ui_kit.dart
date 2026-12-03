@@ -3,11 +3,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 
 import 'app_theme.dart';
 
-// Ortak tasarim parcalari: yumusak kart, renkli ikon kutusu, bolum basligi, hap secici, PDF kucuk resmi.
+// Ortak tasarım parçaları: yaylanan yumuşak kart, renkli ikon kutusu, bölüm başlığı, hap seçici, PDF küçük resmi.
 class Tones {
   static const List<Color> list = [
     Color(0xFF6D4AFF), Color(0xFF2F6FE6), Color(0xFF22A06B), Color(0xFFF08A24),
@@ -16,7 +17,8 @@ class Tones {
   static Color of(int i) => list[i % list.length];
 }
 
-class SoftCard extends StatelessWidget {
+// Dokununca hafifçe küçülür (yay gibi), titreşim verir; ekrana ilk gelişinde yumuşakça belirir.
+class SoftCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
@@ -34,25 +36,100 @@ class SoftCard extends StatelessWidget {
   });
 
   @override
+  State<SoftCard> createState() => _SoftCardState();
+}
+
+class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin {
+  bool _down = false;
+  late final AnimationController _in =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 460))..forward();
+  late final Animation<double> _fade = CurvedAnimation(parent: _in, curve: Curves.easeOut);
+  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
+      .animate(CurvedAnimation(parent: _in, curve: Curves.easeOutCubic));
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final dark = AppTheme.isDark(context);
-    final r = BorderRadius.circular(radius);
-    return Container(
+    final w = widget;
+    final r = BorderRadius.circular(w.radius);
+    Widget card = Container(
       decoration: BoxDecoration(
-        color: gradient == null ? AppTheme.card(context) : null,
-        gradient: gradient,
+        color: w.gradient == null ? AppTheme.card(context) : null,
+        gradient: w.gradient,
         borderRadius: r,
         border: Border.all(color: dark ? AppTheme.line(context) : Colors.white, width: 1.2),
         boxShadow: dark ? null : const [AppTheme.shadow],
       ),
       child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: r,
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Padding(padding: padding, child: child),
+        type: MaterialType.transparency,
+        child: Padding(padding: w.padding, child: w.child),
+      ),
+    );
+    if (w.onTap != null || w.onLongPress != null) {
+      card = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        onTap: w.onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                w.onTap!();
+              },
+        onLongPress: w.onLongPress == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                w.onLongPress!();
+              },
+        child: AnimatedScale(
+          scale: _down ? 0.962 : 1.0,
+          duration: Duration(milliseconds: _down ? 90 : 260),
+          curve: _down ? Curves.easeOut : Curves.easeOutBack,
+          child: card,
         ),
+      );
+    }
+    return FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: card));
+  }
+}
+
+// Sürekli, çok hafif süzülme efekti (hero resmi için).
+class Float extends StatefulWidget {
+  final Widget child;
+  final double dy;
+  const Float({super.key, required this.child, this.dy = 6});
+
+  @override
+  State<Float> createState() => _FloatState();
+}
+
+class _FloatState extends State<Float> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3800))..repeat(reverse: true);
+  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: Curves.easeInOutSine);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (_, child) => Transform.translate(
+        offset: Offset(0, -widget.dy * _t.value),
+        child: Transform.rotate(angle: 0.018 * (_t.value - 0.5), child: child),
       ),
     );
   }
@@ -124,10 +201,15 @@ class PillChip extends StatelessWidget {
     final fg = selected ? AppTheme.onAccent(context) : AppTheme.text2(context);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 15),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -183,7 +265,7 @@ class _SketchPainter extends CustomPainter {
   bool shouldRepaint(covariant _SketchPainter old) => old.color != color;
 }
 
-// PDF ilk sayfa kucuk resmi (sirayla uretilir, bellekte onbellek).
+// PDF ilk sayfa kucuk resmi (sirayla uretilir, bellekte onbellek, yumusak belirir).
 class PdfThumb extends StatefulWidget {
   final File file;
   final double? width;
@@ -228,10 +310,12 @@ class _PdfThumbState extends State<PdfThumb> {
   void initState() {
     super.initState();
     PdfThumb.make(widget.file).then((b) {
-      if (mounted) setState(() {
-        _bytes = b;
-        _done = true;
-      });
+      if (mounted) {
+        setState(() {
+          _bytes = b;
+          _done = true;
+        });
+      }
     });
   }
 
@@ -244,15 +328,20 @@ class _PdfThumbState extends State<PdfThumb> {
         width: widget.width,
         height: widget.height,
         color: AppTheme.accentSoft(context),
-        child: _bytes != null
-            ? Image.memory(_bytes!, fit: BoxFit.cover, alignment: Alignment.topCenter)
-            : Center(
-                child: Icon(
-                  Icons.picture_as_pdf_rounded,
-                  color: _done ? const Color(0xFFE5484D) : AppTheme.sub(context),
-                  size: math.min(30, (widget.width ?? 40) * 0.5),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOut,
+          child: _bytes != null
+              ? Image.memory(_bytes!, key: const ValueKey('img'), width: double.infinity, height: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter)
+              : Center(
+                  key: const ValueKey('ph'),
+                  child: Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: _done ? const Color(0xFFE5484D) : AppTheme.sub(context),
+                    size: math.min(30, (widget.width ?? 40) * 0.5),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

@@ -27,13 +27,54 @@ class PdfMasterShellApp extends StatelessWidget {
         return MaterialApp(
           title: 'PDF Master',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const IosScrollBehavior(),
           theme: AppTheme.data(Brightness.light),
           darkTheme: AppTheme.data(Brightness.dark),
           themeMode: mode,
+          themeAnimationDuration: const Duration(milliseconds: 350),
+          themeAnimationCurve: Curves.easeInOutCubic,
           home: const AppShell(),
         );
       },
     );
+  }
+}
+
+// Sekme açılınca yumuşakça belirir ve hafifçe yukarı kayar.
+class _TabFade extends StatefulWidget {
+  final bool active;
+  final Widget child;
+  const _TabFade({required this.active, required this.child});
+
+  @override
+  State<_TabFade> createState() => _TabFadeState();
+}
+
+class _TabFadeState extends State<_TabFade> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    value: widget.active ? 1.0 : 0.0,
+  );
+  late final Animation<double> _fade = CurvedAnimation(parent: _c, curve: Curves.easeOut);
+  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero)
+      .animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
+
+  @override
+  void didUpdateWidget(covariant _TabFade old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: widget.child));
   }
 }
 
@@ -62,11 +103,13 @@ class _AppShellState extends State<AppShell> {
     final on = _index == tab;
     final color = on ? AppTheme.accent(context) : AppTheme.sub(context);
     return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
+          if (_index == tab) return;
+          HapticFeedback.selectionClick();
           setState(() {
-            if (_index != tab) _version++;
+            _version++;
             _index = tab;
           });
         },
@@ -74,17 +117,27 @@ class _AppShellState extends State<AppShell> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 46,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: on ? 54 : 40,
               height: 30,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(15),
                 color: on ? AppTheme.accentSoft(context) : Colors.transparent,
               ),
-              child: Icon(on ? sel : icon, color: color, size: 23),
+              child: AnimatedScale(
+                scale: on ? 1.12 : 1.0,
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                child: Icon(on ? sel : icon, color: color, size: 23),
+              ),
             ),
             const SizedBox(height: 2),
-            Text(label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
+              style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color),
+              child: Text(label, maxLines: 1),
+            ),
           ],
         ),
       ),
@@ -131,18 +184,21 @@ class _AppShellState extends State<AppShell> {
           child: IndexedStack(
             index: _index,
             children: [
-              HomeDash(
-                key: ValueKey('h$_version'),
-                onTools: () => setState(() => _index = 2),
-                onFiles: () => setState(() => _index = 1),
-                onSettings: () => setState(() => _index = 3),
-                onDone: () {
-                  if (mounted) setState(() => _version++);
-                },
+              _TabFade(
+                active: _index == 0,
+                child: HomeDash(
+                  key: ValueKey('h$_version'),
+                  onTools: () => setState(() => _index = 2),
+                  onFiles: () => setState(() => _index = 1),
+                  onSettings: () => setState(() => _index = 3),
+                  onDone: () {
+                    if (mounted) setState(() => _version++);
+                  },
+                ),
               ),
-              FilesScreen(key: ValueKey('f$_version')),
-              const ToolsScreen(),
-              const SettingsPage(),
+              _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
+              _TabFade(active: _index == 2, child: const ToolsScreen()),
+              _TabFade(active: _index == 3, child: const SettingsPage()),
             ],
           ),
         ),
