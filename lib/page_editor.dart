@@ -61,7 +61,7 @@ Future<_Raster> _rasterPageFast(
   throw Exception('Sayfa görüntüsü oluşturulamadı.');
 }
 
-typedef _InkData = (int, List<double>, int, double);
+typedef _InkData = (int, List<double>, int, double, List<double>);
 
 // Cizimleri PDF'e isleme: arka planda.
 Future<Uint8List> _applyStrokes(
@@ -77,6 +77,7 @@ Future<Uint8List> _applyStrokes(
           final flat = d.$2;
           final argb = d.$3;
           final widthFrac = d.$4;
+          final pressures = d.$5;
           if (pIdx < 0 || pIdx >= doc.pages.count || flat.length < 2) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
@@ -88,23 +89,26 @@ Future<Uint8List> _applyStrokes(
           final blue = argb & 255;
           // PDF kalem rengi saydamlık taşımadığından, vurguyu beyazla harmanla.
           final opacity = alpha / 255.0;
-          final pen = sfpdf.PdfPen(
-            sfpdf.PdfColor(
-              (red * opacity + 255 * (1 - opacity)).round(),
-              (green * opacity + 255 * (1 - opacity)).round(),
-              (blue * opacity + 255 * (1 - opacity)).round(),
-            ),
-            width: widthFrac * pw,
+          final color = sfpdf.PdfColor(
+            (red * opacity + 255 * (1 - opacity)).round(),
+            (green * opacity + 255 * (1 - opacity)).round(),
+            (blue * opacity + 255 * (1 - opacity)).round(),
           );
-          pen.lineCap = sfpdf.PdfLineCap.round;
-          pen.lineJoin = sfpdf.PdfLineJoin.round;
           final n = flat.length ~/ 2;
           if (n == 1) {
+            final pressure = pressures.isEmpty ? 1.0 : pressures.first;
+            final pen = sfpdf.PdfPen(color, width: widthFrac * pw * pressure);
+            pen.lineCap = sfpdf.PdfLineCap.round;
             final a = Offset(flat[0] * pw, flat[1] * ph);
             g.drawLine(pen, a, a.translate(0.1, 0));
             continue;
           }
           for (int i = 1; i < n; i++) {
+            final p0 = i - 1 < pressures.length ? pressures[i - 1] : 1.0;
+            final p1 = i < pressures.length ? pressures[i] : 1.0;
+            final pen = sfpdf.PdfPen(color, width: widthFrac * pw * ((p0 + p1) / 2));
+            pen.lineCap = sfpdf.PdfLineCap.round;
+            pen.lineJoin = sfpdf.PdfLineJoin.round;
             g.drawLine(
               pen,
               Offset(flat[(i - 1) * 2] * pw, flat[(i - 1) * 2 + 1] * ph),
@@ -148,7 +152,8 @@ class _Stroke {
   final List<Offset> pts;
   final Color color;
   final double widthFrac;
-  _Stroke(this.pts, this.color, this.widthFrac);
+  final List<double> pressures;
+  _Stroke(this.pts, this.color, this.widthFrac, this.pressures);
 }
 
 void _paintStroke(Canvas canvas, Size size, _Stroke s, {bool smoothLine = true}) {
@@ -158,26 +163,26 @@ void _paintStroke(Canvas canvas, Size size, _Stroke s, {bool smoothLine = true})
     canvas.drawCircle(p, s.widthFrac * size.width / 2, Paint()..color = s.color);
     return;
   }
-  final paint = Paint()
-    ..color = s.color
-    ..strokeWidth = s.widthFrac * size.width
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..style = PaintingStyle.stroke;
-  final path = Path()..moveTo(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
-  if (s.pts.length == 2 || !smoothLine) {
-    path.lineTo(s.pts[1].dx * size.width, s.pts[1].dy * size.height);
-  } else {
-    for (int i = 1; i < s.pts.length - 1; i++) {
-      final a = Offset(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
-      final b = Offset(s.pts[i + 1].dx * size.width, s.pts[i + 1].dy * size.height);
-      final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
-      path.quadraticBezierTo(a.dx, a.dy, mid.dx, mid.dy);
+  for (int i = 1; i < s.pts.length; i++) {
+    final a = Offset(s.pts[i - 1].dx * size.width, s.pts[i - 1].dy * size.height);
+    final b = Offset(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+    final pa = i - 1 < s.pressures.length ? s.pressures[i - 1] : 1.0;
+    final pb = i < s.pressures.length ? s.pressures[i] : 1.0;
+    final paint = Paint()
+      ..color = s.color
+      ..strokeWidth = s.widthFrac * size.width * ((pa + pb) / 2)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    if (smoothLine && i < s.pts.length - 1) {
+      final c = Offset(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+      final mid = Offset((b.dx + c.dx) / 2, (b.dy + c.dy) / 2);
+      final path = Path()..moveTo(a.dx, a.dy)..quadraticBezierTo(b.dx, b.dy, mid.dx, mid.dy);
+      canvas.drawPath(path, paint);
+    } else {
+      canvas.drawLine(a, b, paint);
     }
-    final last = s.pts.last;
-    path.lineTo(last.dx * size.width, last.dy * size.height);
   }
-  canvas.drawPath(path, paint);
 }
 
 // Biten cizgiler: sadece cizgi eklenince/geri alinince yeniden cizilir.
@@ -325,10 +330,10 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     }
     _ptr = e.pointer;
     _lastPx = e.localPosition;
-    final pressure = _pressure ? e.pressure.clamp(0.65, 1.35) : 1.0;
+    final pressure = _pressure ? e.pressure.clamp(0.65, 1.35).toDouble() : 1.0;
     final markerAlpha = _tool == 1 ? 0.28 : _opacity;
     final markerWidth = _tool == 1 ? math.max(_width, 12.0) : _width;
-    _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: markerAlpha), markerWidth * pressure / size.width);
+    _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: markerAlpha), markerWidth / size.width, [pressure]);
     _tick.value++;
   }
 
@@ -345,6 +350,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     if (last != null && (e.localPosition - last).distanceSquared < 4) return;
     _lastPx = e.localPosition;
     c.pts.add(_norm(e.localPosition, size));
+    c.pressures.add(_pressure ? e.pressure.clamp(0.65, 1.35).toDouble() : 1.0);
     _tick.value++;
   }
 
@@ -377,7 +383,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
             ..add(o.dx)
             ..add(o.dy);
         }
-        data.add((pIdx, flat, s.color.toARGB32(), s.widthFrac));
+        data.add((pIdx, flat, s.color.toARGB32(), s.widthFrac, s.pressures));
       }
     });
     if (data.isEmpty) {
