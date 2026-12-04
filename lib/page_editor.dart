@@ -638,7 +638,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
             () => setState(() { _draw = true; _tool = 2; _showPenSettings = false; })),
           _toolButton(Icons.highlight_rounded, 'Vurgulayıcı', _draw && _tool == 1,
             () => setState(() { _draw = true; _tool = 1; _showPenSettings = true; })),
-          _toolButton(Icons.lasso_select_rounded, 'Serbest seçim', false,
+          _toolButton(Icons.gesture_rounded, 'Serbest seçim', false,
             () => setState(() { _draw = false; _showPenSettings = false; })),
           _toolButton(Icons.category_outlined, 'Şekiller', false, () {}),
           _toolButton(Icons.text_fields_rounded, 'Metin', false,
