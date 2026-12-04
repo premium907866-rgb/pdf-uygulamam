@@ -309,7 +309,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     final ab = b - a;
     final lengthSquared = ab.distanceSquared;
     if (lengthSquared == 0) return (p - a).distance;
-    final t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / lengthSquared).clamp(0.0, 1.0);
+    final t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / lengthSquared).clamp(0.0, 1.0).toDouble();
     return (p - (a + ab * t)).distance;
   }
 
