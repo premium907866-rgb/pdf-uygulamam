@@ -163,8 +163,9 @@ class _AppShellState extends State<AppShell> {
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
-              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
+              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
         ),
