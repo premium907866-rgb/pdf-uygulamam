@@ -823,42 +823,60 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 switch (value) {
                   case 'studio':
                     await _openPageStudio();
+                    break;
                   case 'note':
                     _setTool(_ProTool.placeNote);
+                    break;
                   case 'text':
                     _setTool(_ProTool.placeText);
+                    break;
                   case 'highlight':
                     _setTool(_ProTool.highlight);
+                    break;
                   case 'underline':
                     _setTool(_ProTool.underline);
+                    break;
                   case 'bookmarks':
                     _pdfViewerKey.currentState?.openBookmarkView();
+                    break;
                   case 'layout':
                     setState(() => _isSinglePageMode = !_isSinglePageMode);
+                    break;
                   case 'jump':
                     await _jumpToPageDialog();
+                    break;
                   case 'rotate':
                     await _rotateCurrentPage();
+                    break;
                   case 'delete_page':
                     await _deleteCurrentPage();
+                    break;
                   case 'split':
                     await _extractPagesDialog();
+                    break;
                   case 'watermark':
                     await _addWatermarkDialog();
+                    break;
                   case 'flatten':
                     await _flattenCurrentPdf();
+                    break;
                   case 'extract_text':
                     await _extractAllText();
+                    break;
                   case 'compress':
                     await _compressCurrentPdf();
+                    break;
                   case 'save_as':
                     await _saveAsToDevice();
+                    break;
                   case 'print':
                     final latest = await _ensureBytes();
                     await PdfService.printPdf(latest, _fileName);
+                    break;
                   case 'share':
                     final latest = await _ensureBytes();
                     await PdfService.sharePdf(latest, _fileName);
+                    break;
                 }
               },
               itemBuilder: (_) => [
