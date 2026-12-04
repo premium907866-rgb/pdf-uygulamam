@@ -349,8 +349,18 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     _ptr = e.pointer;
     _lastPx = e.localPosition;
     final pressure = _pressure ? e.pressure.clamp(0.65, 1.35).toDouble() : 1.0;
-    final markerAlpha = _tool == 1 ? 0.28 : _opacity;
-    final markerWidth = _tool == 1 ? math.max(_width, 12.0) : _width;
+    final markerAlpha = switch (_tool) {
+      1 => 0.28,
+      4 => _opacity * 0.62,
+      _ => _opacity,
+    };
+    final markerWidth = switch (_tool) {
+      1 => math.max(_width, 12.0),
+      3 => math.min(_width, 1.8),
+      4 => math.min(_width, 2.2),
+      5 => _width * 1.65,
+      _ => _width,
+    };
     _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: markerAlpha), markerWidth / size.width, [pressure]);
     _tick.value++;
   }
