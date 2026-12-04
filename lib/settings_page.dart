@@ -1,8 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app_settings.dart';
 import 'app_theme.dart';
-import 'ui_kit.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -18,36 +20,6 @@ class _SettingsPageState extends State<SettingsPage> {
     'Ne çok kayar ne çok durur.',
     'Uzun süzülür, hızlı gezinmek için.',
   ];
-
-  Widget _themeCard(int i, IconData icon, String label, int cur) {
-    final on = cur == i;
-    final accent = AppTheme.accent(context);
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          AppSettings.themeMode.value = i;
-          AppSettings.save();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: on ? AppTheme.accentSoft(context) : Colors.transparent,
-            border: Border.all(color: on ? accent : AppTheme.line(context), width: on ? 2 : 1),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, size: 28, color: on ? accent : AppTheme.sub(context)),
-              const SizedBox(height: 6),
-              Text(label, style: TextStyle(fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: AppTheme.text(context))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _title(String t, IconData i) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -88,6 +60,98 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ]),
   );
+
+  Future<int> _directoryBytes(Directory directory) async {
+    if (!await directory.exists()) return 0;
+    var total = 0;
+    await for (final entity in directory.list(recursive: true, followLinks: false)) {
+      if (entity is File) {
+        try { total += await entity.length(); } catch (_) {}
+      }
+    }
+    return total;
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  Future<void> _showStorage() async {
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final temp = await getTemporaryDirectory();
+      if (!mounted) return;
+      final docsSize = await _directoryBytes(docs);
+      final tempSize = await _directoryBytes(temp);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Depolama Yönetimi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _storageLine('Uygulama dosyaları', _formatBytes(docsSize)),
+              const SizedBox(height: 10),
+              _storageLine('Geçici dosyalar', _formatBytes(tempSize)),
+              const SizedBox(height: 14),
+              Text('PDF kitaplığındaki dosyalarınız silinmez. Yalnızca geçici önbelleği temizleyebilirsiniz.',
+                style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kapat')),
+            TextButton(
+              onPressed: tempSize == 0 ? null : () async {
+                Navigator.pop(ctx);
+                try {
+                  if (await temp.exists()) {
+                    await for (final entity in temp.list(followLinks: false)) {
+                      try {
+                        if (entity is File) await entity.delete();
+                        if (entity is Directory) await entity.delete(recursive: true);
+                      } catch (_) {}
+                    }
+                  }
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Geçici dosyalar temizlendi.')));
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Önbellek temizlenemedi: $e')));
+                }
+              },
+              child: const Text('Önbelleği Temizle'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Depolama bilgisi alınamadı: $e')));
+    }
+  }
+
+  Widget _storageLine(String label, String value) => Row(
+    children: [
+      Expanded(child: Text(label)),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+    ],
+  );
+
+  void _showInfo(String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tamam'))],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -137,27 +201,15 @@ class _SettingsPageState extends State<SettingsPage> {
               )),
             )),
           ),
-          _settingRow(Icons.language_rounded, 'Dil', value: 'Türkçe', onTap: () {}),
-          _settingRow(Icons.notifications_none_rounded, 'Bildirimler', onTap: () {}),
-          _settingRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', onTap: () {}),
-          _settingRow(Icons.storage_rounded, 'Depolama Yönetimi', onTap: () {}),
+          _settingRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', onTap: () => _showInfo('Gizlilik ve Güvenlik', 'PDF dosyalarınız uygulama içindeki dosya alanında saklanır. Dosyalarınızı paylaşmadığınız sürece başka kişilerle paylaşılmaz.')),
+          _settingRow(Icons.storage_rounded, 'Depolama Yönetimi', onTap: _showStorage),
         ]),
         const SizedBox(height: 22),
         _title('Hesap ve Destek', Icons.support_agent_rounded),
         _group([
-          _settingRow(Icons.workspace_premium_rounded, "Premium'a Yükselt", color: const Color(0xFFE68A24), onTap: () {}),
-          _settingRow(Icons.help_outline_rounded, 'Yardım ve Destek', onTap: () {}),
+          _settingRow(Icons.help_outline_rounded, 'Yardım ve Destek', onTap: () => _showInfo('Yardım ve Destek', 'PDF açma, düzenleme veya dışa aktarma sırasında sorun yaşarsanız işlemi yeniden deneyin. Sorun devam ederse uygulama sürümünüzle birlikte hata ayrıntılarını geliştiriciye iletin.')),
           _settingRow(Icons.info_outline_rounded, 'Hakkında', onTap: () => showAboutDialog(context: context, applicationName: 'PDF Master Premium', applicationVersion: '1.0.0')),
         ]),
-        const SizedBox(height: 18),
-        Container(
-          decoration: BoxDecoration(color: const Color(0xFFFFE9EC), borderRadius: BorderRadius.circular(18)),
-          child: TextButton.icon(
-            onPressed: () {},
-            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD92D42)),
-            label: const Text('Çıkış Yap', style: TextStyle(color: Color(0xFFD92D42), fontWeight: FontWeight.w700)),
-          ),
-        ),
         const SizedBox(height: 18),
         Text('Kaydırma hassasiyeti', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.text(context))),
         Wrap(spacing: 8, children: [
