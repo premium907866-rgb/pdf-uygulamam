@@ -649,122 +649,109 @@ class _HomeDashState extends State<HomeDash> {
     );
   }
 
+  Widget _homeShortcut(IconData icon, String label, Color color, VoidCallback tap) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: tap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.card(context),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppTheme.line(context)),
+          ),
+          child: Column(children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 8),
+            Text(label, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _homeRecentRow(RecentEntry r) {
+    final f = File(r.path);
+    final size = r.size > 0 ? fmtSize(r.size) : '';
+    return InkWell(
+      onTap: () => _openFile(f, r.name),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context)))),
+        child: Row(children: [
+          Container(
+            width: 42, height: 48,
+            decoration: BoxDecoration(color: const Color(0xFFFFE8EC), borderRadius: BorderRadius.circular(10)),
+            child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFE52D4B), size: 27),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+            const SizedBox(height: 4),
+            Text('${fmtAgo(DateTime.fromMillisecondsSinceEpoch(r.ms))}  •  ${size.isEmpty ? 'PDF' : size}', style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
+          ])),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_vert, color: AppTheme.sub(context)),
+            onSelected: (v) async { if (v == 'remove') { await RecentStore.remove(r.path); await _loadRecent(); } },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'remove', child: Text('Geçmişten kaldır'))],
+          ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
     final dark = AppTheme.isDark(context);
     return RefreshIndicator(
-      onRefresh: () async {
-        await _loadRecent();
-        await _loadCols();
-      },
+      onRefresh: () async { await _loadRecent(); await _loadCols(); },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(colors: AppTheme.accentGradient(context)),
-                ),
-                child: Icon(Icons.edit_rounded, color: AppTheme.onAccent(context), size: 22),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('PDF Master', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.1, color: AppTheme.text(context))),
-                    Text('Tüm PDF işlemleri', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.sub(context))),
-                  ],
-                ),
-              ),
-              _circleBtn(dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, () => AppSettingsHolder.set(dark ? 1 : 2)),
-              _circleBtn(Icons.settings_rounded, widget.onSettings),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _hero(context),
-          const SizedBox(height: 14),
-          SoftCard(
-            radius: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: Row(
-              children: [
-                _action(Icons.folder_open_rounded, const Color(0xFF3E63DD), 'Dosya Aç', 'PDF\'inizi açın', _pickFile),
-                _divider(),
-                _action(Icons.add_rounded, accent, 'Yeni Not', 'Not oluşturun', () async {
-                  await CreateHub.show(context);
-                  widget.onDone();
-                }),
-                _divider(),
-                _action(Icons.document_scanner_outlined, const Color(0xFF22A06B), 'Tara', 'Belge tarayın', _scan),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          SectionHeader('Son Çalışmalar', Icons.access_time_rounded, action: 'Tümünü Gör', onAction: widget.onFiles),
-          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Text('PDF Master Premium', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.text(context)))),
+            _circleBtn(Icons.search_rounded, widget.onFiles),
+            _circleBtn(Icons.more_horiz_rounded, widget.onSettings),
+          ]),
+          const SizedBox(height: 24),
+          Row(children: [
+            Expanded(child: Text('Hızlı Erişim', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context)))),
+            TextButton(onPressed: widget.onFiles, child: const Text('Tümünü Gör  ›')),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            _homeShortcut(Icons.folder_rounded, 'Dosyalar', const Color(0xFF2875E8), widget.onFiles),
+            const SizedBox(width: 9),
+            _homeShortcut(Icons.star_rounded, 'Favoriler', const Color(0xFF8A68E8), widget.onFiles),
+            const SizedBox(width: 9),
+            _homeShortcut(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFF159B91), widget.onFiles),
+            const SizedBox(width: 9),
+            _homeShortcut(Icons.download_rounded, 'İndirilenler', const Color(0xFFE47A28), _pickFile),
+          ]),
+          const SizedBox(height: 24),
+          Row(children: [
+            Expanded(child: Text('Son Çalışmalar', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context)))),
+            IconButton(onPressed: widget.onFiles, icon: Icon(Icons.tune_rounded, color: AppTheme.text(context))),
+          ]),
           if (_recent.isEmpty)
-            SoftCard(
-              child: Row(children: [
-                TintIcon(Icons.picture_as_pdf_outlined, accent),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Henüz dosya açmadın. „Dosya Aç“ ile başla.', style: TextStyle(color: AppTheme.sub(context)))),
-              ]),
-            )
+            SoftCard(child: Text('Henüz dosya açmadın. Dosya Aç ile başlayabilirsin.', style: TextStyle(color: AppTheme.sub(context))))
           else
-            SizedBox(
-              height: 196,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: _recent.length > 10 ? 10 : _recent.length,
-                itemBuilder: (_, i) => _recentCard(_recent[i]),
-              ),
-            ),
+            ..._recent.take(8).map(_homeRecentRow),
           const SizedBox(height: 22),
-          SectionHeader('Hızlı Araçlar', Icons.bolt_rounded, action: 'Tümünü Gör', onAction: widget.onTools),
-          const SizedBox(height: 4),
-          Text('Değiştirmek için kutuya uzun bas.', style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 3.0,
-            children: [for (var i = 0; i < 6; i++) _quick(i)],
-          ),
-          const SizedBox(height: 22),
-          SectionHeader('Koleksiyonlar', Icons.collections_bookmark_outlined, action: 'Dosyalar', onAction: widget.onFiles),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 110,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (var i = 0; i < _cols.length; i++) _colCard(_cols[i], i),
-                SizedBox(
-                  width: 112,
-                  child: SoftCard(
-                    radius: 20,
-                    onTap: _newCol,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_rounded, color: accent, size: 28),
-                        const SizedBox(height: 4),
-                        Text('Yeni Koleksiyon', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text2(context))),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          SoftCard(
+            radius: 20,
+            padding: const EdgeInsets.all(15),
+            child: Row(children: [
+              Container(width: 42, height: 42, decoration: BoxDecoration(color: AppTheme.accentSoft(context), shape: BoxShape.circle), child: Icon(Icons.folder_open_rounded, color: AppTheme.accent(context))),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Dosya ve klasörlerin', style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+                Text('${_cols.length} koleksiyon', style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
+              ])),
+              Icon(Icons.chevron_right_rounded, color: AppTheme.text(context)),
+            ]),
+            onTap: widget.onFiles,
           ),
         ],
       ),
