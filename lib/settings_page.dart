@@ -224,11 +224,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
         ]),
         Text(_desc[p], style: TextStyle(color: sub, fontSize: 12)),
-        Slider(
-          value: AppSettings.scrollMul.clamp(0.2, 3.0).toDouble(),
-          min: 0.2, max: 3.0,
-          onChanged: (v) => setState(() => AppSettings.scrollMul = v),
-          onChangeEnd: (_) => AppSettings.save(),
+        ValueListenableBuilder<double>(
+          valueListenable: AppSettings.scrollMultiplier,
+          builder: (context, value, _) => Slider(
+            value: value.clamp(0.2, 3.0).toDouble(),
+            min: 0.2, max: 3.0,
+            onChanged: (v) => AppSettings.scrollMul = v,
+            onChangeEnd: (_) => AppSettings.save(),
+          ),
         ),
       ],
     );
