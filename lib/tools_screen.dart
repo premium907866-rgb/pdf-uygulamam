@@ -588,12 +588,34 @@ class _ToolsScreenState extends State<ToolsScreen> {
           padding: const EdgeInsets.only(top: 16, bottom: 8),
           child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: items.map(_tile).toList(),
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+          ),
+          child: Column(children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+              InkWell(
+                onTap: items[i].onTap,
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  child: Row(children: [
+                    Container(
+                      width: 34, height: 34,
+                      decoration: BoxDecoration(color: items[i].color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                      child: Icon(items[i].icon, color: items[i].color, size: 20),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(child: Text(items[i].label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface))),
+                    Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ]),
+                ),
+              ),
+            ],
+          ]),
         ),
       ],
     );
@@ -602,7 +624,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Araçlar')),
+      appBar: AppBar(title: const Text('Araçlar'), automaticallyImplyLeading: false),
       body: Stack(
         children: [
           ListView(
