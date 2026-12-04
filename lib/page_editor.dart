@@ -198,7 +198,7 @@ class _LiveInkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = current();
-    if (s != null) _paintStroke(canvas, size, s);
+    if (s != null) _paintStroke(canvas, size, s, smoothLine: smoothLine);
   }
 
   @override
@@ -610,7 +610,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                         ),
                                         RepaintBoundary(
                                           child: CustomPaint(
-                                            painter: _InkPainter(currentStrokes, _inkVersion),
+                                            painter: _InkPainter(currentStrokes, _inkVersion, _smooth),
                                           ),
                                         ),
                                         CustomPaint(
