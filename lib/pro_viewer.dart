@@ -823,6 +823,14 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 switch (value) {
                   case 'studio':
                     await _openPageStudio();
+                  case 'note':
+                    _setTool(_ProTool.placeNote);
+                  case 'text':
+                    _setTool(_ProTool.placeText);
+                  case 'highlight':
+                    _setTool(_ProTool.highlight);
+                  case 'underline':
+                    _setTool(_ProTool.underline);
                   case 'bookmarks':
                     _pdfViewerKey.currentState?.openBookmarkView();
                   case 'layout':
@@ -857,11 +865,15 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 _menuRow('jump', Icons.pin_outlined, 'Sayfaya Git'),
                 _menuRow('bookmarks', Icons.bookmarks_outlined, 'İçindekiler / Yer İmleri'),
                 _menuRow('studio', Icons.grid_view_rounded, 'Sayfa Stüdyosu'),
+                _menuRow('note', Icons.push_pin_outlined, 'Post-it Ekle'),
+                _menuRow('text', Icons.text_fields_rounded, 'Metin Ekle'),
+                _menuRow('highlight', Icons.highlight_outlined, 'Vurgu ve Notlar'),
+                _menuRow('underline', Icons.format_underlined_rounded, 'Altını Çiz'),
                 const PopupMenuDivider(),
                 _menuRow('rotate', Icons.rotate_right, 'Bu Sayfayı Döndür'),
                 _menuRow('delete_page', Icons.delete_outline, 'Bu Sayfayı Sil', color: Colors.red),
-                _menuRow('split', Icons.content_cut, 'Parça Kes (deftere ekle)'),
-                _menuRow('flatten', Icons.layers_outlined, 'Post-itleri Sayfaya İşle'),
+                _menuRow('split', Icons.content_cut, 'Sayfa Aralığı Böl / Ayır'),
+                _menuRow('flatten', Icons.layers_outlined, 'PDF Düzleştir (Flatten)'),
                 _menuRow('watermark', Icons.branding_watermark_outlined, 'Filigran Ekle'),
                 _menuRow('extract_text', Icons.text_snippet_outlined, 'Metin Çıkar'),
                 const PopupMenuDivider(),
