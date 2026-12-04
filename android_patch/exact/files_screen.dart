@@ -1,0 +1,513 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'app_theme.dart';
+import 'main.dart' show PdfService;
+import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'ui_kit.dart';
+
+class _Doc {
+  final File file;
+  final String name;
+  final int size;
+  final DateTime modified;
+  final String folder;
+  _Doc(this.file, this.name, this.size, this.modified, this.folder);
+}
+
+String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
+
+const Color _blue = Color(0xFF1558E8);
+
+String _dateTr(DateTime d) {
+  const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  return '${d.day} ${m[d.month - 1]} ${d.year}';
+}
+
+class DocumentRow extends StatelessWidget {
+  final String name;
+  final String details;
+  final File? thumb;
+  final bool fav;
+  final VoidCallback? onTap;
+  final List<PopupMenuEntry<String>> Function()? menuItems;
+  final ValueChanged<String>? onMenu;
+
+  const DocumentRow({
+    super.key,
+    required this.name,
+    required this.details,
+    this.thumb,
+    this.fav = false,
+    this.onTap,
+    this.menuItems,
+    this.onMenu,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = AppTheme.isDark(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
+        ),
+        child: Row(
+          children: [
+            if (thumb != null)
+              PdfThumb(thumb!, width: 47, height: 53, radius: 9)
+            else
+              Container(
+                width: 47,
+                height: 53,
+                decoration: BoxDecoration(
+                  color: dark ? const Color(0x33E5383B) : const Color(0xFFFFEBEC),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFE5383B), size: 28),
+              ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(details, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                ],
+              ),
+            ),
+            if (fav) const Icon(Icons.star_rounded, color: Color(0xFFF5B301), size: 19),
+            if (menuItems != null)
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_vert_rounded, color: AppTheme.text(context), size: 22),
+                onSelected: (v) => onMenu?.call(v),
+                itemBuilder: (_) => menuItems!(),
+              )
+            else
+              Icon(Icons.more_vert_rounded, color: AppTheme.text(context), size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class FolderRow extends StatelessWidget {
+  final String name;
+  final String count;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onMenu;
+
+  const FolderRow({super.key, required this.name, required this.count, this.onTap, this.onMenu});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = AppTheme.isDark(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 47,
+              height: 47,
+              decoration: BoxDecoration(
+                color: dark ? const Color(0x331558E8) : const Color(0xFFE4ECFF),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.folder_rounded, color: _blue, size: 28),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(count, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.more_horiz_rounded, color: AppTheme.text(context), size: 24),
+              onSelected: (v) => onMenu?.call(v),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'open', child: Text('Aç')),
+                PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class FilesScreen extends StatefulWidget {
+  const FilesScreen({super.key});
+
+  @override
+  State<FilesScreen> createState() => _FilesScreenState();
+}
+
+class _FilesScreenState extends State<FilesScreen> {
+  List<_Doc> _docs = [];
+  List<String> _folders = [];
+  Set<String> _favs = {};
+  Directory? _root;
+  String _q = '';
+  String _filter = 'Tümü';
+  String? _folder;
+  bool _loading = true;
+  final FocusNode _focus = FocusNode();
+  final List<String> _filters = const ['Tümü', 'PDF', 'Word', 'Excel', 'Diğer'];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<File> _favFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/favorites.json');
+  }
+
+  Future<void> _toggleFav(_Doc d) async {
+    setState(() {
+      if (!_favs.add(d.name)) _favs.remove(d.name);
+    });
+    try {
+      await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
+    } catch (_) {}
+  }
+
+  Future<void> _load() async {
+    try {
+      final favs = <String>{};
+      try {
+        final ff = await _favFile();
+        if (await ff.exists()) {
+          final data = jsonDecode(await ff.readAsString());
+          if (data is List) favs.addAll(data.whereType<String>());
+        }
+      } catch (_) {}
+      final root = await PdfService.getSavedPdfsDir();
+      final docs = <_Doc>[];
+      final folders = <String>[];
+      await for (final e in root.list()) {
+        final base = _base(e.path);
+        if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
+          final st = await e.stat();
+          docs.add(_Doc(e, base, st.size, st.modified, ''));
+        } else if (e is Directory && !base.startsWith('.')) {
+          folders.add(base);
+          await for (final f in e.list()) {
+            if (f is File && f.path.toLowerCase().endsWith('.pdf')) {
+              final st = await f.stat();
+              docs.add(_Doc(f, _base(f.path), st.size, st.modified, base));
+            }
+          }
+        }
+      }
+      docs.sort((a, b) => b.modified.compareTo(a.modified));
+      folders.sort();
+      if (mounted) {
+        setState(() {
+          _root = root;
+          _docs = docs;
+          _folders = folders;
+          _favs = favs;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _snack(String t) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  Future<void> _import() async {
+    try {
+      final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await PdfService.saveBytesToLibrary(bytes, picked.name);
+      await _load();
+      if (!mounted) return;
+      _snack('${picked.name} kütüphaneye eklendi.');
+    } catch (e) {
+      if (!mounted) return;
+      _snack('Eklenemedi: $e');
+    }
+  }
+
+  Future<String?> _ask(String title, String initial) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Kaydet')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _newFolder() async {
+    final n = await _ask('Yeni klasör', '');
+    if (n == null || n.trim().isEmpty || _root == null) return;
+    try {
+      await Directory('${_root!.path}/${n.trim().replaceAll(RegExp(r'[\\/]'), '_')}').create(recursive: true);
+      await _load();
+    } catch (e) {
+      if (mounted) _snack('Klasör oluşturulamadı: $e');
+    }
+  }
+
+  Future<void> _renameFolder(String f) async {
+    final n = await _ask('Klasörü yeniden adlandır', f);
+    if (n == null || n.trim().isEmpty || _root == null) return;
+    try {
+      await Directory('${_root!.path}/$f').rename('${_root!.path}/${n.trim().replaceAll(RegExp(r'[\\/]'), '_')}');
+      if (_folder == f) _folder = null;
+      await _load();
+    } catch (e) {
+      if (mounted) _snack('Değiştirilemedi: $e');
+    }
+  }
+
+  Future<void> _open(_Doc d) async {
+    if (!await d.file.exists()) return;
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: d.name, sourceFile: d.file, displayFile: d.file)),
+    );
+    await _load();
+  }
+
+  Future<void> _rename(_Doc d) async {
+    final n = await _ask('Yeniden adlandır', d.name.replaceAll('.pdf', ''));
+    if (n != null && n.trim().isNotEmpty) {
+      await PdfService.renameSavedPdf(d.file, n);
+      await _load();
+    }
+  }
+
+  Future<void> _menu(_Doc d, String v) async {
+    if (v == 'open') {
+      await _open(d);
+    } else if (v == 'fav') {
+      await _toggleFav(d);
+    } else if (v == 'share') {
+      final b = await d.file.readAsBytes();
+      await PdfService.sharePdf(b, d.name);
+    } else if (v == 'rename') {
+      await _rename(d);
+    } else if (v == 'delete') {
+      await PdfService.deleteSavedPdf(d.file);
+      await _load();
+    }
+  }
+
+  bool _matchFilter(_Doc d) {
+    final n = d.name.toLowerCase();
+    switch (_filter) {
+      case 'PDF':
+        return n.endsWith('.pdf');
+      case 'Word':
+        return n.endsWith('.doc') || n.endsWith('.docx');
+      case 'Excel':
+        return n.endsWith('.xls') || n.endsWith('.xlsx');
+      case 'Diğer':
+        return !(n.endsWith('.pdf') || n.endsWith('.doc') || n.endsWith('.docx') || n.endsWith('.xls') || n.endsWith('.xlsx'));
+      default:
+        return true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final txt = AppTheme.text(context);
+    final dark = AppTheme.isDark(context);
+    final chipBg = dark ? AppTheme.card(context) : const Color(0xFFECEEFA);
+    final q = _q.trim().toLowerCase();
+    var list = _docs.where(_matchFilter).toList();
+    if (_folder != null) {
+      list = list.where((d) => d.folder == _folder).toList();
+    } else if (q.isEmpty) {
+      list = list.where((d) => d.folder.isEmpty).toList();
+    }
+    if (q.isNotEmpty) list = list.where((d) => d.name.toLowerCase().contains(q)).toList();
+    final showFolders = _folder == null && q.isEmpty && (_filter == 'Tümü');
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: _blue,
+        foregroundColor: Colors.white,
+        elevation: 3,
+        shape: const CircleBorder(),
+        onPressed: _import,
+        child: const Icon(Icons.add_rounded, size: 30),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
+          children: [
+            Row(
+              children: [
+                if (_folder != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InkWell(
+                      onTap: () => setState(() => _folder = null),
+                      child: Icon(Icons.arrow_back_rounded, color: txt, size: 26),
+                    ),
+                  ),
+                Expanded(
+                  child: Text(
+                    _folder ?? 'Dosyalar',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: txt),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => _focus.requestFocus(),
+                  child: Icon(Icons.search_rounded, color: txt, size: 27),
+                ),
+                const SizedBox(width: 18),
+                InkWell(
+                  onTap: _newFolder,
+                  child: Icon(Icons.create_new_folder_outlined, color: txt, size: 27),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            TextField(
+              focusNode: _focus,
+              onChanged: (v) => setState(() => _q = v),
+              decoration: const InputDecoration(
+                hintText: 'Dosya ara...',
+                prefixIcon: Icon(Icons.search_rounded),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 18),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _filters.map((f) {
+                  final sel = _filter == f;
+                  return GestureDetector(
+                    onTap: () => setState(() => _filter = f),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.only(right: 9),
+                      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: sel ? _blue : chipBg,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Text(
+                        f,
+                        style: TextStyle(
+                          color: sel ? Colors.white : txt,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 22),
+            if (_loading)
+              const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
+            else ...[
+              if (showFolders)
+                for (final f in _folders)
+                  FolderRow(
+                    name: f,
+                    count: '${_docs.where((d) => d.folder == f).length} öğe',
+                    onTap: () => setState(() => _folder = f),
+                    onMenu: (v) {
+                      if (v == 'open') {
+                        setState(() => _folder = f);
+                      } else {
+                        _renameFolder(f);
+                      }
+                    },
+                  ),
+              if (showFolders) const SizedBox(height: 8),
+              for (final d in list)
+                DocumentRow(
+                  name: d.name,
+                  details: '${fmtSize(d.size)}  •  ${_dateTr(d.modified)}',
+                  fav: _favs.contains(d.name),
+                  onTap: () => _open(d),
+                  onMenu: (v) => _menu(d, v),
+                  menuItems: () => [
+                    const PopupMenuItem(value: 'open', child: Text('Aç')),
+                    PopupMenuItem(value: 'fav', child: Text(_favs.contains(d.name) ? 'Favorilerden çıkar' : 'Favorilere ekle')),
+                    const PopupMenuItem(value: 'share', child: Text('Paylaş')),
+                    const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+                    const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              if (list.isEmpty && !showFolders)
+                Padding(
+                  padding: const EdgeInsets.only(top: 40),
+                  child: Center(child: Text('Dosya yok', style: TextStyle(color: AppTheme.sub(context)))),
+                )
+              else if (list.isEmpty && _folders.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 40),
+                  child: Center(child: Text('Dosya eklemek için + düğmesine dokun.', style: TextStyle(color: AppTheme.sub(context)))),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
