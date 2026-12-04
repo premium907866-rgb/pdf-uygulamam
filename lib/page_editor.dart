@@ -82,8 +82,18 @@ Future<Uint8List> _applyStrokes(
           final g = page.graphics;
           final pw = page.size.width;
           final ph = page.size.height;
+          final alpha = (argb >>> 24) & 255;
+          final red = (argb >> 16) & 255;
+          final green = (argb >> 8) & 255;
+          final blue = argb & 255;
+          // PDF kalem rengi saydamlık taşımadığından, vurguyu beyazla harmanla.
+          final opacity = alpha / 255.0;
           final pen = sfpdf.PdfPen(
-            sfpdf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
+            sfpdf.PdfColor(
+              (red * opacity + 255 * (1 - opacity)).round(),
+              (green * opacity + 255 * (1 - opacity)).round(),
+              (blue * opacity + 255 * (1 - opacity)).round(),
+            ),
             width: widthFrac * pw,
           );
           pen.lineCap = sfpdf.PdfLineCap.round;
