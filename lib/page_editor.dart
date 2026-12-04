@@ -253,7 +253,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   int _tool = 0; // 0 kalem, 1 fosforlu, 2 silgi
   bool _pressure = true;
   bool _smooth = true;
-  bool _showPenSettings = true;
+  bool _showPenSettings = false;
   int? _ptr;
   Offset? _lastPx;
 
@@ -451,66 +451,184 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   }
 
   Widget _penSettingsPanel() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFCFCFF),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE8E7F1)),
-        boxShadow: [BoxShadow(color: const Color(0x160F1238), blurRadius: 20, offset: const Offset(0, 8))],
-      ),
-      child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-          _toolButton(Icons.edit_rounded, 'Dolma kalem', _tool == 0, () => setState(() { _draw = true; _tool = 0; })),
-          _toolButton(Icons.edit_outlined, 'İnce uçlu kalem', _tool == 3, () => setState(() { _draw = true; _tool = 3; })),
-          _toolButton(Icons.create_outlined, 'Kurşun kalem', _tool == 4, () => setState(() { _draw = true; _tool = 4; })),
-          _toolButton(Icons.brush_rounded, 'Fırça', _tool == 5, () => setState(() { _draw = true; _tool = 5; })),
-          _toolButton(Icons.highlight_rounded, 'Fosforlu kalem', _tool == 1, () => setState(() { _draw = true; _tool = 1; })),
-        ]),
-        const Divider(height: 20),
-        Row(children: [
-          for (final c in const [Colors.black, Color(0xFF2875E8), Color(0xFFE04444), Color(0xFFFF9638), Color(0xFFF2C43D), Color(0xFF38A169), Color(0xFF8A48B8), Color(0xFFE56AA7)])
-            GestureDetector(
-              onTap: () => setState(() => _color = c),
-              child: Container(width: 27, height: 27, margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(color: c, shape: BoxShape.circle,
-                  border: Border.all(color: _color == c ? const Color(0xFF7662E8) : Colors.white, width: _color == c ? 3 : 1))),
+    final colors = const [
+      Colors.black, Color(0xFF2875E8), Color(0xFFE04444),
+      Color(0xFFFF9638), Color(0xFFF2C43D), Color(0xFF38A169),
+      Color(0xFF8A48B8), Color(0xFFE56AA7),
+    ];
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFCFCFF),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFE5E3EF)),
+            boxShadow: [BoxShadow(color: const Color(0x220D1238), blurRadius: 24, offset: const Offset(0, 10))],
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              for (int i = 0; i < 5; i++)
+                Expanded(child: Padding(
+                  padding: EdgeInsets.only(right: i == 4 ? 0 : 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: () => setState(() { _draw = true; _tool = [0, 3, 4, 5, 1][i]; }),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      height: 66,
+                      decoration: BoxDecoration(
+                        color: _tool == [0, 3, 4, 5, 1][i] ? const Color(0xFFE6E2FF) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: _tool == [0, 3, 4, 5, 1][i] ? const Color(0xFFD1C9FF) : Colors.transparent),
+                      ),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon([Icons.edit_rounded, Icons.edit_outlined, Icons.create_outlined, Icons.brush_rounded, Icons.highlight_rounded][i],
+                          size: 27, color: const Color(0xFF24243A)),
+                        const SizedBox(height: 3),
+                        Container(width: 19, height: 2, decoration: BoxDecoration(
+                          color: _tool == [0, 3, 4, 5, 1][i] ? const Color(0xFF7160E8) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(3))),
+                      ]),
+                    ),
+                  ),
+                )),
+            ]),
+            const Divider(height: 22, color: Color(0xFFE7E5EF)),
+            Row(children: [
+              Expanded(child: Wrap(
+                spacing: 10, runSpacing: 10,
+                children: [
+                  for (final c in colors)
+                    GestureDetector(
+                      onTap: () => setState(() => _color = c),
+                      child: Container(
+                        width: 29, height: 29,
+                        decoration: BoxDecoration(
+                          color: c, shape: BoxShape.circle,
+                          border: Border.all(color: _color == c ? const Color(0xFF7865EB) : Colors.transparent, width: 3),
+                          boxShadow: [if (_color == c) const BoxShadow(color: Color(0x227865EB), blurRadius: 5)],
+                        ),
+                      ),
+                    ),
+                ],
+              )),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Özel renk',
+                onPressed: () async {
+                  final picked = await showDialog<Color>(context: context, builder: (ctx) => AlertDialog(
+                    title: const Text('Özel renk seç'),
+                    content: Wrap(spacing: 10, runSpacing: 10, children: [
+                      for (final c in Colors.primaries.take(18))
+                        InkWell(onTap: () => Navigator.pop(ctx, c), child: CircleAvatar(backgroundColor: c, radius: 15)),
+                    ]),
+                  ));
+                  if (picked != null && mounted) setState(() => _color = picked);
+                },
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 27),
+              ),
+            ]),
+            const Divider(height: 22, color: Color(0xFFE7E5EF)),
+            _settingSliderRow(
+              icon: Icons.gesture_rounded,
+              value: _width.clamp(1.0, 18.0),
+              min: 1, max: 18, divisions: 34,
+              label: '${_width.toStringAsFixed(1)} px',
+              onChanged: (v) => setState(() => _width = v),
             ),
-          const Spacer(),
-          IconButton(onPressed: () async {
-            final picked = await showDialog<Color>(context: context, builder: (ctx) => AlertDialog(
-              title: const Text('Özel renk seç'),
-              content: Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final c in Colors.primaries.take(18))
-                  InkWell(onTap: () => Navigator.pop(ctx, c), child: CircleAvatar(backgroundColor: c, radius: 15)),
-              ]),
-            ));
-            if (picked != null && mounted) setState(() => _color = picked);
-          }, icon: const Icon(Icons.add_circle_outline_rounded)),
+            const SizedBox(height: 5),
+            _settingSliderRow(
+              icon: Icons.opacity_rounded,
+              value: _opacity.clamp(.1, 1.0),
+              min: .1, max: 1, divisions: 18,
+              label: '${(_opacity * 100).round()}%',
+              onChanged: (v) => setState(() => _opacity = v),
+            ),
+            const Divider(height: 18, color: Color(0xFFE7E5EF)),
+            Row(children: [
+              Expanded(child: _settingSwitch('Basınç hassasiyeti', _pressure, (v) => setState(() => _pressure = v))),
+              Container(width: 1, height: 34, color: const Color(0xFFE7E5EF)),
+              Expanded(child: _settingSwitch('Çizgi yumuşatma', _smooth, (v) => setState(() => _smooth = v))),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _settingSliderRow({
+    required IconData icon, required double value, required double min,
+    required double max, required int divisions, required String label,
+    required ValueChanged<double> onChanged,
+  }) => Row(children: [
+    SizedBox(width: 28, child: Icon(icon, size: 20, color: const Color(0xFF333348))),
+    IconButton(
+      visualDensity: VisualDensity.compact,
+      onPressed: () => onChanged((value - (max - min) / divisions).clamp(min, max)),
+      icon: const Icon(Icons.remove_circle_outline, size: 21),
+    ),
+    Expanded(child: Slider(value: value, min: min, max: max, divisions: divisions, onChanged: onChanged)),
+    IconButton(
+      visualDensity: VisualDensity.compact,
+      onPressed: () => onChanged((value + (max - min) / divisions).clamp(min, max)),
+      icon: const Icon(Icons.add_circle_outline, size: 21),
+    ),
+    SizedBox(width: 54, child: Text(label, textAlign: TextAlign.end, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+  ]);
+
+  Widget _settingSwitch(String title, bool value, ValueChanged<bool> onChanged) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Row(children: [
+          Icon(title.startsWith('Basınç') ? Icons.multiline_chart_rounded : Icons.waves_rounded, size: 18),
+          const SizedBox(width: 5),
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500))),
+          Switch.adaptive(value: value, onChanged: onChanged, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
         ]),
-        Row(children: [
-          const Icon(Icons.line_weight_rounded, size: 18),
-          Expanded(child: Slider(value: _width.clamp(1.0, 18.0), min: 1, max: 18, divisions: 34,
-            onChanged: (v) => setState(() => _width = v))),
-          SizedBox(width: 55, child: Text('${_width.toStringAsFixed(1)} px', textAlign: TextAlign.end)),
+      );
+
+  Widget _editorToolbar(List<_Stroke> currentStrokes) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEFEFF),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFE6E5EE)),
+        boxShadow: [BoxShadow(color: const Color(0x180D1238), blurRadius: 18, offset: const Offset(0, 7))],
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          _toolButton(Icons.undo_rounded, 'Geri al', false,
+            currentStrokes.isEmpty ? () {} : () => setState(() { currentStrokes.removeLast(); _inkVersion++; })),
+          _toolButton(Icons.redo_rounded, 'Yinele', false, () {}),
+          const SizedBox(width: 7),
+          Container(width: 1, height: 30, color: const Color(0xFFE5E4ED)),
+          const SizedBox(width: 7),
+          _toolButton(Icons.edit_rounded, 'Kalem ve uç seçenekleri', _showPenSettings,
+            () => setState(() { _draw = true; if (_tool == 2) _tool = 0; _showPenSettings = !_showPenSettings; })),
+          _toolButton(Icons.auto_fix_normal_rounded, 'Silgi', _draw && _tool == 2,
+            () => setState(() { _draw = true; _tool = 2; _showPenSettings = false; })),
+          _toolButton(Icons.highlight_rounded, 'Vurgulayıcı', _draw && _tool == 1,
+            () => setState(() { _draw = true; _tool = 1; _showPenSettings = true; })),
+          _toolButton(Icons.lasso_select_rounded, 'Serbest seçim', false,
+            () => setState(() { _draw = false; _showPenSettings = false; })),
+          _toolButton(Icons.category_outlined, 'Şekiller', false, () {}),
+          _toolButton(Icons.text_fields_rounded, 'Metin', false,
+            () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Metin aracı henüz bu düzenleyiciye bağlanmadı.')))),
+          _toolButton(Icons.image_outlined, 'Resim', false, () {}),
+          _toolButton(Icons.mic_none_rounded, 'Ses kaydı', false, () {}),
+          _toolButton(Icons.straighten_rounded, 'Cetvel', false, () {}),
+          const SizedBox(width: 7),
+          Container(width: 1, height: 30, color: const Color(0xFFE5E4ED)),
+          _toolButton(Icons.more_horiz_rounded, 'Diğer araçlar', false, () {}),
         ]),
-        Row(children: [
-          const Icon(Icons.opacity_rounded, size: 18),
-          Expanded(child: Slider(value: _opacity, min: .1, max: 1, divisions: 18,
-            onChanged: (v) => setState(() => _opacity = v))),
-          SizedBox(width: 48, child: Text('${(_opacity * 100).round()}%', textAlign: TextAlign.end)),
-        ]),
-        const Divider(height: 16),
-        Row(children: [
-          Expanded(child: SwitchListTile.adaptive(contentPadding: EdgeInsets.zero, dense: true,
-            title: const Text('Basınç hassasiyeti', style: TextStyle(fontSize: 11)),
-            value: _pressure, onChanged: (v) => setState(() => _pressure = v))),
-          Expanded(child: SwitchListTile.adaptive(contentPadding: EdgeInsets.zero, dense: true,
-            title: const Text('Çizgi yumuşatma', style: TextStyle(fontSize: 11)),
-            value: _smooth, onChanged: (v) => setState(() => _smooth = v))),
-        ]),
-      ]),
+      ),
     );
   }
 
@@ -559,34 +677,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
               : Column(
                   children: [
                     Column(children: [
-                      Container(
-                        margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: const Color(0xFFE8E7F1)),
-                          boxShadow: [BoxShadow(color: const Color(0x140F1238), blurRadius: 18, offset: const Offset(0, 6))],
-                        ),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          _toolButton(Icons.undo_rounded, 'Geri al', false,
-                            currentStrokes.isEmpty ? () {} : () => setState(() { currentStrokes.removeLast(); _inkVersion++; })),
-                          const SizedBox(width: 5, child: VerticalDivider(width: 1, thickness: 1)),
-                          _toolButton(Icons.edit_rounded, 'Kalem ayarları', _draw && _tool != 2,
-                            () => setState(() { _draw = true; _tool = 0; _showPenSettings = !_showPenSettings; })),
-                          _toolButton(Icons.auto_fix_off_rounded, 'Silgi', _draw && _tool == 2,
-                            () => setState(() { _draw = true; _tool = 2; _showPenSettings = false; })),
-                          _toolButton(Icons.highlight_rounded, 'Fosforlu', _draw && _tool == 1,
-                            () => setState(() { _draw = true; _tool = 1; _showPenSettings = true; })),
-                          _toolButton(Icons.gesture_rounded, 'Seçim', false, () => setState(() { _draw = false; _showPenSettings = false; })),
-                          _toolButton(Icons.text_fields_rounded, 'Metin', false, () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Metin aracı bu düzenleyicide henüz desteklenmiyor.')))),
-                          const SizedBox(width: 4),
-                          _toolButton(Icons.tune_rounded, 'Araç ayarları', _showPenSettings, () => setState(() => _showPenSettings = !_showPenSettings)),
-                        ]),
-                        ),
-                      ),
+                      _editorToolbar(currentStrokes),
                       if (_showPenSettings) _penSettingsPanel(),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
