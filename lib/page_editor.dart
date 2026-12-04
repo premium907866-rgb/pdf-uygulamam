@@ -196,7 +196,7 @@ class _InkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _InkPainter oldDelegate) =>
-      oldDelegate.version != version;
+      oldDelegate.version != version || oldDelegate.smoothLine != smoothLine;
 }
 
 // Cizilmekte olan cizgi: setState olmadan, sadece bu katman yeniden cizilir.
