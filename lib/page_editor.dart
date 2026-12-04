@@ -699,8 +699,23 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
               : Column(
                   children: [
                     Column(children: [
-                      _editorToolbar(currentStrokes),
-                      if (_showPenSettings) _penSettingsPanel(),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          _editorToolbar(currentStrokes),
+                          if (_showPenSettings)
+                            Positioned(
+                              top: 62,
+                              left: 12,
+                              width: MediaQuery.sizeOf(context).width - 24,
+                              child: Material(
+                                color: Colors.transparent,
+                                elevation: 0,
+                                child: _penSettingsPanel(),
+                              ),
+                            ),
+                        ],
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(children: [
