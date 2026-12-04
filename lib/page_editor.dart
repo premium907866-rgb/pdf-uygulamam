@@ -568,10 +568,11 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                           border: Border.all(color: const Color(0xFFE8E7F1)),
                           boxShadow: [BoxShadow(color: const Color(0x140F1238), blurRadius: 18, offset: const Offset(0, 6))],
                         ),
-                        child: Row(children: [
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
                           _toolButton(Icons.undo_rounded, 'Geri al', false,
                             currentStrokes.isEmpty ? () {} : () => setState(() { currentStrokes.removeLast(); _inkVersion++; })),
-                          _toolButton(Icons.redo_rounded, 'Yinele', false, () {}),
                           const SizedBox(width: 5, child: VerticalDivider(width: 1, thickness: 1)),
                           _toolButton(Icons.edit_rounded, 'Kalem ayarları', _draw && _tool != 2,
                             () => setState(() { _draw = true; _tool = 0; _showPenSettings = !_showPenSettings; })),
@@ -581,9 +582,10 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                             () => setState(() { _draw = true; _tool = 1; _showPenSettings = true; })),
                           _toolButton(Icons.gesture_rounded, 'Seçim', false, () => setState(() { _draw = false; _showPenSettings = false; })),
                           _toolButton(Icons.text_fields_rounded, 'Metin', false, () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Metin aracı bu düzenleyicide henüz desteklenmiyor.')))),
-                          const Spacer(),
+                          const SizedBox(width: 4),
                           _toolButton(Icons.tune_rounded, 'Araç ayarları', _showPenSettings, () => setState(() => _showPenSettings = !_showPenSettings)),
                         ]),
+                        ),
                       ),
                       if (_showPenSettings) _penSettingsPanel(),
                       Padding(
