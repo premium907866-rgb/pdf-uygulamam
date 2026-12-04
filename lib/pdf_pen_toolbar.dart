@@ -108,7 +108,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             _penSelector(),
             _toolButton(Icons.auto_fix_normal, 'Silgi'),
             _toolButton(Icons.highlight_alt, 'Fosforlu'),
-            _toolButton(Icons.lasso_outlined, 'Seçim'),
+            _toolButton(Icons.gesture_rounded, 'Seçim'),
             _toolButton(Icons.category_outlined, 'Şekiller'),
             _toolButton(Icons.text_fields, 'Metin'),
             _toolButton(Icons.image_outlined, 'Resim'),
