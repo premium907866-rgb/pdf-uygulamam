@@ -705,16 +705,124 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     return const Center(child: CircularProgressIndicator());
   }
 
-  PopupMenuItem<String> _menuRow(String val, IconData ic, String title,
+  Widget _actionSheetRow(BuildContext sheetContext, String value, IconData icon, String title,
       {Color? color}) {
-    return PopupMenuItem(
-      value: val,
-      child: ListTile(
-        leading: Icon(ic, color: color),
-        title: Text(title),
-        dense: true,
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 1),
+      leading: Icon(icon, color: color ?? const Color(0xFF272842), size: 21),
+      title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+      trailing: const Icon(Icons.chevron_right_rounded, size: 19, color: Color(0xFF77778B)),
+      onTap: () => Navigator.pop(sheetContext, value),
+    );
+  }
+
+  Future<void> _openReferenceActionMenu() async {
+    final value = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => DraggableScrollableSheet(
+        initialChildSize: 0.88,
+        minChildSize: 0.55,
+        maxChildSize: 0.94,
+        expand: false,
+        builder: (context, scrollController) => Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFFFDFDFF),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(children: [
+            const SizedBox(height: 10),
+            Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFFD8D7E2), borderRadius: BorderRadius.circular(8))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+              child: Row(children: [
+                Container(width: 46, height: 46,
+                  decoration: BoxDecoration(color: const Color(0xFFECE9FF), borderRadius: BorderRadius.circular(14)),
+                  child: const Icon(Icons.description_rounded, color: Color(0xFF6753D7), size: 26)),
+                const SizedBox(width: 12),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('PDF Master Premium', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  SizedBox(height: 3),
+                  Text('PDF araçları ve sayfa işlemleri', style: TextStyle(fontSize: 12, color: Color(0xFF77778B))),
+                ])),
+                IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close_rounded)),
+              ]),
+            ),
+            Expanded(child: ListView(controller: scrollController, padding: const EdgeInsets.fromLTRB(14, 0, 14, 22), children: [
+              _sheetGroup('Gezinme ve notlar', [
+                _actionSheetRow(sheetContext, 'jump', Icons.pin_outlined, 'Sayfaya Git'),
+                _actionSheetRow(sheetContext, 'bookmarks', Icons.bookmarks_outlined, 'İçindekiler / Yer İmleri'),
+                _actionSheetRow(sheetContext, 'studio', Icons.grid_view_rounded, 'Sayfa Stüdyosu'),
+                _actionSheetRow(sheetContext, 'note', Icons.push_pin_outlined, 'Post-it Ekle'),
+                _actionSheetRow(sheetContext, 'text', Icons.text_fields_rounded, 'Metin Ekle'),
+                _actionSheetRow(sheetContext, 'highlight', Icons.highlight_outlined, 'Vurgu ve Notlar'),
+                _actionSheetRow(sheetContext, 'underline', Icons.format_underlined_rounded, 'Altını Çiz'),
+              ]),
+              _sheetGroup('Sayfa düzenleme', [
+                _actionSheetRow(sheetContext, 'rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür'),
+                _actionSheetRow(sheetContext, 'delete_page', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', color: Colors.red),
+                _actionSheetRow(sheetContext, 'split', Icons.content_cut_rounded, 'Sayfa Aralığı Böl / Ayır'),
+                _actionSheetRow(sheetContext, 'flatten', Icons.layers_outlined, 'PDF Düzleştir'),
+                _actionSheetRow(sheetContext, 'watermark', Icons.branding_watermark_outlined, 'Filigran Ekle'),
+                _actionSheetRow(sheetContext, 'extract_text', Icons.text_snippet_outlined, 'Metin Çıkar'),
+              ]),
+              _sheetGroup('Dışa aktarma ve paylaşım', [
+                _actionSheetRow(sheetContext, 'compress', Icons.compress_rounded, 'Sıkıştır'),
+                _actionSheetRow(sheetContext, 'save_as', Icons.save_as_outlined, 'Cihaza Farklı Kaydet'),
+                _actionSheetRow(sheetContext, 'print', Icons.print_outlined, 'Yazdır'),
+                _actionSheetRow(sheetContext, 'share', Icons.share_outlined, 'Paylaş'),
+              ]),
+            ])),
+          ]),
+        ),
       ),
     );
+    if (value != null) await _handleReferenceMenuAction(value);
+  }
+
+  Widget _sheetGroup(String title, List<Widget> children) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(19),
+      border: Border.all(color: const Color(0xFFECEBF3)),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 13, 16, 5),
+        child: Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF77778B)))),
+      ...children,
+    ]),
+  );
+
+  Future<void> _handleReferenceMenuAction(String value) async {
+    switch (value) {
+      case 'studio': await _openPageStudio(); break;
+      case 'note': _setTool(_ProTool.placeNote); break;
+      case 'text': _setTool(_ProTool.placeText); break;
+      case 'highlight': _setTool(_ProTool.highlight); break;
+      case 'underline': _setTool(_ProTool.underline); break;
+      case 'bookmarks': _pdfViewerKey.currentState?.openBookmarkView(); break;
+      case 'layout': setState(() => _isSinglePageMode = !_isSinglePageMode); break;
+      case 'jump': await _jumpToPageDialog(); break;
+      case 'rotate': await _rotateCurrentPage(); break;
+      case 'delete_page': await _deleteCurrentPage(); break;
+      case 'split': await _extractPagesDialog(); break;
+      case 'watermark': await _addWatermarkDialog(); break;
+      case 'flatten': await _flattenCurrentPdf(); break;
+      case 'extract_text': await _extractAllText(); break;
+      case 'compress': await _compressCurrentPdf(); break;
+      case 'save_as': await _saveAsToDevice(); break;
+      case 'print':
+        final latest = await _ensureBytes();
+        await PdfService.printPdf(latest, _fileName);
+        break;
+      case 'share':
+        final latest = await _ensureBytes();
+        await PdfService.sharePdf(latest, _fileName);
+        break;
+    }
   }
 
   @override
@@ -818,88 +926,10 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
               icon: const Icon(Icons.save),
               onPressed: _saveToLibrary,
             ),
-            PopupMenuButton<String>(
-              onSelected: (value) async {
-                switch (value) {
-                  case 'studio':
-                    await _openPageStudio();
-                    break;
-                  case 'note':
-                    _setTool(_ProTool.placeNote);
-                    break;
-                  case 'text':
-                    _setTool(_ProTool.placeText);
-                    break;
-                  case 'highlight':
-                    _setTool(_ProTool.highlight);
-                    break;
-                  case 'underline':
-                    _setTool(_ProTool.underline);
-                    break;
-                  case 'bookmarks':
-                    _pdfViewerKey.currentState?.openBookmarkView();
-                    break;
-                  case 'layout':
-                    setState(() => _isSinglePageMode = !_isSinglePageMode);
-                    break;
-                  case 'jump':
-                    await _jumpToPageDialog();
-                    break;
-                  case 'rotate':
-                    await _rotateCurrentPage();
-                    break;
-                  case 'delete_page':
-                    await _deleteCurrentPage();
-                    break;
-                  case 'split':
-                    await _extractPagesDialog();
-                    break;
-                  case 'watermark':
-                    await _addWatermarkDialog();
-                    break;
-                  case 'flatten':
-                    await _flattenCurrentPdf();
-                    break;
-                  case 'extract_text':
-                    await _extractAllText();
-                    break;
-                  case 'compress':
-                    await _compressCurrentPdf();
-                    break;
-                  case 'save_as':
-                    await _saveAsToDevice();
-                    break;
-                  case 'print':
-                    final latest = await _ensureBytes();
-                    await PdfService.printPdf(latest, _fileName);
-                    break;
-                  case 'share':
-                    final latest = await _ensureBytes();
-                    await PdfService.sharePdf(latest, _fileName);
-                    break;
-                }
-              },
-              itemBuilder: (_) => [
-                _menuRow('jump', Icons.pin_outlined, 'Sayfaya Git'),
-                _menuRow('bookmarks', Icons.bookmarks_outlined, 'İçindekiler / Yer İmleri'),
-                _menuRow('studio', Icons.grid_view_rounded, 'Sayfa Stüdyosu'),
-                _menuRow('note', Icons.push_pin_outlined, 'Post-it Ekle'),
-                _menuRow('text', Icons.text_fields_rounded, 'Metin Ekle'),
-                _menuRow('highlight', Icons.highlight_outlined, 'Vurgu ve Notlar'),
-                _menuRow('underline', Icons.format_underlined_rounded, 'Altını Çiz'),
-                const PopupMenuDivider(),
-                _menuRow('rotate', Icons.rotate_right, 'Bu Sayfayı Döndür'),
-                _menuRow('delete_page', Icons.delete_outline, 'Bu Sayfayı Sil', color: Colors.red),
-                _menuRow('split', Icons.content_cut, 'Sayfa Aralığı Böl / Ayır'),
-                _menuRow('flatten', Icons.layers_outlined, 'PDF Düzleştir (Flatten)'),
-                _menuRow('watermark', Icons.branding_watermark_outlined, 'Filigran Ekle'),
-                _menuRow('extract_text', Icons.text_snippet_outlined, 'Metin Çıkar'),
-                const PopupMenuDivider(),
-                _menuRow('compress', Icons.compress, 'Sıkıştır'),
-                _menuRow('save_as', Icons.save_as_outlined, 'Cihaza Farklı Kaydet'),
-                _menuRow('print', Icons.print_outlined, 'Yazdır'),
-                _menuRow('share', Icons.share_outlined, 'Paylaş'),
-              ],
+            IconButton(
+              tooltip: 'PDF araçları',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: _openReferenceActionMenu,
             ),
           ],
         ],
