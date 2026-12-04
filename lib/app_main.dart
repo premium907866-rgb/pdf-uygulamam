@@ -9,6 +9,35 @@ import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
+// Kaydırma hassasiyeti ayarı tüm kaydırılabilir ekranlara uygulanır.
+class _SensitivityScrollBehavior extends ScrollBehavior {
+  const _SensitivityScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return _SensitivityScrollPhysics(
+      parent: super.getScrollPhysics(context),
+      multiplier: AppSettings.scrollMul,
+    );
+  }
+}
+
+class _SensitivityScrollPhysics extends ScrollPhysics {
+  final double multiplier;
+  const _SensitivityScrollPhysics({super.parent, required this.multiplier});
+
+  @override
+  ScrollPhysics applyTo(ScrollPhysics? ancestor) => _SensitivityScrollPhysics(
+    parent: buildParent(ancestor),
+    multiplier: multiplier,
+  );
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    return super.applyPhysicsToUserOffset(position, offset) * multiplier;
+  }
+}
+
 // Alt menü: Ana Sayfa - Araçlar - Dosyalar. Ayarlar ana sayfadaki dişli düğmesinden açılır.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +56,7 @@ class PdfMasterShellApp extends StatelessWidget {
         return MaterialApp(
           title: 'PDF Master',
           debugShowCheckedModeBanner: false,
-          scrollBehavior: const IosScrollBehavior(),
+          scrollBehavior: const _SensitivityScrollBehavior(),
           theme: AppTheme.data(Brightness.light),
           darkTheme: AppTheme.data(Brightness.dark),
           themeMode: mode,
