@@ -10,7 +10,7 @@ import 'settings_page.dart';
 import 'tools_screen.dart';
 
 // Kaydırma hassasiyeti ayarı tüm kaydırılabilir ekranlara uygulanır.
-class _SensitivityScrollBehavior extends ScrollBehavior {
+class _SensitivityScrollBehavior extends IosScrollBehavior {
   const _SensitivityScrollBehavior();
 
   @override
