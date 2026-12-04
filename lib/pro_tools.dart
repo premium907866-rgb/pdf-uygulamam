@@ -841,14 +841,17 @@ class _ProToolsSectionState extends State<ProToolsSection> {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: Column(
-          children: [
-            CircleAvatar(radius: 26, backgroundColor: color.withValues(alpha: 0.15), child: Icon(icon, color: color)),
-            const SizedBox(height: 6),
-            Text(label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
+          Container(
+            width: 34, height: 34,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 13),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+          Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ]),
       ),
     );
   }
@@ -860,33 +863,31 @@ class _ProToolsSectionState extends State<ProToolsSection> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Row(
-            children: [
-              Text('Pro Araçlar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
-                child: const Text('PRO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber)),
-              ),
-            ],
-          ),
+          child: Text('Gelişmiş Araçlar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: [
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+          ),
+          child: Column(children: [
             _tile(Icons.branding_watermark_outlined, 'Filigran Ekle', Colors.redAccent, _addWatermark),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.find_replace, 'Bul & Değiştir', Colors.teal, _findAndReplace),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.format_list_numbered, 'Sayfa No / Bates', Colors.indigo, _addPageNumbers),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.layers_clear_outlined, 'PDF Düzleştir', Colors.deepOrange, _flattenPdf),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.enhanced_encryption_outlined, 'Pro İzin Kilidi', Colors.purple, _proPermissionsLock),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.grid_view_rounded, 'Pro Sayfa Stüdyosu', Colors.deepPurple, _openProPageStudio),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.crop_free, 'A4 Standartlaştır', Colors.blueGrey, _standardizeA4),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.text_snippet, 'PDF → Metin', Colors.brown, _pdfToTxt),
-          ],
+          ]),
         ),
       ],
     );

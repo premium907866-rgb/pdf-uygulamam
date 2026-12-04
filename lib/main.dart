@@ -12,6 +12,8 @@ import 'package:signature/signature.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'app_main.dart' show AppShell;
+import 'app_settings.dart';
+import 'app_theme.dart';
 import 'tools_screen.dart' show TrashService;
 
 void main() {
@@ -19,34 +21,51 @@ void main() {
   runApp(const PdfMasterApp());
 }
 
+class _SensitivityScrollBehavior extends IosScrollBehavior {
+  const _SensitivityScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      _SensitivityScrollPhysics(parent: super.getScrollPhysics(context));
+}
+
+class _SensitivityScrollPhysics extends ScrollPhysics {
+  const _SensitivityScrollPhysics({super.parent});
+
+  @override
+  ScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _SensitivityScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      super.applyPhysicsToUserOffset(position, offset) * AppSettings.scrollMul;
+}
+
 class PdfMasterApp extends StatelessWidget {
   const PdfMasterApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PDF Master',
-      debugShowCheckedModeBanner: false,
-      // Ekran görüntünüzdeki koyu lacivert / mor pro tema paleti
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7E57C2),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7E57C2),
-          primary: const Color(0xFF9575CD),
-          surface: const Color(0xFF121218),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0D0D12),
-        useMaterial3: true,
-      ),
-      themeMode: ThemeMode.system,
-      home: const AppShell(),
+    return ValueListenableBuilder<int>(
+      valueListenable: AppSettings.themeMode,
+      builder: (context, modeValue, _) {
+        final mode = modeValue == 1
+            ? ThemeMode.light
+            : modeValue == 2
+                ? ThemeMode.dark
+                : ThemeMode.system;
+        return MaterialApp(
+          title: 'PDF Master Premium',
+          debugShowCheckedModeBanner: false,
+          scrollBehavior: const _SensitivityScrollBehavior(),
+          theme: AppTheme.data(Brightness.light),
+          darkTheme: AppTheme.data(Brightness.dark),
+          themeMode: mode,
+          themeAnimationDuration: const Duration(milliseconds: 350),
+          themeAnimationCurve: Curves.easeInOutCubic,
+          home: const AppShell(),
+        );
+      },
     );
   }
 }

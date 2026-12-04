@@ -355,14 +355,17 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: Column(
-          children: [
-            CircleAvatar(radius: 26, backgroundColor: color.withValues(alpha: 0.15), child: Icon(icon, color: color)),
-            const SizedBox(height: 6),
-            Text(label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
+          Container(
+            width: 34, height: 34,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 13),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+          Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ]),
       ),
     );
   }
@@ -374,30 +377,25 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Row(
-            children: [
-              Text('Gelişmiş Dönüştürücüler', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-                child: const Text('PRO', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
-              ),
-            ],
-          ),
+          child: Text('Dönüştürme Araçları', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: [
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+          ),
+          child: Column(children: [
             _tile(Icons.table_chart_outlined, 'Excel/CSV → PDF', Colors.teal, _excelCsvToPdf),
-            _tile(Icons.grid_on_outlined, 'PDF → Excel/CSV', Colors.green.shade700, _pdfToExcelCsv),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+            _tile(Icons.grid_on_outlined, 'PDF → Excel/CSV', Colors.green, _pdfToExcelCsv),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.slideshow_outlined, 'PowerPoint → PDF', Colors.deepOrange, _pptxToPdf),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.code_outlined, 'HTML/MD → PDF', Colors.indigo, _htmlMdToPdf),
-            _tile(Icons.verified_outlined, 'PDF → PDF/A', Colors.blueGrey.shade700, _pdfToPdfA),
-          ],
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+            _tile(Icons.verified_outlined, 'PDF → PDF/A', Colors.blueGrey, _pdfToPdfA),
+          ]),
         ),
       ],
     );

@@ -9,6 +9,30 @@ import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
+// Kaydırma hassasiyeti ayarı tüm kaydırılabilir ekranlara uygulanır.
+class _SensitivityScrollBehavior extends IosScrollBehavior {
+  const _SensitivityScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return _SensitivityScrollPhysics(parent: super.getScrollPhysics(context));
+  }
+}
+
+class _SensitivityScrollPhysics extends ScrollPhysics {
+  const _SensitivityScrollPhysics({super.parent});
+
+  @override
+  ScrollPhysics applyTo(ScrollPhysics? ancestor) => _SensitivityScrollPhysics(
+    parent: buildParent(ancestor),
+  );
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    return super.applyPhysicsToUserOffset(position, offset) * AppSettings.scrollMul;
+  }
+}
+
 // Alt menü: Ana Sayfa - Araçlar - Dosyalar. Ayarlar ana sayfadaki dişli düğmesinden açılır.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +51,7 @@ class PdfMasterShellApp extends StatelessWidget {
         return MaterialApp(
           title: 'PDF Master',
           debugShowCheckedModeBanner: false,
-          scrollBehavior: const IosScrollBehavior(),
+          scrollBehavior: const _SensitivityScrollBehavior(),
           theme: AppTheme.data(Brightness.light),
           darkTheme: AppTheme.data(Brightness.dark),
           themeMode: mode,
@@ -163,8 +187,9 @@ class _AppShellState extends State<AppShell> {
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
-              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
+              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
         ),
