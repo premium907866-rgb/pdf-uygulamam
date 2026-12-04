@@ -591,6 +591,29 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         ]),
       );
 
+  Widget _penDropdownButton() {
+    return Material(
+      color: _showPenSettings ? const Color(0xFFE4E0FF) : Colors.transparent,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => setState(() {
+          _draw = true;
+          if (_tool == 2) _tool = 0;
+          _showPenSettings = !_showPenSettings;
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.edit_rounded, size: 23, color: Color(0xFF27243E)),
+            const SizedBox(width: 5),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF27243E)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _editorToolbar(List<_Stroke> currentStrokes) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
@@ -610,8 +633,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
           const SizedBox(width: 7),
           Container(width: 1, height: 30, color: const Color(0xFFE5E4ED)),
           const SizedBox(width: 7),
-          _toolButton(Icons.edit_rounded, 'Kalem ve uç seçenekleri', _showPenSettings,
-            () => setState(() { _draw = true; if (_tool == 2) _tool = 0; _showPenSettings = !_showPenSettings; })),
+          Tooltip(message: 'Kalem ve uç seçenekleri', child: _penDropdownButton()),
           _toolButton(Icons.auto_fix_normal_rounded, 'Silgi', _draw && _tool == 2,
             () => setState(() { _draw = true; _tool = 2; _showPenSettings = false; })),
           _toolButton(Icons.highlight_rounded, 'Vurgulayıcı', _draw && _tool == 1,
