@@ -590,24 +590,17 @@ class _CamScannerSectionState extends State<CamScannerSection> {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-        child: Column(
-          children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: color.withValues(alpha: 0.15),
-              child: Icon(icon, color: color),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
+          Container(
+            width: 34, height: 34,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 13),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+          Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ]),
       ),
     );
   }
@@ -619,43 +612,21 @@ class _CamScannerSectionState extends State<CamScannerSection> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 8),
-          child: Row(
-            children: [
-              Text(
-                'CamScanner & Belge Stüdyosu',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'NETLEŞTİRME',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue.shade900,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: Text('Tarama ve Belge Stüdyosu', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
         ),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.72,
-          children: [
-            _tile(Icons.document_scanner, 'CamScanner Belge Tara', Colors.blue.shade700, _startCamScanner),
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+          ),
+          child: Column(children: [
+            _tile(Icons.document_scanner, 'CamScanner Belge Tara', Colors.blue, _startCamScanner),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.collections_outlined, 'Resimleri Dışa Aktar', Colors.teal, _extractImagesFromPdf),
+            Divider(height: 1, indent: 54, color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
             _tile(Icons.shield_outlined, 'Gizlilik / Metadata', Colors.deepOrange, _cleanMetadata),
-          ],
+          ]),
         ),
       ],
     );
