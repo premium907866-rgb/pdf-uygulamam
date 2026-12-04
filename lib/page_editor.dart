@@ -175,7 +175,7 @@ void _paintStroke(Canvas canvas, Size size, _Stroke s, {bool smoothLine = true})
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     if (smoothLine && i < s.pts.length - 1) {
-      final c = Offset(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+      final c = Offset(s.pts[i + 1].dx * size.width, s.pts[i + 1].dy * size.height);
       final mid = Offset((b.dx + c.dx) / 2, (b.dy + c.dy) / 2);
       final path = Path()..moveTo(a.dx, a.dy)..quadraticBezierTo(b.dx, b.dy, mid.dx, mid.dy);
       canvas.drawPath(path, paint);
@@ -305,13 +305,30 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         (p.dy / size.height).clamp(0.0, 1.0),
       );
 
+  double _distanceToSegment(Offset p, Offset a, Offset b) {
+    final ab = b - a;
+    final lengthSquared = ab.distanceSquared;
+    if (lengthSquared == 0) return (p - a).distance;
+    final t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / lengthSquared).clamp(0.0, 1.0);
+    return (p - (a + ab * t)).distance;
+  }
+
   void _eraseAt(Offset point, Size size) {
     final strokes = _pageStrokes[_currentPage];
     if (strokes == null || strokes.isEmpty) return;
     final hitRadius = math.max(12.0, _width * 2.8);
     final before = strokes.length;
-    strokes.removeWhere((stroke) => stroke.pts.any((p) =>
-      (Offset(p.dx * size.width, p.dy * size.height) - point).distance <= hitRadius));
+    strokes.removeWhere((stroke) {
+      if (stroke.pts.isEmpty) return false;
+      final points = stroke.pts
+          .map((p) => Offset(p.dx * size.width, p.dy * size.height))
+          .toList(growable: false);
+      if (points.length == 1) return (points.first - point).distance <= hitRadius;
+      for (var i = 1; i < points.length; i++) {
+        if (_distanceToSegment(point, points[i - 1], points[i]) <= hitRadius) return true;
+      }
+      return false;
+    });
     if (strokes.length != before) setState(() => _inkVersion++);
   }
 
