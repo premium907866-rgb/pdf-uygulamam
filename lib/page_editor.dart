@@ -220,7 +220,8 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
   int _inkVersion = 0;
   Color _color = Colors.black;
-  final double _width = 3;
+  double _width = 3;
+  double _opacity = 1.0;
   bool _busy = false;
   bool _draw = true;
   int? _ptr;
@@ -285,7 +286,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     }
     _ptr = e.pointer;
     _lastPx = e.localPosition;
-    _current = _Stroke([_norm(e.localPosition, size)], _color, _width / size.width);
+    _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: _opacity), _width / size.width);
     _tick.value++;
   }
 
@@ -348,6 +349,28 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     }
   }
 
+  Widget _penModeButton(IconData icon, String label, bool selected, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFE6E1FF) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(children: [
+            Icon(icon, size: 18, color: selected ? const Color(0xFF6551D8) : Colors.black87),
+            const SizedBox(width: 6),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: selected ? const Color(0xFF6551D8) : Colors.black87)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = _raster;
@@ -393,33 +416,107 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
               : Column(
                   children: [
                     Container(
-                      color: Colors.grey.shade100,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      color: const Color(0xFFF7F7FC),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                      child: Column(
                         children: [
-                          TextButton.icon(
-                            onPressed: _currentPage > 0 && !_busy
-                                ? () {
-                                    setState(() => _currentPage--);
-                                    _loadPage(_currentPage);
-                                  }
-                                : null,
-                            icon: const Icon(Icons.chevron_left),
-                            label: const Text('Önceki'),
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Önceki sayfa',
+                                onPressed: _currentPage > 0 && !_busy ? () {
+                                  setState(() => _currentPage--);
+                                  _loadPage(_currentPage);
+                                } : null,
+                                icon: const Icon(Icons.chevron_left),
+                              ),
+                              Expanded(
+                                child: Text('Sayfa ${_currentPage + 1} / $_totalPages',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                              IconButton(
+                                tooltip: 'Sonraki sayfa',
+                                onPressed: _currentPage < _totalPages - 1 && !_busy ? () {
+                                  setState(() => _currentPage++);
+                                  _loadPage(_currentPage);
+                                } : null,
+                                icon: const Icon(Icons.chevron_right),
+                              ),
+                            ],
                           ),
-                          Text('Sayfa ${_currentPage + 1}',
-                              style: const TextStyle(fontWeight: FontWeight.bold)),
-                          TextButton.icon(
-                            onPressed: _currentPage < _totalPages - 1 && !_busy
-                                ? () {
-                                    setState(() => _currentPage++);
-                                    _loadPage(_currentPage);
-                                  }
-                                : null,
-                            icon: const Icon(Icons.chevron_right),
-                            label: const Text('Sonraki'),
-                            style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
+                          Row(
+                            children: [
+                              _penModeButton(Icons.edit_rounded, 'Kalem', _draw, () => setState(() => _draw = true)),
+                              _penModeButton(Icons.pan_tool_alt_rounded, 'Gezin', !_draw, () => setState(() { _draw = false; _current = null; _ptr = null; })),
+                              const Spacer(),
+                              IconButton(
+                                tooltip: 'Geri al',
+                                onPressed: currentStrokes.isEmpty ? null : () => setState(() { currentStrokes.removeLast(); _inkVersion++; }),
+                                icon: const Icon(Icons.undo_rounded),
+                              ),
+                              IconButton(
+                                tooltip: 'Temizle',
+                                onPressed: currentStrokes.isEmpty ? null : () => setState(() { currentStrokes.clear(); _inkVersion++; }),
+                                icon: const Icon(Icons.delete_outline_rounded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              for (final c in const [Colors.black, Color(0xFF2875E8), Color(0xFFE04444), Color(0xFFFF9638), Color(0xFFF2C43D), Color(0xFF38A169), Color(0xFF8A48B8), Color(0xFFE56AA7)])
+                                GestureDetector(
+                                  onTap: () => setState(() => _color = c),
+                                  child: Container(
+                                    width: 27, height: 27,
+                                    margin: const EdgeInsets.only(right: 8),
+                                    decoration: BoxDecoration(
+                                      color: c, shape: BoxShape.circle,
+                                      border: Border.all(color: _color == c ? const Color(0xFF7662E8) : Colors.white, width: _color == c ? 3 : 1),
+                                    ),
+                                  ),
+                                ),
+                              const Spacer(),
+                              IconButton(
+                                tooltip: 'Özel renk',
+                                onPressed: () async {
+                                  final picked = await showDialog<Color>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Renk seç'),
+                                      content: Wrap(spacing: 10, runSpacing: 10, children: [
+                                        for (final c in Colors.primaries.take(18))
+                                          InkWell(onTap: () => Navigator.pop(ctx, c), child: CircleAvatar(backgroundColor: c, radius: 15)),
+                                      ]),
+                                    ),
+                                  );
+                                  if (picked != null) setState(() => _color = picked);
+                                },
+                                icon: const Icon(Icons.add_circle_outline_rounded),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              const Icon(Icons.line_weight_rounded, size: 18),
+                              Expanded(child: Slider(
+                                value: _width.clamp(1.0, 18.0),
+                                min: 1, max: 18, divisions: 34,
+                                onChanged: (v) => setState(() => _width = v),
+                              )),
+                              SizedBox(width: 54, child: Text('${_width.toStringAsFixed(1)} px', textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              const Icon(Icons.opacity_rounded, size: 18),
+                              Expanded(child: Slider(
+                                value: _opacity, min: 0.1, max: 1, divisions: 18,
+                                onChanged: (v) => setState(() => _opacity = v),
+                              )),
+                              SizedBox(width: 48, child: Text('${(_opacity * 100).round()}%', textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+                            ],
                           ),
                         ],
                       ),
