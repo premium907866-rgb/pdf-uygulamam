@@ -141,7 +141,7 @@ class _Stroke {
   _Stroke(this.pts, this.color, this.widthFrac);
 }
 
-void _paintStroke(Canvas canvas, Size size, _Stroke s) {
+void _paintStroke(Canvas canvas, Size size, _Stroke s, {bool smoothLine = true}) {
   if (s.pts.isEmpty) return;
   if (s.pts.length == 1) {
     final p = Offset(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
@@ -155,8 +155,17 @@ void _paintStroke(Canvas canvas, Size size, _Stroke s) {
     ..strokeJoin = StrokeJoin.round
     ..style = PaintingStyle.stroke;
   final path = Path()..moveTo(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
-  for (int i = 1; i < s.pts.length; i++) {
-    path.lineTo(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+  if (s.pts.length == 2 || !smoothLine) {
+    path.lineTo(s.pts[1].dx * size.width, s.pts[1].dy * size.height);
+  } else {
+    for (int i = 1; i < s.pts.length - 1; i++) {
+      final a = Offset(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+      final b = Offset(s.pts[i + 1].dx * size.width, s.pts[i + 1].dy * size.height);
+      final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+      path.quadraticBezierTo(a.dx, a.dy, mid.dx, mid.dy);
+    }
+    final last = s.pts.last;
+    path.lineTo(last.dx * size.width, last.dy * size.height);
   }
   canvas.drawPath(path, paint);
 }
@@ -165,12 +174,13 @@ void _paintStroke(Canvas canvas, Size size, _Stroke s) {
 class _InkPainter extends CustomPainter {
   final List<_Stroke> strokes;
   final int version;
-  _InkPainter(this.strokes, this.version);
+  final bool smoothLine;
+  _InkPainter(this.strokes, this.version, this.smoothLine);
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final s in strokes) {
-      _paintStroke(canvas, size, s);
+      _paintStroke(canvas, size, s, smoothLine: smoothLine);
     }
   }
 
@@ -182,7 +192,8 @@ class _InkPainter extends CustomPainter {
 // Cizilmekte olan cizgi: setState olmadan, sadece bu katman yeniden cizilir.
 class _LiveInkPainter extends CustomPainter {
   final _Stroke? Function() current;
-  _LiveInkPainter(this.current, Listenable repaint) : super(repaint: repaint);
+  final bool smoothLine;
+  _LiveInkPainter(this.current, Listenable repaint, this.smoothLine) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -224,6 +235,9 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   double _opacity = 1.0;
   bool _busy = false;
   bool _draw = true;
+  int _tool = 0; // 0 kalem, 1 fosforlu, 2 silgi
+  bool _pressure = true;
+  bool _smooth = true;
   int? _ptr;
   Offset? _lastPx;
 
@@ -276,7 +290,22 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         (p.dy / size.height).clamp(0.0, 1.0),
       );
 
+  void _eraseAt(Offset point, Size size) {
+    final strokes = _pageStrokes[_currentPage];
+    if (strokes == null || strokes.isEmpty) return;
+    final hitRadius = math.max(12.0, _width * 2.8);
+    final before = strokes.length;
+    strokes.removeWhere((stroke) => stroke.pts.any((p) =>
+      (Offset(p.dx * size.width, p.dy * size.height) - point).distance <= hitRadius));
+    if (strokes.length != before) setState(() => _inkVersion++);
+  }
+
   void _down(PointerDownEvent e, Size size) {
+    if (_tool == 2 && _draw) {
+      _ptr = e.pointer;
+      _eraseAt(e.localPosition, size);
+      return;
+    }
     if (!_draw || _ptr != null) {
       // Ikinci parmak: cizimi iptal et.
       _ptr = null;
@@ -286,13 +315,21 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     }
     _ptr = e.pointer;
     _lastPx = e.localPosition;
-    _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: _opacity), _width / size.width);
+    final pressure = _pressure ? e.pressure.clamp(0.65, 1.35) : 1.0;
+    final markerAlpha = _tool == 1 ? 0.28 : _opacity;
+    final markerWidth = _tool == 1 ? math.max(_width, 12.0) : _width;
+    _current = _Stroke([_norm(e.localPosition, size)], _color.withValues(alpha: markerAlpha), markerWidth * pressure / size.width);
     _tick.value++;
   }
 
   void _move(PointerMoveEvent e, Size size) {
+    if (e.pointer != _ptr) return;
+    if (_tool == 2 && _draw) {
+      _eraseAt(e.localPosition, size);
+      return;
+    }
     final c = _current;
-    if (e.pointer != _ptr || c == null) return;
+    if (c == null) return;
     final last = _lastPx;
     // Cok yakin noktalar atlanir: hafif ve akici cizim.
     if (last != null && (e.localPosition - last).distanceSquared < 4) return;
@@ -304,6 +341,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   void _up(PointerUpEvent e) {
     if (e.pointer != _ptr) return;
     _ptr = null;
+    if (_tool == 2) return;
     final c = _current;
     _current = null;
     if (c != null) {
@@ -447,7 +485,9 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                           ),
                           Row(
                             children: [
-                              _penModeButton(Icons.edit_rounded, 'Kalem', _draw, () => setState(() => _draw = true)),
+                              _penModeButton(Icons.edit_rounded, 'Kalem', _draw && _tool == 0, () => setState(() { _draw = true; _tool = 0; })),
+                              _penModeButton(Icons.highlight_rounded, 'Fosforlu', _draw && _tool == 1, () => setState(() { _draw = true; _tool = 1; })),
+                              _penModeButton(Icons.auto_fix_off_rounded, 'Silgi', _draw && _tool == 2, () => setState(() { _draw = true; _tool = 2; })),
                               _penModeButton(Icons.pan_tool_alt_rounded, 'Gezin', !_draw, () => setState(() { _draw = false; _current = null; _ptr = null; })),
                               const Spacer(),
                               IconButton(
@@ -518,6 +558,22 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                               SizedBox(width: 48, child: Text('${(_opacity * 100).round()}%', textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
                             ],
                           ),
+                          const Divider(height: 20),
+                          Row(children: [
+                            Expanded(child: Row(children: [
+                              const Icon(Icons.touch_app_outlined, size: 18),
+                              const SizedBox(width: 6),
+                              const Expanded(child: Text('Basınç hassasiyeti', style: TextStyle(fontSize: 12))),
+                              Switch.adaptive(value: _pressure, onChanged: (v) => setState(() => _pressure = v)),
+                            ])),
+                            const SizedBox(width: 8),
+                            Expanded(child: Row(children: [
+                              const Icon(Icons.waves_rounded, size: 18),
+                              const SizedBox(width: 6),
+                              const Expanded(child: Text('Çizgi yumuşatma', style: TextStyle(fontSize: 12))),
+                              Switch.adaptive(value: _smooth, onChanged: (v) => setState(() => _smooth = v)),
+                            ])),
+                          ]),
                         ],
                       ),
                     ),
@@ -558,7 +614,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
                                           ),
                                         ),
                                         CustomPaint(
-                                          painter: _LiveInkPainter(() => _current, _tick),
+                                          painter: _LiveInkPainter(() => _current, _tick, _smooth),
                                         ),
                                       ],
                                     ),
