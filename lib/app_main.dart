@@ -15,26 +15,21 @@ class _SensitivityScrollBehavior extends IosScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
-    return _SensitivityScrollPhysics(
-      parent: super.getScrollPhysics(context),
-      multiplier: AppSettings.scrollMul,
-    );
+    return _SensitivityScrollPhysics(parent: super.getScrollPhysics(context));
   }
 }
 
 class _SensitivityScrollPhysics extends ScrollPhysics {
-  final double multiplier;
-  const _SensitivityScrollPhysics({super.parent, required this.multiplier});
+  const _SensitivityScrollPhysics({super.parent});
 
   @override
   ScrollPhysics applyTo(ScrollPhysics? ancestor) => _SensitivityScrollPhysics(
     parent: buildParent(ancestor),
-    multiplier: multiplier,
   );
 
   @override
   double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
-    return super.applyPhysicsToUserOffset(position, offset) * multiplier;
+    return super.applyPhysicsToUserOffset(position, offset) * AppSettings.scrollMul;
   }
 }
 
