@@ -59,7 +59,7 @@ class _Checker extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(size.width / 2)));
+    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.width / 2)));
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
     final g = Paint()..color = const Color(0xFFBDBDC4);
     const n = 5;
