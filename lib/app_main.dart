@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'app_settings.dart';
 import 'app_theme.dart';
 import 'files_screen.dart';
+import 'main.dart' show pdfMessengerKey, pdfNavKey;
 import 'home_hero.dart';
 import 'open_handler.dart';
 import 'settings_page.dart';
@@ -24,6 +25,8 @@ class PdfMasterShellApp extends StatelessWidget {
       title: 'PDF Master',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const IosScrollBehavior(),
+      scaffoldMessengerKey: pdfMessengerKey,
+      navigatorKey: pdfNavKey,
       theme: AppTheme.data(Brightness.light),
       themeMode: ThemeMode.light,
       home: const AppShell(),
@@ -157,7 +160,12 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
+      child: PopScope(
+        canPop: _index == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _index = 0);
+        },
+        child: Scaffold(
         backgroundColor: AppTheme.bg(context),
         body: SafeArea(
           bottom: false,
@@ -183,6 +191,7 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
         bottomNavigationBar: _bottomBar(),
+      ),
       ),
     );
   }

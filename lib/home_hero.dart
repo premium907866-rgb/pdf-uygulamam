@@ -502,6 +502,48 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     );
   }
 
+  Future<void> _showRecentAll() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text('Geçmiş (${_recent.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              ),
+              if (_recent.isEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 24), child: Text('Henüz dosya açmadın.'))
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final r in _recent)
+                        ListTile(
+                          leading: PdfThumb(File(r.path), width: 38, height: 50, radius: 8),
+                          title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(_recentDetails(r)),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _openFile(File(r.path), r.name);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _moreHome(String v) async {
     if (v == 'open') {
       await _pickFile();
@@ -573,7 +615,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   widget.onFiles();
                 }
               }),
-              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE3F1EF), const Color(0xFF168A7C), widget.onFiles),
+              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE3F1EF), const Color(0xFF168A7C), _showRecentAll),
               _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFFFFEEE3), const Color(0xFFF18428), _pickFile),
             ],
           ),

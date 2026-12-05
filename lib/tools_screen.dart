@@ -800,6 +800,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
 
   @override
   Widget build(BuildContext context) {
+    ToolRegistry.reg(Icons.edit_document, 'Form Doldur', Colors.indigo, () => ViewerExtras.fillFormPick(context));
+    ToolRegistry.reg(Icons.format_list_numbered, 'Gelişmiş Sayfa Numarası', Colors.deepPurple, () => PageNumberTool.run(context));
+    ToolRegistry.reg(Icons.compare, 'PDF Karşılaştır', Colors.teal, () => CompareTool.run(context));
+    ToolRegistry.reg(Icons.sticky_note_2_outlined, 'Vurgu ve Notlar', Colors.amber.shade800, () => NotesList.pick(context));
+    ToolRegistry.reg(Icons.note_add_outlined, 'Boş Defter', Colors.indigo, () => PaperTool.run(context));
+    ToolRegistry.reg(Icons.manage_search, 'OCR (Metin Tanıma)', Colors.teal, () => OcrTool.pick(context));
     return Scaffold(
       body: Stack(
         children: [

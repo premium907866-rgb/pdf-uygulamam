@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
@@ -3574,6 +3575,37 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 item(Icons.comment_outlined, 'Vurgu ve Notlar', () => run('notes')),
                 item(Icons.edit_note_rounded, 'Çizimleri Düzenle', () => run('editink')),
                 item(Icons.assignment_outlined, 'Formu Doldur', () => run('form')),
+                item(Icons.emoji_emotions_outlined, 'Çıkartma ve Damga', () {
+                  Navigator.pop(ctx);
+                  _setAux(2);
+                }),
+                item(Icons.touch_app_outlined, 'Lazer İşaretçi', () {
+                  Navigator.pop(ctx);
+                  _setAux(3);
+                }),
+                item(Icons.format_underlined, 'Alt Çizgi', () {
+                  Navigator.pop(ctx);
+                  _setTool(_Tool.line);
+                }),
+                item(Icons.border_color_outlined, 'Bant Fosforlu', () {
+                  Navigator.pop(ctx);
+                  _setTool(_Tool.hl);
+                  setState(() => _tape = true);
+                }),
+                item(Icons.auto_fix_normal_outlined, 'Silgi Modu: ${_eraseMode == 0 ? 'Çizgi sil' : 'Alan sil'}', () {
+                  Navigator.pop(ctx);
+                  setState(() => _eraseMode = _eraseMode == 0 ? 1 : 0);
+                  _snack(_eraseMode == 0 ? 'Silgi: dokunduğun çizgi tamamen silinir.' : 'Silgi: sadece sürttüğün yer silinir.');
+                  _setTool(_Tool.eraser);
+                }),
+                item(Icons.spellcheck, 'Metni Düzelt', () {
+                  Navigator.pop(ctx);
+                  _setTool(_Tool.fix);
+                }),
+                item(Icons.visibility_off_outlined, 'Karartma', () {
+                  Navigator.pop(ctx);
+                  _setTool(_Tool.redact);
+                }),
                 const Divider(height: 1),
                 item(Icons.dashboard_outlined, 'Sayfa Stüdyosu', () => run('studio')),
                 item(Icons.crop_rounded, 'Sayfaları Kırp', () => run('crop')),
@@ -3656,7 +3688,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _setTool(_Tool.text);
         break;
       case 'Şekiller':
-        _setTool(_Tool.line);
+        _setTool(_Tool.pen);
+        setState(() => _shapeFix = !_shapeFix);
+        _snack(_shapeFix ? 'Şekil düzeltme açık: çizdiğin daire, kare ve çizgi düzgünleşir.' : 'Şekil düzeltme kapalı.');
         break;
       case 'Seçim':
         _setAux(1);
@@ -3679,14 +3713,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             ? 'Fosforlu'
             : (_tool == _Tool.eraser
                 ? 'Silgi'
-                : (_tool == _Tool.text ? 'Metin' : (_tool == _Tool.line ? 'Şekiller' : 'Kalem'))));
+                : (_tool == _Tool.text ? 'Metin' : (_shapeFix ? 'Şekiller' : 'Kalem'))));
     return Material(
       type: MaterialType.transparency,
       child: SafeArea(
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-          child: PdfPenToolbar(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+          PdfPenToolbar(
             activeName: active,
             dirty: _dirty,
             canUndo: _hist.isNotEmpty,
@@ -3702,6 +3740,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               final cur = _toolColor[_tool] ?? Colors.black;
               _toolColor[_tool] = cur.withValues(alpha: v);
             }),
+          ),
+          if (_aux != 0 && !(_aux == 1 && _sel.isNotEmpty))
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _auxRow()),
+            ),
+        ],
           ),
         ),
       ),
