@@ -1,3 +1,2 @@
 #!/bin/bash
-python3 android_patch/patch_viewer.py build_proj/lib || true
-python3 android_patch/patch_home.py build_proj/lib || true
+# Yamalar kaynak koda islendi. Artik tum degisiklikler dogrudan lib/ icinde yapilir.

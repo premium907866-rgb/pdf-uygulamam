@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'create_hub.dart';
+import 'files_screen.dart' show DocumentRow;
 import 'main.dart' show PdfService;
 import 'open_handler.dart';
 import 'pro_tools.dart' show ProPageOrganizerScreen;
@@ -83,6 +84,7 @@ class _HomeDashState extends State<HomeDash> {
     _loadIds();
     _loadRecent();
     _loadCols();
+    _loadStats();
   }
 
   Future<File> _cfg() async {
@@ -427,350 +429,241 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     }
   }
 
-  Widget _circleBtn(IconData icon, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppTheme.card(context),
-            border: Border.all(color: AppTheme.line(context)),
-          ),
-          child: Icon(icon, size: 20, color: AppTheme.accent(context)),
-        ),
-      ),
-    );
+  int _libBytes = 0;
+
+  String _homeSz(int b) {
+    if (b < 1024) return '$b B';
+    if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';
+    return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
-  Widget _paper(BuildContext c, double w, double h, Color bar) {
+  Future<void> _loadStats() async {
+    try {
+      final root = await PdfService.getSavedPdfsDir();
+      var t = 0;
+      await for (final e in root.list(recursive: true)) {
+        if (e is File) t += await e.length();
+      }
+      if (mounted) setState(() => _libBytes = t);
+    } catch (_) {}
+  }
+
+  Widget _roundAction(IconData icon) {
     return Container(
-      width: w,
-      height: h,
-      padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(
-        color: AppTheme.isDark(c) ? const Color(0xFF2C2757) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: const [BoxShadow(color: Color(0x40402E96), blurRadius: 14, offset: Offset(0, 6))],
+      width: 42,
+      height: 42,
+      decoration: const BoxDecoration(
+        color: Color(0xFFECEEFA),
+        shape: BoxShape.circle,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(height: 4, width: w * 0.5, decoration: BoxDecoration(color: bar, borderRadius: BorderRadius.circular(3))),
-          const SizedBox(height: 6),
-          for (var i = 0; i < 4; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Container(height: 3, width: i == 3 ? w * 0.4 : double.infinity, decoration: BoxDecoration(color: AppTheme.line(c), borderRadius: BorderRadius.circular(3))),
-            ),
-        ],
-      ),
+      child: Icon(icon, color: AppTheme.text(context), size: 23),
     );
   }
 
-  Widget _art(BuildContext context) {
-    return Float(child: SizedBox(
-      width: 128,
-      height: 128,
-      child: Stack(
-        children: [
-          Positioned(left: 4, top: 30, child: Transform.rotate(angle: -0.16, child: _paper(context, 64, 84, const Color(0xFFB69CFF)))),
-          Positioned(left: 36, top: 8, child: Transform.rotate(angle: 0.12, child: _paper(context, 68, 90, const Color(0xFFF5B301)))),
-          Positioned(
-            right: 8,
-            top: 14,
-            child: Transform.rotate(
-              angle: 0.5,
-              child: Container(
-                width: 10,
-                height: 78,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF8266FF), Color(0xFF3D2AA8), Color(0xFF1C1440)]),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ));
-  }
-
-  Widget _hero(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    final accent = AppTheme.accent(context);
-    return SoftCard(
-      radius: 30,
-      padding: const EdgeInsets.fromLTRB(20, 18, 8, 14),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: dark ? const [Color(0xFF2A2366), Color(0xFF1A1733)] : const [Color(0xFFE6DEFF), Color(0xFFF7F4FF)],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('PDF dünyasını', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.15, color: AppTheme.text(context))),
-                Text('keşfetmenin', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.15, color: AppTheme.text(context))),
-                Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: Text('en kolay yolu', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.2, color: accent)),
-                    ),
-                    Positioned(left: 0, bottom: 0, width: 120, child: SketchUnderline(accent)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          _art(context),
-        ],
-      ),
+  Widget _secHead(String t, {Widget? trailing}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(t, style: TextStyle(color: AppTheme.text(context), fontSize: 21, fontWeight: FontWeight.bold)),
+        if (trailing != null) trailing,
+      ],
     );
   }
 
-  Widget _action(IconData icon, Color color, String t, String s, VoidCallback onTap) {
+  Widget _qaTile(IconData icon, String label, Color bg, Color fg, VoidCallback onTap) {
     return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              TintIcon(icon, color, size: 48, iconSize: 25, radius: 16),
-              const SizedBox(height: 8),
-              Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-              Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _divider() => Container(width: 1, height: 56, color: AppTheme.line(context));
-
-  Widget _quick(int slot) {
-    final q = _byId(_ids[slot])!;
-    return SoftCard(
-      radius: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      onTap: () => _run(q.id),
-      onLongPress: () => _customize(slot),
-      child: Row(
-        children: [
-          TintIcon(q.icon, q.color, size: 38, iconSize: 20, radius: 12),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(q.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-          ),
-          Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.sub(context)),
-        ],
-      ),
-    );
-  }
-
-  Widget _recentCard(RecentEntry r) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: SizedBox(
-        width: 138,
-        child: SoftCard(
-          radius: 22,
-          padding: const EdgeInsets.fromLTRB(8, 8, 2, 4),
-          onTap: () => _openFile(File(r.path), r.name),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: PdfThumb(File(r.path), width: double.infinity, height: 112, radius: 14),
-              ),
-              const SizedBox(height: 8),
-              Row(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 7),
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(17),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(17),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 2),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-                        Text(fmtAgo(DateTime.fromMillisecondsSinceEpoch(r.ms)), style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
-                      ],
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.more_vert_rounded, size: 18, color: AppTheme.sub(context)),
-                    onSelected: (v) async {
-                      if (v == 'rm') {
-                        await RecentStore.remove(r.path);
-                        await _loadRecent();
-                      }
-                    },
-                    itemBuilder: (_) => const [PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır'))],
+                  Icon(icon, color: fg, size: 32),
+                  const SizedBox(height: 10),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: AppTheme.text(context), fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _colCard(_Col c, int i) {
-    final color = c.fav ? const Color(0xFFF5B301) : Tones.of(i);
-    return Padding(
-      padding: const EdgeInsets.only(right: 10),
-      child: SizedBox(
-        width: 112,
-        child: SoftCard(
-          radius: 20,
-          padding: const EdgeInsets.all(12),
-          onTap: () => _showCol(c),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TintIcon(c.fav ? Icons.star_rounded : Icons.folder_rounded, color, size: 38, iconSize: 21, radius: 12),
-              const SizedBox(height: 8),
-              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-              Text('${c.files.length} dosya', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
-            ],
-          ),
-        ),
-      ),
-    );
+  Future<void> _moreHome(String v) async {
+    if (v == 'open') {
+      await _pickFile();
+    } else if (v == 'note') {
+      await CreateHub.show(context);
+      widget.onDone();
+    } else if (v == 'scan') {
+      await _scan();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    final dark = AppTheme.isDark(context);
+    final txt = AppTheme.text(context);
+    final recents = _recent.length > 4 ? _recent.sublist(0, 4) : _recent;
+    final pct = (_libBytes / (500 * 1024 * 1024)).clamp(0.0, 1.0).toDouble();
     return RefreshIndicator(
       onRefresh: () async {
         await _loadRecent();
         await _loadCols();
+        await _loadStats();
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(colors: AppTheme.accentGradient(context)),
-                ),
-                child: Icon(Icons.edit_rounded, color: AppTheme.onAccent(context), size: 22),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onFiles,
+                child: _roundAction(Icons.search_rounded),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('PDF Master', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.1, color: AppTheme.text(context))),
-                    Text('Tüm PDF işlemleri', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.sub(context))),
-                  ],
-                ),
+              PopupMenuButton<String>(
+                offset: const Offset(0, 48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                onSelected: _moreHome,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'open', child: Text('Dosya Aç')),
+                  PopupMenuItem(value: 'note', child: Text('Yeni Not')),
+                  PopupMenuItem(value: 'scan', child: Text('Tara')),
+                ],
+                child: _roundAction(Icons.more_horiz_rounded),
               ),
-              _circleBtn(dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, () => AppSettingsHolder.set(dark ? 1 : 2)),
-              _circleBtn(Icons.settings_rounded, widget.onSettings),
             ],
           ),
-          const SizedBox(height: 14),
-          _hero(context),
-          const SizedBox(height: 14),
-          SoftCard(
-            radius: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            child: Row(
-              children: [
-                _action(Icons.folder_open_rounded, const Color(0xFF3E63DD), 'Dosya Aç', 'PDF\'inizi açın', _pickFile),
-                _divider(),
-                _action(Icons.add_rounded, accent, 'Yeni Not', 'Not oluşturun', () async {
-                  await CreateHub.show(context);
-                  widget.onDone();
-                }),
-                _divider(),
-                _action(Icons.document_scanner_outlined, const Color(0xFF22A06B), 'Tara', 'Belge tarayın', _scan),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          SectionHeader('Son Çalışmalar', Icons.access_time_rounded, action: 'Tümünü Gör', onAction: widget.onFiles),
-          const SizedBox(height: 12),
-          if (_recent.isEmpty)
-            SoftCard(
-              child: Row(children: [
-                TintIcon(Icons.picture_as_pdf_outlined, accent),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Henüz dosya açmadın. „Dosya Aç“ ile başla.', style: TextStyle(color: AppTheme.sub(context)))),
-              ]),
-            )
-          else
-            SizedBox(
-              height: 196,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: _recent.length > 10 ? 10 : _recent.length,
-                itemBuilder: (_, i) => _recentCard(_recent[i]),
+          const SizedBox(height: 28),
+          _secHead(
+            'Hızlı Erişim',
+            trailing: InkWell(
+              onTap: widget.onFiles,
+              child: Row(
+                children: [
+                  Text('Tümünü Gör', style: TextStyle(color: txt, fontSize: 13)),
+                  Icon(Icons.chevron_right, size: 18, color: txt),
+                ],
               ),
             ),
-          const SizedBox(height: 22),
-          SectionHeader('Hızlı Araçlar', Icons.bolt_rounded, action: 'Tümünü Gör', onAction: widget.onTools),
-          const SizedBox(height: 4),
-          Text('Değiştirmek için kutuya uzun bas.', style: TextStyle(fontSize: 12, color: AppTheme.sub(context))),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 3.0,
-            children: [for (var i = 0; i < 6; i++) _quick(i)],
           ),
-          const SizedBox(height: 22),
-          SectionHeader('Koleksiyonlar', Icons.collections_bookmark_outlined, action: 'Dosyalar', onAction: widget.onFiles),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 110,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (var i = 0; i < _cols.length; i++) _colCard(_cols[i], i),
-                SizedBox(
-                  width: 112,
-                  child: SoftCard(
-                    radius: 20,
-                    onTap: _newCol,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _qaTile(Icons.folder_rounded, 'Dosyalar', const Color(0xFFE4ECFF), const Color(0xFF1558E8), widget.onFiles),
+              _qaTile(Icons.star_rounded, 'Favoriler', const Color(0xFFECE9FF), const Color(0xFF8064E9), () {
+                if (_cols.isNotEmpty && _cols.first.fav) {
+                  _showCol(_cols.first);
+                } else {
+                  widget.onFiles();
+                }
+              }),
+              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE3F1EF), const Color(0xFF168A7C), widget.onFiles),
+              _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFFFFEEE3), const Color(0xFFF18428), _pickFile),
+            ],
+          ),
+          const SizedBox(height: 34),
+          _secHead(
+            'Son Çalışmalar',
+            trailing: IconButton(
+              onPressed: widget.onFiles,
+              icon: Icon(Icons.filter_list_rounded, color: txt),
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (recents.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Text('Henüz dosya açmadın.', style: TextStyle(color: AppTheme.sub(context))),
+            )
+          else
+            for (var i = 0; i < recents.length; i++)
+              DocumentRow(
+                name: recents[i].name,
+                details: _recentDetails(recents[i]),
+                thumb: i == 3 ? File(recents[i].path) : null,
+                onTap: () => _openFile(File(recents[i].path), recents[i].name),
+                menuItems: () => const [PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır'))],
+                onMenu: (v) async {
+                  await RecentStore.remove(recents[i].path);
+                  await _loadRecent();
+                },
+              ),
+          const SizedBox(height: 18),
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: widget.onFiles,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F1FA),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppTheme.line(context)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 66,
+                    height: 66,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        Icon(Icons.add_rounded, color: accent, size: 28),
-                        const SizedBox(height: 4),
-                        Text('Yeni Koleksiyon', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text2(context))),
+                        SizedBox(
+                          width: 62,
+                          height: 62,
+                          child: CircularProgressIndicator(
+                            value: pct,
+                            strokeWidth: 5,
+                            backgroundColor: Colors.white,
+                            valueColor: const AlwaysStoppedAnimation(Color(0xFF1558E8)),
+                          ),
+                        ),
+                        Text('${(pct * 100).round()}%', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: txt)),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Depolama Alanı', style: TextStyle(fontSize: 15, color: txt, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 5),
+                        Text('${_homeSz(_libBytes)} / 500 MB', style: TextStyle(color: AppTheme.sub(context), fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: txt),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _recentDetails(RecentEntry r) {
+    var sz = '';
+    try {
+      sz = _homeSz(File(r.path).lengthSync());
+    } catch (_) {}
+    final ago = fmtAgo(DateTime.fromMillisecondsSinceEpoch(r.ms));
+    return sz.isEmpty ? ago : '$ago  •  $sz';
   }
 }

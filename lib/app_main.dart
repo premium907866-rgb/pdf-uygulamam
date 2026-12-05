@@ -107,27 +107,22 @@ class _AppShellState extends State<AppShell> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              width: on ? 54 : 40,
-              height: 30,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                color: on ? AppTheme.accentSoft(context) : Colors.transparent,
-              ),
-              child: AnimatedScale(
-                scale: on ? 1.12 : 1.0,
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutBack,
-                child: Icon(on ? sel : icon, color: color, size: 23),
-              ),
+            Icon(on ? sel : icon, color: color, size: 26),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color),
             ),
-            const SizedBox(height: 2),
-            AnimatedDefaultTextStyle(
+            const SizedBox(height: 5),
+            AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color),
-              child: Text(label, maxLines: 1),
+              width: on ? 28 : 0,
+              height: 3,
+              decoration: BoxDecoration(
+                color: AppTheme.accent(context),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ],
         ),
@@ -136,22 +131,21 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _bottomBar() {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-        child: Container(
-          height: 66,
-          decoration: BoxDecoration(
-            color: AppTheme.card(context),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppTheme.line(context), width: 1.2),
-          ),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        border: Border(top: BorderSide(color: AppTheme.line(context))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 70,
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
-              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
+              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
         ),
