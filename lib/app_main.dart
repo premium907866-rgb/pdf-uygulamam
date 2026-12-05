@@ -20,22 +20,13 @@ class PdfMasterShellApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: AppSettings.themeMode,
-      builder: (context, m, _) {
-        final mode = m == 1 ? ThemeMode.light : (m == 2 ? ThemeMode.dark : ThemeMode.system);
-        return MaterialApp(
-          title: 'PDF Master',
-          debugShowCheckedModeBanner: false,
-          scrollBehavior: const IosScrollBehavior(),
-          theme: AppTheme.data(Brightness.light),
-          darkTheme: AppTheme.data(Brightness.dark),
-          themeMode: mode,
-          themeAnimationDuration: const Duration(milliseconds: 350),
-          themeAnimationCurve: Curves.easeInOutCubic,
-          home: const AppShell(),
-        );
-      },
+    return MaterialApp(
+      title: 'PDF Master',
+      debugShowCheckedModeBanner: false,
+      scrollBehavior: const IosScrollBehavior(),
+      theme: AppTheme.data(Brightness.light),
+      themeMode: ThemeMode.light,
+      home: const AppShell(),
     );
   }
 }
@@ -145,7 +136,6 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _bottomBar() {
-    final dark = AppTheme.isDark(context);
     return SafeArea(
       top: false,
       child: Padding(
@@ -155,10 +145,7 @@ class _AppShellState extends State<AppShell> {
           decoration: BoxDecoration(
             color: AppTheme.card(context),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: dark ? AppTheme.line(context) : Colors.white, width: 1.2),
-            boxShadow: dark
-                ? null
-                : const [BoxShadow(color: Color(0x40402E96), blurRadius: 30, offset: Offset(0, 10), spreadRadius: -12)],
+            border: Border.all(color: AppTheme.line(context), width: 1.2),
           ),
           child: Row(
             children: [
@@ -174,9 +161,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: AppTheme.bg(context),
         body: SafeArea(
