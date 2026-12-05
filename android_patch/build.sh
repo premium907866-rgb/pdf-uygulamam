@@ -1,6 +1,32 @@
 #!/bin/bash
 set -e
 
+# ---- Tek seferlik: yamalari kaynak koda isle (android_patch/BAKE varsa) ----
+if [ -f android_patch/BAKE ]; then
+  echo "BAKE: yamalar kaynak koda isleniyor"
+  rm -rf build_proj
+  mkdir -p build_proj
+  cp -r lib build_proj/
+  sed -i 's/StickyNoteAnnotation(/StickyNoteAnnotation(icon: PdfStickyNoteIcon.comment, /g' build_proj/lib/main.dart
+  bash android_patch/patches.sh || true
+  rm -rf lib
+  cp -r build_proj/lib lib
+  rm -rf build_proj
+  for f in android_patch/patch_*.py; do
+    [ "$(basename $f)" = "patch_manifest.py" ] && continue
+    rm -f "$f"
+  done
+  rm -f android_patch/BAKE
+  printf '#!/bin/bash\n# Yamalar kaynak koda islendi. Artik tum degisiklikler dogrudan lib/ icinde yapilir.\n' > android_patch/patches.sh
+  (
+    git config user.name "github-actions"
+    git config user.email "actions@github.com"
+    git add -A
+    git commit -m "Yamalar kaynak koda islendi, yama dosyalari kaldirildi"
+    git push
+  ) && echo "BAKE: repoya yazildi" || echo "BAKE: repoya yazilamadi (izin yok); bu derleme yine de islenmis kodla devam ediyor"
+fi
+
 flutter create --platforms=android --org com.pdfmaster --project-name pdf_master build_proj
 cp pubspec.yaml build_proj/
 cp Max_a_offff_olm_PDF_ili_al.jpeg build_proj/ || true
