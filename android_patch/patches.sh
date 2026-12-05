@@ -1,2 +1,2 @@
 #!/bin/bash
-# Yamalar kaynak koda islendi. Artik tum degisiklikler dogrudan lib/ icinde yapilir.
+python3 android_patch/patch_sel.py build_proj/lib || true
