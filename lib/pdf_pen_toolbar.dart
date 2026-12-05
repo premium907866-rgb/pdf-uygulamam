@@ -30,6 +30,73 @@ class PdfPenToolbar extends StatefulWidget {
   State<PdfPenToolbar> createState() => _PdfPenToolbarState();
 }
 
+class _Dashed extends CustomPainter {
+  final Color color;
+  _Dashed(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final path = Path()..addOval(Rect.fromLTWH(2, 4, size.width - 4, size.height - 8));
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, math.min(d + 4, m.length)), p);
+        d += 8;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Dashed old) => old.color != color;
+}
+
+class _Checker extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(size.width / 2)));
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    final g = Paint()..color = const Color(0xFFBDBDC4);
+    const n = 5;
+    final c = size.width / n;
+    for (var i = 0; i < n; i++) {
+      for (var j = 0; j < n; j++) {
+        if ((i + j) % 2 == 0) canvas.drawRect(Rect.fromLTWH(i * c, j * c, c, c), g);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _Checker old) => false;
+}
+
+class _Wave extends CustomPainter {
+  final double w;
+  _Wave(this.w);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Colors.black87
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = (w / 3.0 * 2.2).clamp(1.0, 7.0);
+    final path = Path()
+      ..moveTo(0, size.height * 0.7)
+      ..cubicTo(size.width * 0.3, size.height * 0.1, size.width * 0.6, size.height * 0.95, size.width, size.height * 0.4);
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _Wave old) => old.w != w;
+}
+
 class _PdfPenToolbarState extends State<PdfPenToolbar> {
   bool settingsOpen = false;
   bool pressure = true;
@@ -38,10 +105,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   int selectedPen = 0;
   int selectedColor = 0;
 
-  double strokeWidth = 4.4;
+  double strokeWidth = 3.0;
   double opacity = 1;
 
-  static const Color _purple = Color(0xFF8068E8);
+  static const Color _purple = Color(0xFF7B6CF0);
+  static const Color _lilac = Color(0xFFDCD6FF);
+  static const Color _ink = Color(0xFF25232D);
 
   final List<Color> colors = [
     Colors.black,
@@ -57,9 +126,17 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   final List<IconData> penIcons = [
     Icons.edit,
     Icons.create_outlined,
-    Icons.edit_rounded,
-    Icons.brush_outlined,
-    Icons.highlight_alt,
+    Icons.edit_outlined,
+    Icons.brush,
+    Icons.border_color,
+  ];
+
+  final List<Color> penTints = const [
+    Color(0xFF5B4FD6),
+    Color(0xFF25232D),
+    Color(0xFF25232D),
+    Color(0xFF3A3A44),
+    Color(0xFFF0B429),
   ];
 
   final List<String> penNames = [
@@ -74,11 +151,15 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _toolbar(),
         if (settingsOpen) ...[
           const SizedBox(height: 10),
-          _settingsPanel(),
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: _settingsPanel(),
+          ),
         ],
       ],
     );
@@ -86,15 +167,15 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _toolbar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFBFF),
-        borderRadius: BorderRadius.circular(35),
-        border: Border.all(color: const Color(0xFFE8E5F0)),
+        color: const Color(0xFFF7F6FB),
+        borderRadius: BorderRadius.circular(32),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .09),
-            blurRadius: 20,
+            color: Colors.black.withValues(alpha: .10),
+            blurRadius: 18,
             offset: const Offset(0, 6),
           ),
         ],
@@ -108,17 +189,17 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             _toolButton(Icons.redo_rounded, 'Yinele', enabled: widget.canRedo),
             _separator(),
             _penSelector(),
-            _toolButton(Icons.auto_fix_normal, 'Silgi'),
-            _toolButton(Icons.highlight_alt, 'Fosforlu'),
-            _toolButton(Icons.select_all, 'Seçim'),
+            _toolButton(Icons.auto_fix_normal_outlined, 'Silgi'),
+            _toolButton(Icons.border_color_outlined, 'Fosforlu'),
+            _toolButton(null, 'Seçim'),
             _toolButton(Icons.category_outlined, 'Şekiller'),
-            _toolButton(Icons.text_fields, 'Metin'),
+            _toolButton(Icons.text_fields_rounded, 'Metin'),
             _toolButton(Icons.image_outlined, 'Resim'),
             _toolButton(Icons.mic_none_rounded, 'Ses'),
             _separator(),
             _toolButton(Icons.straighten, 'Cetvel'),
             _separator(),
-            _toolButton(Icons.more_horiz, 'Diğer'),
+            _toolButton(Icons.more_horiz_rounded, 'Diğer'),
             if (widget.dirty)
               IconButton(
                 tooltip: 'Kaydet',
@@ -134,42 +215,41 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Widget _penSelector() {
     final on = widget.activeName == 'Kalem';
     return InkWell(
-      borderRadius: BorderRadius.circular(17),
+      borderRadius: BorderRadius.circular(18),
       onTap: () {
         widget.onToolChanged?.call(penNames[selectedPen]);
         setState(() => settingsOpen = !settingsOpen);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: on ? const Color(0xFFE6E0FF) : const Color(0xFFF1EEFB),
-          borderRadius: BorderRadius.circular(17),
+          color: on ? _lilac : const Color(0xFFEDEBF7),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
           children: [
-            Icon(penIcons[selectedPen], size: 26, color: Colors.black),
-            const SizedBox(width: 6),
-            const Icon(Icons.keyboard_arrow_down, size: 20),
+            Icon(penIcons[selectedPen], size: 26, color: penTints[selectedPen]),
+            const SizedBox(width: 10),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: _ink),
           ],
         ),
       ),
     );
   }
 
-  Widget _toolButton(IconData icon, String name, {bool enabled = true}) {
+  Widget _toolButton(IconData? icon, String name, {bool enabled = true}) {
     final on = widget.activeName == name;
+    final c = enabled ? _ink : Colors.black26;
     return Container(
-      decoration: on
-          ? BoxDecoration(color: const Color(0xFFE6E0FF), borderRadius: BorderRadius.circular(14))
-          : null,
+      margin: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: on ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(16)) : null,
       child: IconButton(
         tooltip: name,
         onPressed: enabled ? () => widget.onToolChanged?.call(name) : null,
-        icon: Icon(
-          icon,
-          size: 25,
-          color: enabled ? const Color(0xFF25232D) : Colors.black26,
-        ),
+        icon: icon == null
+            ? CustomPaint(size: const Size(28, 26), painter: _Dashed(c))
+            : Icon(icon, size: 26, color: c),
       ),
     );
   }
@@ -179,22 +259,21 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: 1,
       height: 34,
       margin: const EdgeInsets.symmetric(horizontal: 8),
-      color: Colors.black.withValues(alpha: .12),
+      color: Colors.black.withValues(alpha: .13),
     );
   }
 
   Widget _settingsPanel() {
     return Container(
-      width: math.min(480.0, MediaQuery.of(context).size.width - 16),
-      padding: const EdgeInsets.all(19),
+      width: math.min(372.0, MediaQuery.of(context).size.width - 28),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFBFF),
-        borderRadius: BorderRadius.circular(29),
-        border: Border.all(color: const Color(0xFFE9E6F0)),
+        color: const Color(0xFFF9F8FD),
+        borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .10),
-            blurRadius: 25,
+            color: Colors.black.withValues(alpha: .12),
+            blurRadius: 24,
             offset: const Offset(0, 10),
           ),
         ],
@@ -203,59 +282,46 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _penTypes(),
-          const SizedBox(height: 17),
+          const SizedBox(height: 10),
           const Divider(height: 1),
-          const SizedBox(height: 17),
+          const SizedBox(height: 12),
           _colorPicker(),
-          const SizedBox(height: 17),
+          const SizedBox(height: 12),
           const Divider(height: 1),
-          const SizedBox(height: 17),
+          const SizedBox(height: 12),
           _sliderRow(
-            icon: Icons.gesture,
+            leading: SizedBox(width: 62, height: 30, child: CustomPaint(painter: _Wave(strokeWidth))),
             value: strokeWidth,
             min: 0.5,
             max: 20,
+            step: 0.5,
             label: '${strokeWidth.toStringAsFixed(1)} px',
             onChanged: (v) {
               setState(() => strokeWidth = v);
               widget.onWidthChanged?.call(v);
             },
           ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 10),
           _sliderRow(
-            icon: Icons.opacity,
+            leading: SizedBox(width: 62, height: 30, child: Align(alignment: Alignment.centerLeft, child: CustomPaint(size: const Size(28, 28), painter: _Checker()))),
             value: opacity,
             min: 0.05,
             max: 1,
+            step: 0.05,
             label: '${(opacity * 100).round()}%',
             onChanged: (v) {
               setState(() => opacity = v);
               widget.onOpacityChanged?.call(v);
             },
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           const Divider(height: 1),
-          const SizedBox(height: 13),
+          const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: _switchOption(
-                  Icons.gesture,
-                  'Basınç Hassasiyeti',
-                  pressure,
-                  (v) => setState(() => pressure = v),
-                ),
-              ),
-              Container(width: 1, height: 35, color: Colors.black12),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _switchOption(
-                  Icons.waves,
-                  'Çizgi Yumuşatma',
-                  smoothing,
-                  (v) => setState(() => smoothing = v),
-                ),
-              ),
+              Expanded(child: _switchOption(Icons.gesture, 'Basınç Hassasiyeti', pressure, (v) => setState(() => pressure = v))),
+              Container(width: 1, height: 32, color: Colors.black12),
+              Expanded(child: _switchOption(Icons.waves, 'Çizgi Yumuşatma', smoothing, (v) => setState(() => smoothing = v))),
             ],
           ),
         ],
@@ -269,31 +335,28 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         final selected = selectedPen == index;
         return Expanded(
           child: InkWell(
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: BorderRadius.circular(16),
             onTap: () {
               setState(() => selectedPen = index);
               widget.onToolChanged?.call(penNames[index]);
             },
             child: Container(
-              height: 76,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
+              height: 62,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFFE6E0FF) : Colors.transparent,
-                borderRadius: BorderRadius.circular(17),
+                color: selected ? _lilac : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(penIcons[index], size: 29, color: Colors.black87),
+                  Icon(penIcons[index], size: 30, color: penTints[index]),
                   if (selected)
                     Container(
-                      margin: const EdgeInsets.only(top: 5),
-                      width: 24,
+                      margin: const EdgeInsets.only(top: 4),
+                      width: 26,
                       height: 2,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7964DC),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+                      decoration: BoxDecoration(color: _purple, borderRadius: BorderRadius.circular(4)),
                     ),
                 ],
               ),
@@ -317,65 +380,87 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               },
               child: Center(
                 child: Container(
-                  width: 31,
-                  height: 31,
-                  decoration: BoxDecoration(
-                    color: colors[index],
-                    shape: BoxShape.circle,
-                    border: selected ? Border.all(color: const Color(0xFF7964DC), width: 2.5) : null,
-                  ),
+                  width: 36,
+                  height: 36,
                   padding: const EdgeInsets.all(3),
-                  child: selected
-                      ? Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 1),
-                          ),
-                        )
-                      : null,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: selected ? Border.all(color: _purple, width: 2.5) : null,
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors[index],
+                      shape: BoxShape.circle,
+                      border: selected ? Border.all(color: Colors.white, width: 1.5) : null,
+                    ),
+                  ),
                 ),
               ),
             ),
           );
         }),
-        IconButton(
-          onPressed: () => widget.onToolChanged?.call('Özel Renk'),
-          icon: const Icon(Icons.add_circle_outline, size: 30),
+        Container(width: 1, height: 36, margin: const EdgeInsets.symmetric(horizontal: 6), color: Colors.black12),
+        InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => widget.onToolChanged?.call('Özel Renk'),
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: const BoxDecoration(color: Color(0xFFEDEBF4), shape: BoxShape.circle),
+            child: const Icon(Icons.add, size: 22, color: _ink),
+          ),
         ),
       ],
     );
   }
 
+  Widget _stepBtn(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: const BoxDecoration(color: Color(0xFFEDEBF4), shape: BoxShape.circle),
+        child: Icon(icon, size: 20, color: _ink),
+      ),
+    );
+  }
+
   Widget _sliderRow({
-    required IconData icon,
+    required Widget leading,
     required double value,
     required double min,
     required double max,
+    required double step,
     required String label,
     required ValueChanged<double> onChanged,
   }) {
     return Row(
       children: [
-        Icon(icon, size: 25, color: Colors.black87),
-        const SizedBox(width: 15),
+        leading,
+        const SizedBox(width: 4),
+        _stepBtn(Icons.remove, () => onChanged((value - step).clamp(min, max).toDouble())),
         Expanded(
           child: SliderTheme(
             data: SliderThemeData(
               activeTrackColor: _purple,
               inactiveTrackColor: Colors.black12,
-              thumbColor: _purple,
+              thumbColor: Colors.white,
               overlayColor: _purple.withValues(alpha: .12),
               trackHeight: 5,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 12, elevation: 3),
             ),
             child: Slider(value: value, min: min, max: max, onChanged: onChanged),
           ),
         ),
+        _stepBtn(Icons.add, () => onChanged((value + step).clamp(min, max).toDouble())),
         SizedBox(
-          width: 56,
+          width: 58,
           child: Text(
             label,
             textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
           ),
         ),
       ],
@@ -385,10 +470,19 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Widget _switchOption(IconData icon, String title, bool value, ValueChanged<bool> onChanged) {
     return Row(
       children: [
-        Icon(icon, size: 20),
+        const SizedBox(width: 4),
+        Icon(icon, size: 22, color: _ink),
         const SizedBox(width: 6),
         Expanded(child: Text(title, style: const TextStyle(fontSize: 11.5))),
-        Switch.adaptive(value: value, activeColor: _purple, onChanged: onChanged),
+        Transform.scale(
+          scale: 0.85,
+          child: Switch(
+            value: value,
+            activeColor: Colors.white,
+            activeTrackColor: _purple,
+            onChanged: onChanged,
+          ),
+        ),
       ],
     );
   }
