@@ -1293,7 +1293,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _tick.value++;
   }
 
-  double _widthFor(_Tool t) => _widthBase(t) * _wMul;
+  double _widthFor(_Tool t) => _widthBase(t) * _wMul * (t == _Tool.pen ? _penMul : 1.0);
 
   double _widthBase(_Tool t) {
     switch (t) {
@@ -3569,6 +3569,29 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  double _penMul = 1.0;
+
+  void _penStyle(String n) {
+    var mul = 1.0;
+    var a = 1.0;
+    if (n == 'Kurşun Kalem') {
+      mul = 0.8;
+      a = 0.75;
+    } else if (n == 'Tükenmez Kalem') {
+      mul = 0.55;
+    } else if (n == 'Fırça') {
+      mul = 1.8;
+      a = 0.92;
+    }
+    _setTool(_Tool.pen);
+    setState(() {
+      _penMul = mul;
+      _penOp = a;
+      final c = _toolColor[_Tool.pen] ?? Colors.black;
+      _toolColor[_Tool.pen] = c.withValues(alpha: a);
+    });
+  }
+
   void _penEvent(String n) {
     switch (n) {
       case 'Geri Al':
@@ -3581,7 +3604,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Kurşun Kalem':
       case 'Tükenmez Kalem':
       case 'Fırça':
-        _setTool(_Tool.pen);
+        _penStyle(n);
+        break;
+      case 'Resim':
+        _menu('imgplace');
+        break;
+      case 'Cetvel':
+        setState(() => _ruler = !_ruler);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
+        );
         break;
       case 'Fosforlu Kalem':
       case 'Fosforlu':
