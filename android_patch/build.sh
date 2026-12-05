@@ -2,6 +2,7 @@
 set -e
 
 # ---- Tek seferlik: yamalari kaynak koda isle (android_patch/BAKE varsa) ----
+# Repoya yazilamazsa her sey geri alinir ve eski yontemle (yamalarla) derlenir.
 if [ -f android_patch/BAKE ]; then
   echo "BAKE: yamalar kaynak koda isleniyor"
   rm -rf build_proj
@@ -14,17 +15,24 @@ if [ -f android_patch/BAKE ]; then
   rm -rf build_proj
   for f in android_patch/patch_*.py; do
     [ "$(basename $f)" = "patch_manifest.py" ] && continue
+    [ "$(basename $f)" = "patch_x_gradle.py" ] && continue
     rm -f "$f"
   done
   rm -f android_patch/BAKE
   printf '#!/bin/bash\n# Yamalar kaynak koda islendi. Artik tum degisiklikler dogrudan lib/ icinde yapilir.\n' > android_patch/patches.sh
-  (
-    git config user.name "github-actions"
-    git config user.email "actions@github.com"
-    git add -A
-    git commit -m "Yamalar kaynak koda islendi, yama dosyalari kaldirildi"
+  if (
+    git config user.name "github-actions" &&
+    git config user.email "actions@github.com" &&
+    git add -A &&
+    git commit -q -m "Yamalar kaynak koda islendi, yama dosyalari kaldirildi" &&
     git push
-  ) && echo "BAKE: repoya yazildi" || echo "BAKE: repoya yazilamadi (izin yok); bu derleme yine de islenmis kodla devam ediyor"
+  ); then
+    echo "BAKE: repoya yazildi"
+  else
+    echo "BAKE: repoya yazilamadi (izin yok). Her sey geri aliniyor, yamalarla derlenecek."
+    git reset -q --hard HEAD 2>/dev/null || true
+    git status --short | head -n 5 || true
+  fi
 fi
 
 flutter create --platforms=android --org com.pdfmaster --project-name pdf_master build_proj
@@ -68,12 +76,15 @@ if [ -f "$GRADLE_KTS" ]; then
   sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_KTS"
   sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_KTS"
   sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n    buildTypes {/' "$GRADLE_KTS"
+  # ML Kit: R8 kucultme kapali (eksik dil siniflari hatasi)
+  grep -q "isMinifyEnabled = false" "$GRADLE_KTS" || sed -i '0,/release {/s//release {\n            isMinifyEnabled = false\n            isShrinkResources = false/' "$GRADLE_KTS"
 elif [ -f "$GRADLE_GRV" ]; then
   sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' "$GRADLE_GRV"
   sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' "$GRADLE_GRV"
   sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' "$GRADLE_GRV"
   sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' "$GRADLE_GRV"
   sed -i 's/buildTypes {/lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n    buildTypes {/' "$GRADLE_GRV"
+  grep -q "minifyEnabled false" "$GRADLE_GRV" || sed -i '0,/release {/s//release {\n            minifyEnabled false\n            shrinkResources false/' "$GRADLE_GRV"
 fi
 
 cd build_proj
