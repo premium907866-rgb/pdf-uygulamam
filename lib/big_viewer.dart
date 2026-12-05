@@ -3606,7 +3606,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             onSave: _saveInk,
             onToolChanged: _penEvent,
             onColorChanged: _penColor,
-            onWidthChanged: (v) => setState(() => _wMul = 0.5 + (v - 0.5) / 19.5 * 2.5),
+            onWidthChanged: (v) => setState(() => _wMul = (v / 3.0).clamp(0.2, 4.0).toDouble()),
             onOpacityChanged: (v) => setState(() {
               _penOp = v;
               final cur = _toolColor[_tool] ?? Colors.black;
