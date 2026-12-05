@@ -19,36 +19,6 @@ class _SettingsPageState extends State<SettingsPage> {
     'Uzun süzülür, hızlı gezinmek için.',
   ];
 
-  Widget _themeCard(int i, IconData icon, String label, int cur) {
-    final on = cur == i;
-    final accent = AppTheme.accent(context);
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          AppSettings.themeMode.value = i;
-          AppSettings.save();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: on ? AppTheme.accentSoft(context) : Colors.transparent,
-            border: Border.all(color: on ? accent : AppTheme.line(context), width: on ? 2 : 1),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, size: 28, color: on ? accent : AppTheme.sub(context)),
-              const SizedBox(height: 6),
-              Text(label, style: TextStyle(fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: AppTheme.text(context))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _title(String t, IconData i) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Row(children: [
@@ -69,26 +39,6 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           Text('Ayarlar', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
           const SizedBox(height: 16),
-          SoftCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _title('Görünüm', Icons.palette_outlined),
-                ValueListenableBuilder<int>(
-                  valueListenable: AppSettings.themeMode,
-                  builder: (context, cur, _) => Row(children: [
-                    _themeCard(0, Icons.brightness_auto_rounded, 'Sistem', cur),
-                    _themeCard(1, Icons.light_mode_rounded, 'Aydınlık', cur),
-                    _themeCard(2, Icons.dark_mode_rounded, 'Karanlık', cur),
-                  ]),
-                ),
-                const SizedBox(height: 10),
-                Text('PDF sayfaları hangi temada olursa olsun orijinal renginde kalır.', style: TextStyle(color: sub, fontSize: 12)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
           SoftCard(
             padding: const EdgeInsets.all(16),
             child: Column(
