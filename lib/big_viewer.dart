@@ -1317,6 +1317,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Lasso / cikartma / sekil duzeltme ----
   int _aux = 0; // 0 yok, 1 sec (lasso), 2 cikartma
+  bool _smoothOn = true;
+  bool _pressOn = true;
+  double _pSum = 0;
+  int _pN = 0;
+
   bool _shapeFix = false;
   bool _ruler = false;
   double _laserA = 1.0;
@@ -2046,6 +2051,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     _ptr = e.pointer;
+    _pSum = 0;
+    _pN = 0;
     _livePage = pn;
     _lastPx = e.localPosition;
     final n = _normPt(e.localPosition, size);
@@ -2085,6 +2092,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_aux != 0) {
       _auxMove(e, size);
       return;
+    }
+    if (e.kind == PointerDeviceKind.stylus || e.kind == PointerDeviceKind.invertedStylus) {
+      _pSum += e.pressure;
+      _pN++;
     }
     final last = _lastPx;
     // Yakin noktalar atlanir (sayfa koordinatinda): hafif ve akici cizim.
@@ -2190,6 +2201,25 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (_shapeFix && !_ruler && s.kind == 0) {
             final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
             if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
+          }
+          if (identical(fin, s) && fin.kind == 0) {
+            var pts = fin.pts;
+            var wf = fin.widthFrac;
+            if (_smoothOn && pts.length >= 5) {
+              for (var k = 0; k < 2; k++) {
+                final sp = <Offset>[pts.first];
+                for (var i = 1; i < pts.length - 1; i++) {
+                  sp.add((pts[i - 1] + pts[i] * 2.0 + pts[i + 1]) / 4.0);
+                }
+                sp.add(pts.last);
+                pts = sp;
+              }
+            }
+            if (_pressOn && _pN > 3) {
+              final mean = _pSum / _pN;
+              wf = wf * (0.5 + mean).clamp(0.6, 1.5).toDouble();
+            }
+            fin = _BStroke(pts, fin.color, wf, 0);
           }
           if (s.kind == 2 && s.pts.length >= 2) {
             final a = s.pts.first;
@@ -3629,7 +3659,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _setTool(_Tool.line);
         break;
       case 'Seçim':
-        _toggleNav();
+        _setAux(1);
         break;
       case 'Özel Renk':
         _penCustomColor();
@@ -3643,7 +3673,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Widget _penTop(BuildContext context) {
-    final active = _nav
+    final active = _aux == 1
         ? 'Seçim'
         : (_tool == _Tool.hl
             ? 'Fosforlu'
@@ -3663,6 +3693,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             canRedo: _redo.isNotEmpty,
             onSave: _saveInk,
             onToolChanged: _penEvent,
+            onPressureChanged: (v) => _pressOn = v,
+            onSmoothingChanged: (v) => _smoothOn = v,
             onColorChanged: _penColor,
             onWidthChanged: (v) => setState(() => _wMul = (v / 3.0).clamp(0.2, 4.0).toDouble()),
             onOpacityChanged: (v) => setState(() {

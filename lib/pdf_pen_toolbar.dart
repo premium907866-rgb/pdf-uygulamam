@@ -7,6 +7,8 @@ class PdfPenToolbar extends StatefulWidget {
   final ValueChanged<double>? onWidthChanged;
   final ValueChanged<double>? onOpacityChanged;
   final ValueChanged<String>? onToolChanged;
+  final ValueChanged<bool>? onPressureChanged;
+  final ValueChanged<bool>? onSmoothingChanged;
   final VoidCallback? onSave;
   final bool dirty;
   final bool canUndo;
@@ -19,6 +21,8 @@ class PdfPenToolbar extends StatefulWidget {
     this.onWidthChanged,
     this.onOpacityChanged,
     this.onToolChanged,
+    this.onPressureChanged,
+    this.onSmoothingChanged,
     this.onSave,
     this.dirty = false,
     this.canUndo = true,
@@ -318,9 +322,15 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _switchOption(Icons.gesture, 'Basınç Hassasiyeti', pressure, (v) => setState(() => pressure = v))),
+              Expanded(child: _switchOption(Icons.gesture, 'Basınç Hassasiyeti', pressure, (v) {
+                setState(() => pressure = v);
+                widget.onPressureChanged?.call(v);
+              })),
               Container(width: 1, height: 32, color: Colors.black12),
-              Expanded(child: _switchOption(Icons.waves, 'Çizgi Yumuşatma', smoothing, (v) => setState(() => smoothing = v))),
+              Expanded(child: _switchOption(Icons.waves, 'Çizgi Yumuşatma', smoothing, (v) {
+                setState(() => smoothing = v);
+                widget.onSmoothingChanged?.call(v);
+              })),
             ],
           ),
         ],
