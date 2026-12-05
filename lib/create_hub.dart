@@ -9,6 +9,10 @@ import 'package:image_picker/image_picker.dart';
 import 'img_pdf.dart';
 import 'main.dart' show PdfService;
 import 'open_handler.dart';
+import 'doc_pro.dart';
+import 'slide_editor.dart';
+import 'doc_editor.dart';
+import 'ocr_tool.dart';
 import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
@@ -24,11 +28,16 @@ class CreateHub {
       ('text', 'Metin', Icons.text_snippet_outlined),
       ('clip', 'Panodan', Icons.content_paste),
       ('open', 'PDF Aç', Icons.folder_open),
+      ('slides', 'Slayt Oluştur', Icons.slideshow),
+      ('wdoc', 'Belge Yaz', Icons.article_outlined),
+      ('drafts', 'Taslaklarım', Icons.folder_special_outlined),
       ('doc', 'Belge Aç', Icons.description_outlined),
+      ('ocr', 'Metin Tara (OCR)', Icons.document_scanner_outlined),
     ];
     final choice = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
-      backgroundColor: const Color(0xFF16181F),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF16181F) : const Color(0xFFF7F3FF),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -54,14 +63,14 @@ class CreateHub {
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          color: Colors.white.withValues(alpha: it.$1 == 'open' || it.$1 == 'doc' ? 0.03 : 0.07),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                          color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: it.$1 == 'open' || it.$1 == 'doc' ? 0.04 : 0.08),
+                          border: Border.all(color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.12)),
                         ),
                         padding: const EdgeInsets.all(6),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(it.$3, size: 26, color: const Color(0xFFE5E4E2)),
+                            Icon(it.$3, size: 26, color: Theme.of(ctx).colorScheme.primary),
                             const SizedBox(height: 6),
                             Text(it.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
                           ],
@@ -98,8 +107,16 @@ class CreateHub {
           }
         case 'open':
           await _openPdf(context);
+        case 'slides':
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SlideEditorScreen()));
+        case 'drafts':
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
+        case 'wdoc':
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DocProScreen()));
         case 'doc':
           await _openDoc(context);
+        case 'ocr':
+          await OcrTool.pick(context);
       }
     } catch (e) {
       if (context.mounted) _msg(context, 'İşlem tamamlanamadı: $e');

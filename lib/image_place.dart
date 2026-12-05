@@ -66,6 +66,7 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
 
   Future<void> _pick() async {
     final src = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

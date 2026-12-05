@@ -147,6 +147,7 @@ class _CompareScreenState extends State<_CompareScreen> {
 
   void _detail(_Row r) {
     showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(

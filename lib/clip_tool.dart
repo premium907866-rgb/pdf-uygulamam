@@ -128,6 +128,7 @@ class _ClipScreenState extends State<_ClipScreen> {
     files.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     if (!mounted) return;
     final pick = await showModalBottomSheet<File>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(

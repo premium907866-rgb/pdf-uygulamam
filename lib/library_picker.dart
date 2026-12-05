@@ -18,6 +18,7 @@ class LibraryPicker {
     final sel = <File>[];
     String q = '';
     final res = await showModalBottomSheet<Object>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(

@@ -11,6 +11,12 @@ import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'pro_viewer_ops.dart' show ProViewerOps;
 import 'open_handler.dart';
+import 'library_picker.dart';
+import 'add_pages.dart';
+import 'export_sheet.dart';
+import 'img_pdf.dart';
+import 'recent_store.dart';
+import 'tools_screen.dart' show FileManagerScreen;
 
 class _QuickTool {
   final String id;
@@ -64,18 +70,56 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final ImagePicker _imagePicker = ImagePicker();
   List<_PdfInfo> _files = [];
   List<String> _toolIds = List<String>.of(_defaultIds);
   String _filter = '';
   bool _loading = false;
+  double? _dl;
+  List<_PdfInfo> _recents = [];
+  int _tab = 0;
+  Set<String> _favs = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadTools();
+    _loadFavs();
     _refreshLibrary();
+  }
+
+  bool _picking = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _picking && mounted) {
+      setState(() => _loading = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<PlatformFile?> _pick({
+    required FileType type,
+    List<String>? allowedExtensions,
+  }) async {
+    _picking = true;
+    if (mounted) setState(() => _loading = true);
+    try {
+      return await FilePicker.pickFile(
+        type: type,
+        allowedExtensions: allowedExtensions,
+      );
+    } finally {
+      _picking = false;
+      if (mounted && _dl == null) setState(() => _loading = false);
+    }
   }
 
   Future<File> _toolsFile() async {
@@ -108,7 +152,20 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {}
   }
 
+  Future<void> _loadRecents() async {
+    try {
+      final list = await RecentStore.load();
+      final infos = <_PdfInfo>[];
+      for (final e in list) {
+        infos.add(_PdfInfo(File(e.path), e.name, e.size,
+            DateTime.fromMillisecondsSinceEpoch(e.ms)));
+      }
+      if (mounted) setState(() => _recents = infos);
+    } catch (_) {}
+  }
+
   Future<void> _refreshLibrary() async {
+    _loadRecents();
     try {
       final dir = await PdfService.getSavedPdfsDir();
       final infos = <_PdfInfo>[];
@@ -162,20 +219,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickAndOpenPdf() async {
-    final picked = await FilePicker.pickFile(
+    final picked = await _pick(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
     if (picked == null) return;
     final path = picked.path;
     if (path != null && path.isNotEmpty && await File(path).exists()) {
+      if (mounted) setState(() => _loading = true);
+      final adopted = await RecentStore.adopt(File(path), picked.name);
       if (!mounted) return;
+      setState(() => _loading = false);
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => ProPdfViewerScreen(
             title: picked.name,
-            displayFile: File(path),
+            displayFile: adopted,
           ),
         ),
       );
@@ -185,10 +245,24 @@ class _HomePageState extends State<HomePage> {
 
     setState(() => _loading = true);
     try {
-      final bytes = await picked.readAsBytes();
+      final got = await RecentStore.materialize(picked, (v) {
+        if (mounted) setState(() => _dl = v);
+      });
       if (!mounted) return;
-      setState(() => _loading = false);
-      await _openViewer(bytes, picked.name);
+      setState(() {
+        _loading = false;
+        _dl = null;
+      });
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProPdfViewerScreen(
+            title: picked.name,
+            displayFile: got,
+          ),
+        ),
+      );
+      await _refreshLibrary();
     } catch (e) {
       _showMsg('Dosya acilamadi: $e');
     } finally {
@@ -197,7 +271,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openAnyDoc() async {
-    final picked = await FilePicker.pickFile(
+    final picked = await _pick(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'docx', 'xlsx', 'txt'],
     );
@@ -227,9 +301,93 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<File> _favFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/favorites.json');
+  }
+
+  Future<void> _loadFavs() async {
+    try {
+      final f = await _favFile();
+      if (await f.exists()) {
+        final data = jsonDecode(await f.readAsString());
+        if (data is List && mounted) {
+          setState(() => _favs = data.whereType<String>().toSet());
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFav(_PdfInfo info) async {
+    setState(() {
+      if (!_favs.add(info.name)) _favs.remove(info.name);
+    });
+    try {
+      final f = await _favFile();
+      await f.writeAsString(jsonEncode(_favs.toList()));
+    } catch (_) {}
+  }
+
+  Future<void> _importToLibrary() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    if (files.isEmpty) return;
+    setState(() => _loading = true);
+    try {
+      for (final f in files) {
+        final bytes = await f.readAsBytes();
+        await PdfService.saveBytesToLibrary(bytes, f.name as String);
+      }
+      _showMsg('${files.length} PDF kütüphaneye aktarıldı.');
+      await _refreshLibrary();
+    } catch (e) {
+      _showMsg('İçe aktarma hatası: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _addMenu() async {
+    final choice = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.folder_open),
+              title: const Text('PDF Aç'),
+              onTap: () => Navigator.pop(ctx, 'open'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Belge Aç (Word, Excel, Metin)'),
+              onTap: () => Navigator.pop(ctx, 'doc'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.file_download_outlined),
+              title: const Text('Kütüphaneye PDF İçe Aktar'),
+              onTap: () => Navigator.pop(ctx, 'import'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == 'open') {
+      await _pickAndOpenPdf();
+    } else if (choice == 'doc') {
+      await _openAnyDoc();
+    } else if (choice == 'import') {
+      await _importToLibrary();
+    }
+  }
+
   Future<void> _openLast() async {
     if (_files.isEmpty) {
-      _showMsg('Henuz kayitli PDF yok.');
+      _showMsg('Henüz kayıtlı PDF yok.');
       return;
     }
     await _openInfo(_files.first);
@@ -237,6 +395,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _imagesToPdfFlow() async {
     final source = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -277,7 +436,10 @@ class _HomePageState extends State<HomePage> {
 
     setState(() => _loading = true);
     try {
-      final pdfBytes = await PdfService.imagesToPdf(imageBytesList);
+      if (mounted) setState(() => _loading = false);
+      final pdfBytes = await ImgPdf.edit(context, imageBytesList);
+      if (pdfBytes == null) return;
+      if (mounted) setState(() => _loading = true);
       final name = 'Tarama_${DateTime.now().millisecondsSinceEpoch}.pdf';
       final file = await PdfService.saveBytesToLibrary(pdfBytes, name);
       if (!mounted) return;
@@ -361,6 +523,32 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _mergePdfsFlow() async {
+    final lf = await LibraryPicker.ask(context, multi: true);
+    if (lf != null) {
+      if (lf.length < 2) {
+        if (lf.isNotEmpty) _showMsg('Birlestirmek icin en az 2 PDF secmelisiniz.');
+        return;
+      }
+      setState(() => _loading = true);
+      try {
+        final list = <Uint8List>[];
+        for (final f in lf) {
+          list.add(await f.readAsBytes());
+        }
+        final merged = await ProViewerOps.merge(list);
+        final name = 'Birlestirilmis_${DateTime.now().millisecondsSinceEpoch}.pdf';
+        final saved = await PdfService.saveBytesToLibrary(merged, name);
+        if (!mounted) return;
+        setState(() => _loading = false);
+        _showMsg('${lf.length} PDF basariyla birlestirildi.');
+        await _openViewer(merged, name, sourceFile: saved);
+      } catch (e) {
+        _showMsg('Birlestirme hatasi: $e');
+      } finally {
+        if (mounted && _loading) setState(() => _loading = false);
+      }
+      return;
+    }
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
@@ -393,7 +581,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _compressFlow() async {
-    final picked = await FilePicker.pickFile(
+    final lf = await LibraryPicker.ask(context);
+    if (lf != null) {
+      if (lf.isEmpty) return;
+      setState(() => _loading = true);
+      try {
+        final orig = await lf.first.readAsBytes();
+        final comp = await ProViewerOps.compress(orig, null);
+        final name = 'Sikistirilmis_${lf.first.uri.pathSegments.last}';
+        final saved = await PdfService.saveBytesToLibrary(comp, name);
+        if (!mounted) return;
+        setState(() => _loading = false);
+        _showMsg('Boyut: ${(orig.length / 1024).toStringAsFixed(1)} KB -> ${(comp.length / 1024).toStringAsFixed(1)} KB');
+        await _openViewer(comp, name, sourceFile: saved);
+      } catch (e) {
+        _showMsg('Sikistirma hatasi: $e');
+      } finally {
+        if (mounted && _loading) setState(() => _loading = false);
+      }
+      return;
+    }
+    final picked = await _pick(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
@@ -475,8 +683,37 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _restoreInfo(_PdfInfo info) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Önceki sürüme dönülsün mü?'),
+        content: const Text(
+          'Dosya, son kaydetmeden önceki haline döner. '
+          'Şimdiki hali yedek olarak saklanır; tekrar basıp geri dönebilirsiniz.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Dön'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final done = await PdfService.restoreBackup(info.file);
+    _showMsg(done ? 'Önceki sürüme dönüldü.' : 'Yedek bulunamadı.');
+    await _refreshLibrary();
+  }
+
   Widget _fileTile(_PdfInfo info) {
-    final kb = (info.size / 1024).toStringAsFixed(1);
+    final kb = info.size >= 1048576
+        ? '${(info.size / 1048576).toStringAsFixed(1).replaceAll('.', ',')} MB'
+        : '${(info.size / 1024).toStringAsFixed(1).replaceAll('.', ',')} KB';
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -485,13 +722,29 @@ class _HomePageState extends State<HomePage> {
           child: Icon(Icons.picture_as_pdf, color: Colors.red.shade700),
         ),
         title: Text(info.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text('$kb KB'),
+        subtitle: Text(kb),
         onTap: () => _openInfo(info),
         trailing: PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
           onSelected: (action) async {
             if (action == 'share') {
               final bytes = await info.file.readAsBytes();
               await PdfService.sharePdf(bytes, info.name);
+            } else if (action == 'fav') {
+              await _toggleFav(info);
+            } else if (action == 'unrecent') {
+              await RecentStore.remove(info.file.path);
+              await _refreshLibrary();
+            } else if (action == 'unrecent_all') {
+              await RecentStore.clearAll();
+              await _refreshLibrary();
+            } else if (action == 'export') {
+              await ExportSheet.show(context, info.file, info.name);
+            } else if (action == 'addpages') {
+              await AddPages.show(context, info.file);
+              await _refreshLibrary();
+            } else if (action == 'restore') {
+              await _restoreInfo(info);
             } else if (action == 'rename') {
               await _renameInfo(info);
             } else if (action == 'delete') {
@@ -499,9 +752,22 @@ class _HomePageState extends State<HomePage> {
               await _refreshLibrary();
             }
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'share', child: Text('Paylas')),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'fav',
+              child: Text(_favs.contains(info.name) ? 'Favorilerden Çıkar' : 'Favorilere Ekle'),
+            ),
+            PopupMenuItem(value: 'share', child: Text('Paylaş')),
+            const PopupMenuItem(value: 'addpages', child: Text('Sayfa ekle…')),
+            const PopupMenuItem(value: 'export', child: Text('Dışa aktar…')),
+            if (_tab == 1) const PopupMenuItem(value: 'unrecent', child: Text('Geçmişten kaldır')),
+            if (_tab == 1) const PopupMenuItem(value: 'unrecent_all', child: Text('Geçmişi temizle')),
             PopupMenuItem(value: 'rename', child: Text('Yeniden Adlandir')),
+            if (File(PdfService.backupPathFor(info.file)).existsSync())
+              const PopupMenuItem(
+                value: 'restore',
+                child: Text('Önceki Sürüme Dön'),
+              ),
             PopupMenuItem(
               value: 'delete',
               child: Text('Sil', style: TextStyle(color: Colors.red)),
@@ -515,8 +781,17 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final q = _filter.toLowerCase();
+    var base = _files;
+    if (_tab == 1) base = _recents.isNotEmpty ? _recents : _files.take(10).toList();
+    if (_tab == 2) {
+      final all = <_PdfInfo>[..._files];
+      for (final r in _recents) {
+        if (!all.any((x) => x.file.path == r.file.path)) all.add(r);
+      }
+      base = all.where((f) => _favs.contains(f.name)).toList();
+    }
     final filtered =
-        q.isEmpty ? _files : _files.where((f) => f.lower.contains(q)).toList();
+        q.isEmpty ? base : base.where((f) => f.lower.contains(q)).toList();
     final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.bold,
         );
@@ -528,14 +803,7 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PDF Master'),
-        actions: [
-          IconButton(
-            tooltip: 'Yenile',
-            icon: const Icon(Icons.refresh),
-            onPressed: _refreshLibrary,
-          ),
-        ],
+        toolbarHeight: 0,
       ),
       body: Stack(
         children: [
@@ -549,42 +817,11 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text('Hizli Araclar', style: titleStyle),
-                            ),
-                            TextButton.icon(
-                              onPressed: _customize,
-                              icon: const Icon(Icons.tune, size: 18),
-                              label: const Text('Duzenle'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        GridView.count(
-                          crossAxisCount: 3,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 1.05,
-                          children: [
-                            for (final t in tools)
-                              _QuickCard(
-                                icon: t.icon,
-                                label: t.label,
-                                color: t.color,
-                                onTap: () => _runTool(t.id),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        Text('Kutuphanem (${filtered.length})', style: titleStyle),
+                        Text('Kütüphanem (${filtered.length})', style: titleStyle),
                         const SizedBox(height: 8),
                         TextField(
                           decoration: InputDecoration(
-                            hintText: 'Kayitli PDF ara...',
+                            hintText: 'Kayıtlı PDF ara...',
                             prefixIcon: const Icon(Icons.search),
                             isDense: true,
                             border: OutlineInputBorder(
@@ -592,6 +829,32 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                           onChanged: (v) => setState(() => _filter = v),
+                        ),
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final e in const ['Tümü', 'Son Kullanılanlar', 'Favoriler'].asMap().entries)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(e.value),
+                                    selected: _tab == e.key,
+                                    onSelected: (_) {
+                                      if (e.key == 3) {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(builder: (_) => const FileManagerScreen()),
+                                        );
+                                      } else {
+                                        setState(() => _tab = e.key);
+                                      }
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -611,7 +874,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Henuz kayitli PDF yok.\nYukaridaki araclardan baslayabilirsiniz.',
+                            'Henüz kayıtlı PDF yok.\nAşağıdaki Araçlar sekmesinden veya + düğmesinden başlayabilirsiniz.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: Colors.grey.shade600),
                           ),
@@ -634,7 +897,34 @@ class _HomePageState extends State<HomePage> {
           if (_loading)
             Container(
               color: Colors.black38,
-              child: const Center(child: CircularProgressIndicator()),
+              child: Center(
+                child: _dl == null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 12),
+                          Text(
+                            'Dosya alınıyor… (Drive dosyaları biraz sürebilir)',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 220,
+                            child: LinearProgressIndicator(value: _dl),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Dosya alınıyor… %${((_dl ?? 0) * 100).round()}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+              ),
             ),
         ],
       ),

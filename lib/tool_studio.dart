@@ -872,7 +872,7 @@ class _LockStudioState extends State<LockStudioScreen> {
     const cols = [Color(0xFFE53935), Color(0xFFE53935), Color(0xFFFB8C00), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF2E7D32)];
     const names = ['', 'Zayıf', 'Zayıf', 'Orta', 'Güçlü', 'Çok güçlü'];
     return _StudioScaffold(
-      title: _unlock ? 'Kilidi Aç' : 'PDF Kilitle',
+      title: _unlock ? 'Kilidi Aç' : 'PDF Şifrele',
       bottom: p == null
           ? null
           : _BigBtn(
@@ -1147,6 +1147,7 @@ class _StudioFilesState extends State<StudioFilesScreen> {
                                   ),
                                 ),
                                 PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
                                   icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context)),
                                   onSelected: (v) {
                                     if (v == 'open') _open(_files[i]);

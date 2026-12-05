@@ -325,6 +325,7 @@ class _HomeDashState extends State<HomeDash> {
 
   Future<void> _customize(int slot) async {
     final pick = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(
@@ -358,6 +359,7 @@ class _HomeDashState extends State<HomeDash> {
 
   Future<void> _showCol(_Col c) async {
     await showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -471,7 +473,7 @@ class _HomeDashState extends State<HomeDash> {
   }
 
   Widget _art(BuildContext context) {
-    return SizedBox(
+    return Float(child: SizedBox(
       width: 128,
       height: 128,
       child: Stack(
@@ -495,7 +497,7 @@ class _HomeDashState extends State<HomeDash> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _hero(BuildContext context) {
@@ -606,6 +608,7 @@ class _HomeDashState extends State<HomeDash> {
                     ),
                   ),
                   PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_vert_rounded, size: 18, color: AppTheme.sub(context)),
                     onSelected: (v) async {

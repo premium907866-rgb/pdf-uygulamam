@@ -1,3 +1,4 @@
+import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
+import 'app_theme.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'pro_tools.dart'; // Döngüsel referans önlemi için self import
@@ -203,7 +205,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
       elevation: 2,
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: e.selected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300,
           width: e.selected ? 2.5 : 1,
@@ -255,7 +257,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
             ),
           ),
           Container(
-            decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(10))),
+            decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18))),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -283,7 +285,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
   Widget build(BuildContext context) {
     final selectedCount = _pages.where((e) => e.selected).length;
     return Scaffold(
-      backgroundColor: const Color(0xFF1E1E1E),
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
         title: Text('Sayfa Stüdyosu (${_pages.length})'),
         actions: [
@@ -295,7 +297,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
           if (!_loading && _error == null)
             IconButton(
               tooltip: 'Tümünü Kaydet',
-              icon: _saving ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.check),
+              icon: _saving ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Icon(Icons.check),
               onPressed: _saving ? null : () => _save(onlySelected: false),
             ),
         ],
@@ -304,13 +306,12 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
           ? null
           : SafeArea(
               child: Container(
-                color: const Color(0xFF141414),
+                color: AppTheme.card(context),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
                         onPressed: _addBlankPage,
                         icon: const Icon(Icons.note_add_outlined),
                         label: const Text('Boş Sayfa'),
@@ -331,7 +332,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white))))
+              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
               : GridView.builder(
                   padding: const EdgeInsets.all(12),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -395,9 +396,10 @@ class _ProToolsSectionState extends State<ProToolsSection> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           content: Row(
             children: [
-              const CircularProgressIndicator(),
+              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, strokeCap: StrokeCap.round)),
               const SizedBox(width: 16),
               Expanded(child: Text(message)),
             ],
@@ -747,7 +749,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: const Text('Pro İzin Kilidi'),
+          title: const Text('İzin Kilidi (Yazdırma/Kopyalama)'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -837,14 +839,30 @@ class _ProToolsSectionState extends State<ProToolsSection> {
   }
 
   Widget _tile(IconData icon, String label, Color color, VoidCallback onTap) {
+    ToolRegistry.reg(icon, label, color, onTap);
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         child: Column(
           children: [
-            CircleAvatar(radius: 26, backgroundColor: color.withValues(alpha: 0.15), child: Icon(icon, color: color)),
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(19),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0.10)],
+                ),
+              ),
+              child: Icon(icon, color: color, size: 26),
+            ),
             const SizedBox(height: 6),
             Text(label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
           ],
@@ -882,7 +900,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
             _tile(Icons.find_replace, 'Bul & Değiştir', Colors.teal, _findAndReplace),
             _tile(Icons.format_list_numbered, 'Sayfa No / Bates', Colors.indigo, _addPageNumbers),
             _tile(Icons.layers_clear_outlined, 'PDF Düzleştir', Colors.deepOrange, _flattenPdf),
-            _tile(Icons.enhanced_encryption_outlined, 'Pro İzin Kilidi', Colors.purple, _proPermissionsLock),
+            _tile(Icons.enhanced_encryption_outlined, 'İzin Kilidi (Yazdırma/Kopyalama)', Colors.purple, _proPermissionsLock),
             _tile(Icons.grid_view_rounded, 'Pro Sayfa Stüdyosu', Colors.deepPurple, _openProPageStudio),
             _tile(Icons.crop_free, 'A4 Standartlaştır', Colors.blueGrey, _standardizeA4),
             _tile(Icons.text_snippet, 'PDF → Metin', Colors.brown, _pdfToTxt),

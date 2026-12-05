@@ -37,6 +37,7 @@ class PaletteStore {
 
 Future<Color?> showColorPalette(BuildContext context, Color current) {
   return showModalBottomSheet<Color>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
     context: context,
     isScrollControlled: true,
     backgroundColor: const Color(0xFF16102E),

@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'app_theme.dart';
 import 'color_palette.dart' show showColorPalette;
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -248,6 +249,7 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
 
   Future<void> _export() async {
     final c = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -286,16 +288,44 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
   }
 
   Widget _tb(IconData i, String t, VoidCallback? f, {bool on = false}) {
-    final cs = Theme.of(context).colorScheme;
-    final col = f == null ? Colors.white24 : (on ? cs.primary : Colors.white);
-    return InkWell(
-      onTap: f,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    final col = f == null
+        ? AppTheme.sub(context).withValues(alpha: 0.4)
+        : (on ? AppTheme.accent(context) : AppTheme.text2(context));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: f == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              f();
+            },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: on ? AppTheme.accentSoft(context) : Colors.transparent,
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [Icon(i, size: 22, color: col), Text(t, style: TextStyle(fontSize: 11, color: col))],
+          children: [
+            AnimatedScale(
+              scale: on ? 1.12 : 1.0,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              child: Icon(i, size: 22, color: col),
+            ),
+            Text(
+              t,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: col,
+                fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -371,7 +401,7 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
                                 width: e.r.width * _box.width,
                                 height: e.r.height * _box.height,
                                 child: IgnorePointer(
-                                  child: Container(decoration: BoxDecoration(border: Border.all(color: const Color(0xFF1E88E5), width: 2))),
+                                  child: Container(decoration: BoxDecoration(border: Border.all(color: AppTheme.accent(context), width: 2))),
                                 ),
                               ),
                           ],
@@ -395,10 +425,19 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
                       _cur = i;
                       _sel = -1;
                     }),
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
                       width: 108,
-                      margin: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(border: Border.all(color: i == _cur ? const Color(0xFF1E88E5) : Colors.white24, width: i == _cur ? 2.5 : 1)),
+                      margin: EdgeInsets.symmetric(horizontal: 5, vertical: i == _cur ? 2 : 7),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: i == _cur ? AppTheme.accent(context) : AppTheme.line(context),
+                          width: i == _cur ? 2.5 : 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
                       child: IgnorePointer(child: SlideView(_slides[i])),
                     ),
                   ),
@@ -407,17 +446,24 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
             ),
           ),
           Material(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: AppTheme.card(context),
+            elevation: 12,
+            shadowColor: const Color(0x66402E96),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
               child: SizedBox(
-                height: 60,
+                height: 64,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
                     _tb(Icons.title, 'Metin', _addText),
                     _tb(Icons.image_outlined, 'Resim', _addImage),
                     PopupMenuButton<int>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
                       tooltip: 'Şekil',
                       onSelected: _addShape,
                       itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('Dikdörtgen')), PopupMenuItem(value: 1, child: Text('Daire / elips'))],

@@ -318,6 +318,36 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
     _tick.value++;
   }
 
+  bool get _dirtyInk => _pageStrokes.values.any((l) => l.isNotEmpty);
+
+  Future<void> _confirmLeave() async {
+    if (!_dirtyInk) {
+      Navigator.pop(context);
+      return;
+    }
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Değişiklikler kaydedilmedi'),
+        content: const Text('Çizimlerin kaybolacak. Ne yapmak istersin?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'discard'),
+            child: const Text('Kaydetmeden çık', style: TextStyle(color: Colors.redAccent)),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Kaydet ve çık')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'stay'), child: const Text('Vazgeç')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (r == 'save') {
+      await _saveAll();
+    } else if (r == 'discard') {
+      Navigator.pop(context);
+    }
+  }
+
   Future<void> _saveAll() async {
     final data = <_InkData>[];
     _pageStrokes.forEach((pIdx, strokes) {
@@ -349,7 +379,15 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_dirtyInk,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeave();
+        },
+        child: _buildBody(context),
+      );
+
+  Widget _buildBody(BuildContext context) {
     final r = _raster;
     final currentStrokes = _pageStrokes[_currentPage] ?? [];
 
@@ -359,7 +397,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
         title: Text('Kalem - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _confirmLeave,
         ),
         actions: [
           IconButton(
@@ -666,6 +704,34 @@ class _TextFixScreenState extends State<TextFixScreen> {
     await _apply(hit, result.text, result.size, result.bold, result.italic);
   }
 
+  Future<void> _confirmLeaveFix() async {
+    if (!_changed) {
+      Navigator.pop(context);
+      return;
+    }
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Değişiklikler kaydedilmedi'),
+        content: const Text('Yaptığın yazı düzeltmeleri kaybolacak. Ne yapmak istersin?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'discard'),
+            child: const Text('Kaydetmeden çık', style: TextStyle(color: Colors.redAccent)),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Kaydet ve çık')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'stay'), child: const Text('Vazgeç')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (r == 'save') {
+      Navigator.pop(context, _bytes);
+    } else if (r == 'discard') {
+      Navigator.pop(context);
+    }
+  }
+
   Future<void> _ensureFont() async {
     if (_ttfTried) return;
     _ttfTried = true;
@@ -744,7 +810,15 @@ class _TextFixScreenState extends State<TextFixScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_changed,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmLeaveFix();
+        },
+        child: _buildBody(context),
+      );
+
+  Widget _buildBody(BuildContext context) {
     final r = _raster;
     return Scaffold(
       backgroundColor: Colors.white,
@@ -752,7 +826,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
         title: Text('Yazı Düzelt - Sayfa ${_currentPage + 1} / $_totalPages'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _confirmLeaveFix,
         ),
         actions: [
           IconButton(

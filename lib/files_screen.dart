@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -154,6 +155,23 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  Future<void> _import() async {
+    try {
+      final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await PdfService.saveBytesToLibrary(bytes, picked.name);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${picked.name} kütüphaneye eklendi.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Eklenemedi: $e')));
+    }
+  }
+
   Widget _row(_Doc d, bool isRecent) {
     final fav = _favs.contains(d.name);
     return Padding(
@@ -181,6 +199,7 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
             if (fav) const Icon(Icons.star_rounded, color: Color(0xFFF5B301), size: 20),
             PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
               icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context)),
               onSelected: (v) => _menu(d, v),
               itemBuilder: (_) => [
@@ -221,6 +240,12 @@ class _FilesScreenState extends State<FilesScreen> {
             children: [
               Expanded(child: Text('Dosyalar', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.text(context)))),
               Text('${_docs.length} belge', style: TextStyle(color: AppTheme.sub(context), fontWeight: FontWeight.w600)),
+              const SizedBox(width: 6),
+              IconButton.filledTonal(
+                tooltip: 'PDF içe aktar',
+                onPressed: _import,
+                icon: const Icon(Icons.add_rounded),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -258,6 +283,12 @@ class _FilesScreenState extends State<FilesScreen> {
                 Text('Burada henüz dosya yok', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
                 const SizedBox(height: 4),
                 Text('Ana sayfadan dosya aç ya da yeni not oluştur.', style: TextStyle(color: AppTheme.sub(context))),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _import,
+                  icon: const Icon(Icons.file_upload_outlined),
+                  label: const Text('PDF içe aktar'),
+                ),
               ]),
             )
           else

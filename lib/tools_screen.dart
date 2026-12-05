@@ -1,3 +1,13 @@
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'app_theme.dart';
+import 'tools_hub.dart';
+import 'tool_registry.dart';
+import 'ocr_tool.dart';
+import 'paper_tool.dart';
+import 'notes_list.dart';
+import 'page_numbers.dart';
+import 'compare_tool.dart';
+import 'viewer_extras.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -14,8 +24,12 @@ import 'camscanner_tool.dart';
 import 'docx_utils.dart';
 import 'main.dart' show PdfService;
 import 'pro_converters.dart';
+import 'pdf_to_word.dart';
 import 'pro_tools.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'tool_studio.dart';
+import 'trash_view.dart';
+export 'trash_view.dart' show TrashScreen;
 
 // ==================== KÜTÜPHANE / ÇÖP KUTUSU YARDIMCILARI ====================
 
@@ -88,7 +102,13 @@ class TrashService {
     if (!await file.exists()) return;
     final trash = await LibraryService.trashDir();
     final name = '${DateTime.now().millisecondsSinceEpoch}__${LibraryService.baseName(file.path)}';
-    await file.rename('${trash.path}/$name');
+    final target = '${trash.path}/$name';
+    try {
+      await file.rename(target);
+    } catch (_) {
+      await file.copy(target);
+      await file.delete();
+    }
   }
 
   static String displayName(String path) {
@@ -204,6 +224,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Future<void> _deliver(Uint8List bytes, String fileName) async {
     if (!mounted) return;
     final choice = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -310,9 +331,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final p = await _pickPdf();
     if (p == null) return;
     final docx = await _busy(() async {
-      final text = await PdfService.extractText(p.bytes);
-      if (text.trim().isEmpty) throw 'PDF içinde metin bulunamadı.';
-      return DocxUtils.textToDocx(text);
+      final out = await PdfToWord.convertBytes(p.bytes);
+      if (out == null) throw 'PDF içinde metin bulunamadı (taranmış olabilir).';
+      return out;
     });
     if (docx == null) return;
     await _deliver(docx, '${_stripExt(p.name)}.docx');
@@ -451,11 +472,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
     await LibraryService.createFolder(root, name);
     _msg('Klasör oluşturuldu.');
     if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const FileManagerScreen()));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioFilesScreen()));
   }
 
   Future<void> _openTrash() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const TrashScreen()));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioTrashScreen()));
   }
 
   Future<void> _printPdf() async {
@@ -471,61 +492,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
   // ---------- DİĞER ----------
 
   Future<void> _mergePdfs() async {
-    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
-    if (files.length < 2) {
-      if (files.isNotEmpty) _msg('Birleştirmek için en az 2 PDF seçmelisiniz.');
-      return;
-    }
-    final merged = await _busy(() async {
-      final list = <Uint8List>[];
-      for (final f in files) {
-        list.add(await f.readAsBytes());
-      }
-      return PdfService.mergePdfs(list);
-    });
-    if (merged == null) return;
-    await _saveAndOpen(merged, 'Birlestirilmis_${DateTime.now().millisecondsSinceEpoch}.pdf');
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const MergeStudioScreen()));
   }
 
   Future<void> _splitPdf() async {
-    final p = await _pickPdf();
-    if (p == null) return;
-    int total;
-    try {
-      final d = sfpdf.PdfDocument(inputBytes: p.bytes);
-      total = d.pages.count;
-      d.dispose();
-    } catch (_) {
-      _msg('PDF açılamadı.');
-      return;
-    }
-    if (!mounted) return;
-    final fromCtrl = TextEditingController(text: '1');
-    final toCtrl = TextEditingController(text: '$total');
-    final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('PDF Böl ($total sayfa)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: fromCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Başlangıç', border: OutlineInputBorder())),
-            const SizedBox(height: 12),
-            TextField(controller: toCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Bitiş', border: OutlineInputBorder())),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'range'), child: const Text('Ayır')),
-        ],
-      ),
-    );
-    if (action != 'range') return;
-    final from = int.tryParse(fromCtrl.text.trim()) ?? 1;
-    final to = int.tryParse(toCtrl.text.trim()) ?? total;
-    final out = await _busy(() => PdfService.splitOrExtractPages(bytes: p.bytes, startPage: from, endPage: to));
-    if (out == null) return;
-    await _saveAndOpen(out, '${_stripExt(p.name)}_$from-$to.pdf');
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SplitStudioScreen()));
   }
 
   Future<void> _managePages() async {
@@ -535,35 +506,19 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Future<void> _compressPdf() async {
-    final p = await _pickPdf();
-    if (p == null) return;
-    final comp = await _busy(() => PdfService.compressPdf(p.bytes));
-    if (comp == null) return;
-    await _saveAndOpen(comp, 'Sikistirilmis_${p.name}');
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const CompressStudioScreen()));
   }
 
   Future<void> _lockPdf() async {
-    final p = await _pickPdf();
-    if (p == null || !mounted) return;
-    final pw = await _askText(context, title: 'PDF Kilitle', label: 'Yeni şifre', obscure: true, okText: 'Kilitle');
-    if (pw == null || pw.isEmpty) return;
-    final out = await _busy(() => PdfService.protectWithPassword(bytes: p.bytes, newPassword: pw));
-    if (out == null) return;
-    await PdfService.saveBytesToLibrary(out, 'Kilitli_${p.name}');
-    _msg('Kilitli PDF kaydedildi.');
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const LockStudioScreen()));
   }
 
   Future<void> _unlockPdf() async {
-    final p = await _pickPdf();
-    if (p == null || !mounted) return;
-    final pw = await _askText(context, title: 'PDF Kilidini Aç', label: 'Mevcut şifre', obscure: true, okText: 'Aç');
-    if (pw == null || pw.isEmpty) return;
-    final out = await _busy(() => PdfService.removePassword(bytes: p.bytes, currentPassword: pw));
-    if (out == null) return;
-    await _saveAndOpen(out, 'Kilitsiz_${p.name}');
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const LockStudioScreen(unlock: true)));
   }
 
   Widget _tile(_ToolItem t) {
+    ToolRegistry.reg(t.icon, t.label, t.color, t.onTap);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: t.onTap,
@@ -599,49 +554,296 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
   }
 
+  bool _hubTick = false;
+
+  String _nk(String s) => s.replaceAll(RegExp(r'[^\wçğıöşüÇĞİÖŞÜ]'), '');
+
+  Widget _glass(Widget inner) {
+    return Container(
+      margin: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Material(type: MaterialType.transparency, child: inner),
+    );
+  }
+
+  Widget _hubTile(RegTool t, String label, bool pro) {
+    return _glass(_hubTileInner(t, label, pro));
+  }
+
+  Widget _hubTileInner(RegTool t, String label, bool pro) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: t.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: t.color.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(t.icon, color: t.color, size: 28),
+                ),
+                if (pro)
+                  Positioned(
+                    right: -8,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'PRO',
+                        style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Colors.green),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hub(BuildContext context) {
+    if (!_hubTick) {
+      _hubTick = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+    ToolRegistry.reg(Icons.edit_document, 'Form Doldur', Colors.indigo, () => ViewerExtras.fillFormPick(context));
+    ToolRegistry.reg(Icons.format_list_numbered, 'Gelişmiş Sayfa Numarası', Colors.deepPurple, () => PageNumberTool.run(context));
+    ToolRegistry.reg(Icons.compare, 'PDF Karşılaştır', Colors.teal, () => CompareTool.run(context));
+    ToolRegistry.reg(Icons.sticky_note_2_outlined, 'Vurgu ve Notlar', Colors.amber.shade800, () => NotesList.pick(context));
+    ToolRegistry.reg(Icons.note_add_outlined, 'Boş Defter', Colors.indigo, () => PaperTool.run(context));
+    ToolRegistry.reg(Icons.manage_search, 'OCR (Metin Tanıma)', Colors.teal, () => OcrTool.pick(context));
+    final byKey = <String, RegTool>{};
+    for (final t in ToolRegistry.items.values) {
+      byKey[_nk(t.label)] = t;
+    }
+    final used = <String>{};
+    final cs = Theme.of(context).colorScheme;
+    final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold);
+    final descStyle = Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurface.withValues(alpha: 0.6));
+    final out = <Widget>[];
+
+    Widget? grid(List<(String, String, bool)> defs) {
+      final tiles = <Widget>[];
+      for (final d in defs) {
+        final t = byKey[d.$1];
+        if (t == null) continue;
+        used.add(d.$1);
+        tiles.add(_hubTile(t, d.$2, d.$3));
+      }
+      if (tiles.isEmpty) return null;
+      return GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        childAspectRatio: 0.72,
+        children: tiles,
+      );
+    }
+
+    void group(String title, String desc, List<(String, List<(String, String, bool)>)> parts) {
+      final body = <Widget>[];
+      for (final p in parts) {
+        final g = grid(p.$2);
+        if (g == null) continue;
+        if (p.$1.isNotEmpty) {
+          body.add(Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 2),
+            child: Text(p.$1, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          ));
+        }
+        body.add(g);
+      }
+      if (body.isEmpty) return;
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                width: 4,
+                height: 20,
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFB388FF),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Expanded(child: Text(title, style: titleStyle)),
+            ]),
+            Text(desc, style: descStyle),
+          ],
+        ),
+      ));
+      out.addAll(body);
+    }
+
+    group('1. PDF İşlemleri', 'PDF dosyalarını birleştirme, ayırma ve sayfalarını düzenleme', [
+      ('', [
+        ('PDFBirleştir', 'PDF Birleştir', false),
+        ('PDFBöl', 'PDF Böl', false),
+        ('Sayfalarıyönet', 'Sayfaları Yönet', false),
+        ('Sıkıştır', 'PDF Sıkıştır', false),
+        ('PDFDüzleştir', 'PDF Düzleştir', false),
+        ('A4Standartlaştır', 'A4 Standartlaştır', false),
+      ]),
+    ]);
+    group('2. PDF Düzenleyici', 'PDF içeriğine müdahale etme, yazı ve işaret ekleme', [
+      ('', [
+        ('MetniDüzelt', 'Metni Düzenle', false),
+        ('Metinekle', 'Metin Ekle', false),
+        ('Notekle', 'Not Ekle', false),
+        ('BulDeğiştir', 'Bul ve Değiştir', true),
+        ('FiligranEkle', 'Filigran Ekle', true),
+        ('SayfaNoBates', 'Sayfa Numarası / Bates', true),
+        ('İmzala', 'İmzala', false),
+        ('FormDoldur', 'Form Doldur', false),
+        ('BoşDefter', 'Boş Defter', false),
+        ('VurguveNotlar', 'Vurgu ve Notlar', false),
+        ('GelişmişSayfaNumarası', 'Gelişmiş Sayfa Numarası', false),
+      ]),
+    ]);
+    group('3. PDF Dönüştürücü', "PDF'yi başka formatlara veya farklı dosyaları PDF'ye dönüştürme", [
+      ("PDF'den diğer formatlara", [
+        ('PDFdenWorde', "PDF'den Word'e", false),
+        ('PDFExcelxlsx', "PDF'den Excel'e (.xlsx)", false),
+        ('PDFPowerPoint', "PDF'den PowerPoint'e", true),
+        ('PDFMetin', "PDF'den Metne", true),
+        ('PDFJPG', "PDF'den JPG'ye", true),
+        ('PDFResimSayfalar', "PDF'den Resme (Sayfalar)", false),
+      ]),
+      ("Diğer formatlardan PDF'ye", [
+        ('WordtenPDFe', "Word'den PDF'ye", false),
+        ('PowerPointPDF', "PowerPoint'ten PDF'ye", true),
+        ('HTMLMDPDF', "HTML / Markdown'dan PDF'ye", true),
+        ('MetindenPDFye', "Metinden PDF'ye", false),
+        ('ResimdenPDFye', "Resimden PDF'ye", false),
+      ]),
+      ('Özel dönüştürme', [
+        ('PDFPDFA', "PDF'den PDF/A'ya", true),
+        ('PDFyiuzunresmedönüştür', "PDF'yi Uzun Resme Dönüştür", false),
+      ]),
+    ]);
+    group('4. Tarama ve Görüntüleme', 'Kamera, belge tarama ve PDF içerisindeki görseller', [
+      ('', [
+        ('HızlıTaraKamera', 'Hızlı Tara (Kamera)', false),
+        ('AkıllıBelgeTarayıcı', 'Akıllı Belge Tarayıcı', false),
+        ('PDFiçindekiResimleriÇıkar', 'PDF İçindeki Resimleri Çıkar', false),
+      ]),
+    ]);
+    group('5. Güvenlik ve Gizlilik', 'PDF dosyalarını koruma ve erişim izinlerini yönetme', [
+      ('', [
+        ('PDFŞifrele', 'PDF Şifrele', false),
+        ('PDFKilidiniAç', 'PDF Kilidini Aç', false),
+        ('İzinKilidiYazdırmaKopyalama', 'İzin Kilidi (Yazdırma / Kopyalama)', true),
+        ('GizlilikMetadata', 'Gizlilik / Metadata', false),
+      ]),
+    ]);
+    group('6. Dosya Yönetimi', 'Dosyalarını ve klasörlerini düzenleme', [
+      ('', [
+        ('DosyaİçeAktar', 'Dosya İçe Aktar', false),
+        ('Klasöroluştur', 'Klasör Oluştur', false),
+        ('Geridönüşümkutusu', 'Geri Dönüşüm Kutusu', false),
+      ]),
+    ]);
+    group('7. Yazdırma', 'PDF belgelerini fiziksel çıktıya hazırlama', [
+      ('', [
+        ('Yazdır', 'Yazdır', false),
+      ]),
+    ]);
+    group('8. Gelişmiş Araçlar', 'Daha özel ve profesyonel işlemler', [
+      ('', [
+        ('ProSayfaStüdyosu', 'Pro Sayfa Stüdyosu', true),
+        ('PDFKarşılaştır', 'PDF Karşılaştır', false),
+      ]),
+    ]);
+
+    final rest = <(String, String, bool)>[];
+    for (final e in byKey.entries) {
+      const hidden = {'PDFExcelCSV', 'ExcelCSVPDF'};
+      if (!used.contains(e.key) && !hidden.contains(e.key)) rest.add((e.key, e.value.label, false));
+    }
+    group('Diğer Araçlar', 'Başka gruba girmeyen araçlar', [('', rest)]);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: out,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Araçlar')),
       body: Stack(
         children: [
-          ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          Offstage(
+            child: Column(
             children: [
-              const ProToolsSection(),
-              const ProConvertersSection(),
-              const CamScannerSection(),
+              _section('Temel Araçlar', [
+                _ToolItem(Icons.call_merge, 'PDF Birleştir', Colors.amber.shade800, _mergePdfs),
+                _ToolItem(Icons.compress, 'Sıkıştır', Colors.orange, _compressPdf),
+                _ToolItem(Icons.article_outlined, 'PDF\'den Word\'e', Colors.red, _pdfToWord),
+                _ToolItem(Icons.draw_outlined, 'İmzala', Colors.deepPurple, () => _openForEdit('Araç çubuğundan "İmza Kasası"nı seçin.')),
+              ]),
               _section('Dönüştür', [
                 _ToolItem(Icons.image_outlined, 'Resimden PDF\'ye', Colors.blue, _imagesToPdf),
-                _ToolItem(Icons.document_scanner_outlined, 'PDF\'ye tara', Colors.green, _scanToPdf),
+                _ToolItem(Icons.document_scanner_outlined, 'Hızlı Tara (Kamera)', Colors.green, _scanToPdf),
                 _ToolItem(Icons.description_outlined, 'Word\'ten PDF\'e', Colors.lightBlue, _wordToPdf),
-                _ToolItem(Icons.article_outlined, 'PDF\'den Word\'e', Colors.red, _pdfToWord),
                 _ToolItem(Icons.text_snippet_outlined, 'Metinden PDF\'ye', Colors.amber.shade800, _textToPdf),
-                _ToolItem(Icons.photo_library_outlined, 'PDF\'yi resme dönüştür', Colors.deepOrange, _pdfToImages),
+                _ToolItem(Icons.photo_library_outlined, 'PDF → Resim (Sayfalar)', Colors.deepOrange, _pdfToImages),
                 _ToolItem(Icons.view_day_outlined, 'PDF\'yi uzun resme dönüştür', Colors.indigo, _pdfToLongImage),
               ]),
               _section('Düzenle', [
-                _ToolItem(Icons.edit_note, 'Metin düzenleme', Colors.cyan, () => _openForEdit('Metin Ekle ile sayfaya yazı yazabilirsiniz.')),
+                _ToolItem(Icons.edit_note, 'Metni Düzelt', Colors.cyan, () => _openForEdit('Metin Ekle ile sayfaya yazı yazabilirsiniz.')),
                 _ToolItem(Icons.text_fields, 'Metin ekle', Colors.blueAccent, () => _openForEdit('Araç çubuğundan "Metin Ekle"yi seçin.')),
                 _ToolItem(Icons.sticky_note_2_outlined, 'Not ekle', Colors.deepOrangeAccent, () => _openForEdit('Araç çubuğundan "Not Ekle"yi seçin.')),
-                _ToolItem(Icons.draw_outlined, 'İmzalamak', Colors.deepPurple, () => _openForEdit('Araç çubuğundan "İmza"yı seçin.')),
               ]),
               _section('Yönet', [
-                _ToolItem(Icons.file_download_outlined, 'Dosyaları içe aktarın', Colors.blue, _importFiles),
+                _ToolItem(Icons.file_download_outlined, 'Dosya İçe Aktar', Colors.blue, _importFiles),
                 _ToolItem(Icons.create_new_folder_outlined, 'Klasör oluştur', Colors.indigoAccent, _createFolder),
                 _ToolItem(Icons.delete_outline, 'Geri dönüşüm kutusu', Colors.teal, _openTrash),
                 _ToolItem(Icons.print_outlined, 'Yazdır', Colors.deepOrange, _printPdf),
               ]),
+              const ProConvertersSection(),
+              const CamScannerSection(),
+              const ProToolsSection(),
               _section('Diğer', [
-                _ToolItem(Icons.call_merge, 'PDF Birleştir', Colors.amber.shade800, _mergePdfs),
                 _ToolItem(Icons.call_split, 'PDF Böl', Colors.green, _splitPdf),
                 _ToolItem(Icons.pages_outlined, 'Sayfaları yönet', Colors.deepPurple, _managePages),
-                _ToolItem(Icons.compress, 'Sıkıştır', Colors.orange, _compressPdf),
-                _ToolItem(Icons.lock_outline, 'PDF Kilitle', Colors.redAccent, _lockPdf),
+                _ToolItem(Icons.lock_outline, 'PDF Şifrele', Colors.redAccent, _lockPdf),
                 _ToolItem(Icons.lock_open_outlined, 'PDF Kilidini Aç', Colors.indigo, _unlockPdf),
               ]),
             ],
+            ),
           ),
+          const ToolsHubView(),
           if (_loading)
             Container(color: Colors.black38, child: const Center(child: CircularProgressIndicator())),
         ],
@@ -656,6 +858,7 @@ class _PageEntry {
   final int src;
   final Uint8List thumb;
   int turns = 0;
+  int spin = 0;
   _PageEntry(this.src, this.thumb);
 }
 
@@ -717,45 +920,140 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppTheme.accent(context);
     return Scaffold(
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
-        title: const Text('Sayfaları Yönet'),
-        actions: [
-          IconButton(
-            icon: _saving ? const CircularProgressIndicator() : const Icon(Icons.check),
-            onPressed: _saving ? null : _save,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: const Text('Sayfaları Yönet', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(54),
+              shape: const StadiumBorder(),
+            ),
+            onPressed: _saving || _loading
+                ? null
+                : () {
+                    HapticFeedback.mediumImpact();
+                    _save();
+                  },
+            icon: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.check_rounded),
+            label: Text(_saving ? 'Kaydediliyor' : 'Kaydet (${_pages.length} sayfa)'),
           ),
-        ],
+        ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ReorderableListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: _pages.length,
-              onReorder: (oldIndex, newIndex) {
-                setState(() {
-                  if (newIndex > oldIndex) newIndex -= 1;
-                  final item = _pages.removeAt(oldIndex);
-                  _pages.insert(newIndex, item);
-                });
-              },
-              itemBuilder: (context, i) {
-                final e = _pages[i];
-                return Card(
-                  key: ObjectKey(e),
-                  child: ListTile(
-                    leading: SizedBox(width: 52, child: RotatedBox(quarterTurns: e.turns, child: Image.memory(e.thumb))),
-                    title: Text('Sayfa ${e.src + 1} (Sıra: ${i + 1})'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(icon: const Icon(Icons.rotate_right), onPressed: () => setState(() => e.turns = (e.turns + 1) % 4)),
-                        IconButton(icon: const Icon(Icons.delete_outline), onPressed: _pages.length > 1 ? () => setState(() => _pages.removeAt(i)) : null),
-                      ],
+          ? Center(child: CircularProgressIndicator(color: accent))
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Sıralamak için basılı tutup sürükle.',
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)),
                     ),
                   ),
-                );
-              },
+                ),
+                Expanded(
+                  child: ReorderableListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    buildDefaultDragHandles: false,
+                    itemCount: _pages.length,
+                    onReorder: (o, n) {
+                      if (n > o) n -= 1;
+                      HapticFeedback.selectionClick();
+                      setState(() => _pages.insert(n, _pages.removeAt(o)));
+                    },
+                    itemBuilder: (context, i) {
+                      final e = _pages[i];
+                      return ReorderableDelayedDragStartListener(
+                        key: ObjectKey(e),
+                        index: i,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppTheme.card(context),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: AppTheme.line(context)),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 60,
+                                height: 78,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.line(context)),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: AnimatedRotation(
+                                  turns: e.spin / 4.0,
+                                  duration: const Duration(milliseconds: 320),
+                                  curve: Curves.easeOutBack,
+                                  child: Image.memory(e.thumb, fit: BoxFit.contain),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Sayfa ${e.src + 1}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.text(context),
+                                        )),
+                                    Text('Sıra ${i + 1}',
+                                        style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Döndür',
+                                icon: Icon(Icons.rotate_right_rounded, color: accent),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    e.turns = (e.turns + 1) % 4;
+                                    e.spin++;
+                                  });
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Sil',
+                                icon: Icon(Icons.delete_outline_rounded,
+                                    color: _pages.length > 1 ? Colors.red : AppTheme.sub(context)),
+                                onPressed: _pages.length > 1
+                                    ? () {
+                                        HapticFeedback.mediumImpact();
+                                        setState(() => _pages.removeAt(i));
+                                      }
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
     );
   }
@@ -811,42 +1109,3 @@ class _FileManagerScreenState extends State<FileManagerScreen> {
   }
 }
 
-// ==================== GERİ DÖNÜŞÜM KUTUSU ====================
-
-class TrashScreen extends StatefulWidget {
-  const TrashScreen({super.key});
-
-  @override
-  State<TrashScreen> createState() => _TrashScreenState();
-}
-
-class _TrashScreenState extends State<TrashScreen> {
-  List<File> _files = [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final trash = await LibraryService.trashDir();
-    final files = (await trash.list().toList()).whereType<File>().toList();
-    if (!mounted) return;
-    setState(() { _files = files; _loading = false; });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Geri Dönüşüm Kutusu')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(12),
-              children: _files.map((f) => Card(child: ListTile(leading: const Icon(Icons.picture_as_pdf, color: Colors.grey), title: Text(TrashService.displayName(f.path))))).toList(),
-            ),
-    );
-  }
-}

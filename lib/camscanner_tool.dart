@@ -1,3 +1,4 @@
+import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'main.dart' show PdfService;
+import 'scan_studio.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 
 // ==================== CAMSCANNER GORUNTU FILTRELERI ====================
@@ -123,7 +125,6 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
   @override
   void initState() {
     super.initState();
-    _initPages();
   }
 
   Future<void> _initPages() async {
@@ -244,6 +245,11 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ScanStudioScreen(initialPhotos: widget.initialPhotos);
+  }
+
+  // ignore: unused_element
+  Widget _oldBuild(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -434,6 +440,7 @@ class _CamScannerSectionState extends State<CamScannerSection> {
 
   Future<void> _startCamScanner() async {
     final choice = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -586,6 +593,7 @@ class _CamScannerSectionState extends State<CamScannerSection> {
   }
 
   Widget _tile(IconData icon, String label, Color color, VoidCallback onTap) {
+    ToolRegistry.reg(icon, label, color, onTap);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -622,7 +630,7 @@ class _CamScannerSectionState extends State<CamScannerSection> {
           child: Row(
             children: [
               Text(
-                'CamScanner & Belge Stüdyosu',
+                'Belge Tarayıcı & Stüdyo',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -652,8 +660,8 @@ class _CamScannerSectionState extends State<CamScannerSection> {
           physics: const NeverScrollableScrollPhysics(),
           childAspectRatio: 0.72,
           children: [
-            _tile(Icons.document_scanner, 'CamScanner Belge Tara', Colors.blue.shade700, _startCamScanner),
-            _tile(Icons.collections_outlined, 'Resimleri Dışa Aktar', Colors.teal, _extractImagesFromPdf),
+            _tile(Icons.document_scanner, 'Akıllı Belge Tarayıcı', Colors.blue.shade700, _startCamScanner),
+            _tile(Icons.collections_outlined, 'PDF içindeki Resimleri Çıkar', Colors.teal, _extractImagesFromPdf),
             _tile(Icons.shield_outlined, 'Gizlilik / Metadata', Colors.deepOrange, _cleanMetadata),
           ],
         ),

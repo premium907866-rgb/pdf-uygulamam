@@ -1,3 +1,20 @@
+import 'package:flutter/gestures.dart' show VelocityTracker;
+import 'app_settings.dart';
+import 'app_theme.dart';
+import 'image_place.dart';
+import 'dart:async' show Timer;
+import 'color_palette.dart';
+import 'dart:async' show Timer;
+import 'dart:convert' show jsonDecode, jsonEncode;
+import 'clip_tool.dart';
+import 'fav_pens.dart';
+import 'dart:async' show Timer;
+import 'shape_fix.dart';
+import 'postit.dart';
+import 'sticky_note.dart';
+import 'notes_list.dart';
+import 'resume_store.dart';
+import 'viewer_extras.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
@@ -16,6 +33,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'crop_screen.dart' show CropScreen;
 import 'main.dart' show PdfService;
+import 'recent_store.dart' show RecentStore;
 import 'pdf_to_word.dart' show PdfToWord;
 import 'pro_tools.dart' show ProPageOrganizerScreen;
 import 'pro_viewer_ops.dart' show ProViewerOps;
@@ -52,6 +70,114 @@ class _BText extends _Item {
 class _BRedact extends _Item {
   final Rect rect;
   _BRedact(this.rect);
+}
+
+// ---- Duzenlenebilir cizim yan katmani ----
+
+Map<String, dynamic>? _inkJson(_Item it) {
+  if (it is _BStroke) {
+    final flat = <double>[];
+    for (final o in it.pts) {
+      flat.add(o.dx);
+      flat.add(o.dy);
+    }
+    return {'t': 's', 'p': flat, 'c': it.color.toARGB32(), 'w': it.widthFrac, 'k': it.kind};
+  }
+  if (it is _BText) {
+    return {
+      't': 'x',
+      'r': [it.rect.left, it.rect.top, it.rect.right, it.rect.bottom],
+      'x': it.text,
+      'c': it.color.toARGB32(),
+      's': it.fs,
+      'v': it.cover,
+      'f': it.font,
+    };
+  }
+  return null;
+}
+
+_Item? _inkFromJson(dynamic j) {
+  try {
+    if (j is! Map) return null;
+    if (j['t'] == 's') {
+      final p = (j['p'] as List).map((e) => (e as num).toDouble()).toList();
+      final pts = <Offset>[];
+      for (var i = 0; i + 1 < p.length; i += 2) {
+        pts.add(Offset(p[i], p[i + 1]));
+      }
+      return _BStroke(pts, Color((j['c'] as num).toInt()), (j['w'] as num).toDouble(), (j['k'] as num).toInt());
+    }
+    if (j['t'] == 'x') {
+      final r = (j['r'] as List).map((e) => (e as num).toDouble()).toList();
+      return _BText(
+        Rect.fromLTRB(r[0], r[1], r[2], r[3]),
+        j['x'] as String,
+        Color((j['c'] as num).toInt()),
+        (j['s'] as num).toDouble(),
+        j['v'] == true,
+        (j['f'] as String?) ?? '',
+      );
+    }
+  } catch (_) {}
+  return null;
+}
+
+Future<void> _inkSideClear(String path) async {
+  try {
+    final a = File('$path.base');
+    final b = File('$path.ink.json');
+    if (await a.exists()) await a.delete();
+    if (await b.exists()) await b.delete();
+  } catch (_) {}
+}
+
+Future<void> _inkSideStash(String path, Map<int, List<_Item>> items, bool overwrite) async {
+  try {
+    final base = File('$path.base');
+    final js = File('$path.ink.json');
+    if (!await base.exists()) await File(path).copy(base.path);
+    final all = <String, List<dynamic>>{};
+    if (!overwrite && await js.exists()) {
+      final m = jsonDecode(await js.readAsString());
+      if (m is Map) {
+        for (final e in m.entries) {
+          all[e.key as String] = List<dynamic>.of(e.value as List);
+        }
+      }
+    }
+    for (final e in items.entries) {
+      final l = all.putIfAbsent('${e.key}', () => []);
+      for (final it in e.value) {
+        final j = _inkJson(it);
+        if (j != null) l.add(j);
+      }
+    }
+    await js.writeAsString(jsonEncode(all));
+  } catch (_) {}
+}
+
+Future<Map<int, List<_Item>>?> _inkSideLoad(String path) async {
+  try {
+    final js = File('$path.ink.json');
+    if (!await js.exists() || !await File('$path.base').exists()) return null;
+    final m = jsonDecode(await js.readAsString());
+    if (m is! Map) return null;
+    final out = <int, List<_Item>>{};
+    for (final e in m.entries) {
+      final pn = int.tryParse('${e.key}');
+      if (pn == null) continue;
+      final l = <_Item>[];
+      for (final j in (e.value as List)) {
+        final it = _inkFromJson(j);
+        if (it != null) l.add(it);
+      }
+      if (l.isNotEmpty) out[pn] = l;
+    }
+    return out.isEmpty ? null : out;
+  } catch (_) {
+    return null;
+  }
 }
 
 // ---- Font yardimcilari ----
@@ -98,7 +224,9 @@ bool _needsUnicode(String t) => t.runes.any((r) => r > 255);
 
 void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   if (s.pts.isEmpty) return;
-  final color = s.kind == 1 ? s.color.withValues(alpha: 0.35) : s.color;
+  final color = s.kind == 1
+      ? s.color.withValues(alpha: 0.35)
+      : (s.kind == 3 ? s.color.withValues(alpha: 0.88) : s.color);
   var pts = s.pts;
   if (s.kind == 2 && pts.length >= 2) {
     pts = [pts.first, Offset(pts.last.dx, pts.first.dy)];
@@ -111,7 +239,7 @@ void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   final paint = Paint()
     ..color = color
     ..strokeWidth = s.widthFrac * size.width
-    ..strokeCap = s.kind == 1 ? StrokeCap.butt : StrokeCap.round
+    ..strokeCap = (s.kind == 1 || s.kind == 3) ? StrokeCap.butt : StrokeCap.round
     ..strokeJoin = StrokeJoin.round
     ..style = PaintingStyle.stroke;
   final path = Path()..moveTo(pts[0].dx * size.width, pts[0].dy * size.height);
@@ -149,6 +277,89 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
           : math.max(10.0, r.width),
     );
   tp.paint(canvas, r.topLeft);
+}
+
+class _AuxPaint {
+  final Rect? box;
+  final List<Offset>? lasso;
+  final bool laser;
+  final double alpha;
+  _AuxPaint(this.box, this.lasso, [this.laser = false, this.alpha = 1.0]);
+}
+
+class _SelPainter extends CustomPainter {
+  final _AuxPaint? Function() get;
+  _SelPainter(this.get, Listenable repaint) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = get();
+    if (a == null) return;
+    final lp = a.lasso;
+    if (lp != null && lp.length > 1) {
+      final path = Path()..moveTo(lp.first.dx * size.width, lp.first.dy * size.height);
+      for (final p in lp.skip(1)) {
+        path.lineTo(p.dx * size.width, p.dy * size.height);
+      }
+      if (a.laser) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 16
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
+            ..color = const Color(0xFFFF1744).withValues(alpha: 0.30 * a.alpha),
+        );
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = a.laser ? 5 : 1.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = a.laser
+              ? const Color(0xFFFF5252).withValues(alpha: a.alpha)
+              : const Color(0xFF00B0FF),
+      );
+      if (a.laser) {
+        canvas.drawCircle(
+          Offset(lp.last.dx * size.width, lp.last.dy * size.height),
+          4 + 5 * a.alpha,
+          Paint()..color = Colors.white.withValues(alpha: 0.9 * a.alpha),
+        );
+      }
+      if (!a.laser) canvas.drawLine(
+        Offset(lp.last.dx * size.width, lp.last.dy * size.height),
+        Offset(lp.first.dx * size.width, lp.first.dy * size.height),
+        Paint()
+          ..strokeWidth = 1.2
+          ..color = const Color(0x6600B0FF),
+      );
+    }
+    final b = a.box;
+    if (b != null) {
+      final r = Rect.fromLTRB(
+        b.left * size.width,
+        b.top * size.height,
+        b.right * size.width,
+        b.bottom * size.height,
+      ).inflate(6);
+      canvas.drawRect(r, Paint()..color = const Color(0x1AB388FF));
+      canvas.drawRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = const Color(0xFFB388FF),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
 class _BInkPainter extends CustomPainter {
@@ -343,10 +554,11 @@ Future<Uint8List> _burn(
             sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
             width: wf * pw,
           );
-          pen.lineCap = kind == 1 ? sf.PdfLineCap.flat : sf.PdfLineCap.round;
+          pen.lineCap = (kind == 1 || kind == 3) ? sf.PdfLineCap.flat : sf.PdfLineCap.round;
           pen.lineJoin = sf.PdfLineJoin.round;
           final st = g.save();
           if (kind == 1) g.setTransparency(0.35);
+          if (kind == 3) g.setTransparency(0.88);
           var n = flat.length ~/ 2;
           var xs = flat;
           if (kind == 2 && n >= 2) {
@@ -458,6 +670,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   final ValueNotifier<int> _page = ValueNotifier<int>(1);
   final ValueNotifier<int> _total = ValueNotifier<int>(0);
   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  late final PostItController _postits = PostItController(widget.file.path)..load();
   final ValueNotifier<bool> _scrolling = ValueNotifier<bool>(false);
   Timer? _idleTimer;
   bool _scrollQueued = false;
@@ -482,6 +695,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _nav = false; // arac secili ama kaydirma/yakinlastirma modu
   int _sizeIdx = 1;
   int _eraseMode = 0; // 0 cizgi sil, 1 alan sil
+  double _wMul = 1.0; // kalem/fosforlu/cizgi/yazi kalinlik carpani
+  double _eraseMul = 1.0; // silgi boyut carpani
   final Map<_Tool, Color> _toolColor = {
     _Tool.pen: _palette[1],
     _Tool.hl: _palette[3],
@@ -502,6 +717,21 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _ver = 0;
   bool _busy = false;
 
+  late final Future<List<double>?> _resumeF = ResumeStore.get(widget.file.path);
+  bool _resumed = false;
+
+  bool _keepSide = false;
+  bool _editingInk = false;
+
+  Offset? _holdP;
+  int _holdT = 0;
+
+  bool _tape = false;
+
+  VelocityTracker? _vt;
+  int _fb = 1;
+  int _fbAt = 0;
+
   bool get _drawing => _tool != _Tool.off && !_nav;
   bool get _dirty => _items.values.any((l) => l.isNotEmpty);
 
@@ -509,6 +739,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   void initState() {
     super.initState();
     _view = widget.file;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
+    RecentStore.add(widget.file.path, widget.title);
     _controller = PdfViewerController();
     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
@@ -520,6 +752,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   @override
   void dispose() {
+    ResumeStore.saveFrom(widget.file.path, _controller);
     _controller.removeListener(_syncPage);
     _searcher.removeListener(_onSearch);
     _searcher.dispose();
@@ -530,6 +763,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _strip.dispose();
     _page.dispose();
     _total.dispose();
+    _postits.dispose();
+    _hideToast();
     _tick.dispose();
     try {
       _tempView?.deleteSync();
@@ -537,8 +772,47 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     super.dispose();
   }
 
+  void _currentMatchOutline(Canvas canvas, Rect pageRect, PdfPage page) {
+    try {
+      final i = _searcher.currentIndex;
+      if (i == null || i < 0 || i >= _searcher.matches.length) return;
+      final dynamic m = _searcher.matches[i];
+      if (m.pageNumber != page.pageNumber) return;
+      final dynamic r = m.bounds.toRectInPageRect(page: page, pageRect: pageRect);
+      final Rect rr = (r as Rect).inflate(2);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rr, const Radius.circular(3)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = const Color(0xFFFF6D00),
+      );
+    } catch (_) {}
+  }
+
   void _onSearch() {
     if (mounted) setState(() {});
+  }
+
+  void _centerSoon() {
+    Future.delayed(const Duration(milliseconds: 700), _centerOnMatch);
+    Future.delayed(const Duration(milliseconds: 1500), _centerOnMatch);
+  }
+
+  // Bulunan kelimeyi ekranin tam ortasina alir (yakinlastirmayi degistirmez).
+  Future<void> _centerOnMatch() async {
+    try {
+      final i = _searcher.currentIndex;
+      if (!mounted || i == null || i >= _searcher.matches.length) return;
+      final dynamic m = _searcher.matches[i];
+      final dynamic c = _controller;
+      final dynamic r = c.calcRectForRectInsidePage(
+        pageNumber: m.pageNumber,
+        rect: m.bounds,
+      );
+      final dynamic mat = c.calcMatrixFor(r.center);
+      await c.goTo(mat);
+    } catch (_) {}
   }
 
   void _runSearch(String text) {
@@ -554,6 +828,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       startPageNumber: 1,
     );
     setState(() {});
+    _centerSoon();
   }
 
   void _nextMatch() {
@@ -561,7 +836,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _runSearch(_q.text);
       return;
     }
-    if (_searcher.matches.isNotEmpty) _searcher.goToNextMatch();
+    if (_searcher.matches.isNotEmpty) {
+      _searcher.goToNextMatch();
+      _centerSoon();
+    }
   }
 
   void _prevMatch() {
@@ -569,7 +847,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _runSearch(_q.text);
       return;
     }
-    if (_searcher.matches.isNotEmpty) _searcher.goToPrevMatch();
+    if (_searcher.matches.isNotEmpty) {
+      _searcher.goToPrevMatch();
+      _centerSoon();
+    }
   }
 
   void _openSearch() {
@@ -589,8 +870,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
   }
 
+  Timer? _saveT;
+
   void _syncPage() {
     _noteScroll();
+    _saveT?.cancel();
+    _saveT = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) ResumeStore.saveFrom(widget.file.path, _controller);
+    });
     try {
       final p = _controller.pageNumber;
       if (p != null && p != _page.value) _setPage(p);
@@ -634,6 +921,168 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  void _notesSheet() {
+    final pages = _items.keys
+        .where((k) => (_items[k] ?? []).any((e) => e is _BStroke))
+        .toList()
+      ..sort();
+    final colors = <int>{};
+    for (final k in pages) {
+      for (final it in _items[k]!) {
+        if (it is _BStroke) colors.add(it.color.toARGB32());
+      }
+    }
+    int? sel;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final rows = <Widget>[];
+          int idx = 0;
+          for (final k in pages) {
+            final strokes = _items[k]!
+                .whereType<_BStroke>()
+                .where((e) => sel == null || e.color.toARGB32() == sel)
+                .toList();
+            if (strokes.isEmpty) continue;
+            final dots = <int>{for (final e in strokes) e.color.toARGB32()}.take(4).toList();
+            final ms = 260 + (idx < 6 ? idx : 6) * 60;
+            rows.add(
+              TweenAnimationBuilder<double>(
+                key: ValueKey('$k-$sel'),
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: Duration(milliseconds: ms),
+                curve: Curves.easeOutCubic,
+                builder: (c, v, ch) => Opacity(
+                  opacity: v,
+                  child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: ch),
+                ),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppTheme.accentSoft(context),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text('$k',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.accent(context),
+                        )),
+                  ),
+                  title: Text('Sayfa $k'),
+                  subtitle: Text('${strokes.length} çizim'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final c in dots)
+                        Container(
+                          width: 12,
+                          height: 12,
+                          margin: const EdgeInsets.only(left: 4),
+                          decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle),
+                        ),
+                    ],
+                  ),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.pop(ctx);
+                    _go(k);
+                  },
+                ),
+              ),
+            );
+            idx++;
+          }
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Çizim Listesi',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text('Henüz kaydedilmemiş çizimler',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 10),
+                  if (pages.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(child: Text('Henüz çizim yok.')),
+                    )
+                  else ...[
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          GestureDetector(
+                            onTap: () => setS(() => sel = null),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                color: sel == null
+                                    ? AppTheme.accentSoft(context)
+                                    : Colors.transparent,
+                              ),
+                              child: Text('Tümü',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: sel == null
+                                        ? AppTheme.accent(context)
+                                        : AppTheme.sub(context),
+                                  )),
+                            ),
+                          ),
+                          for (final c in colors)
+                            GestureDetector(
+                              onTap: () => setS(() => sel = c),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutBack,
+                                margin: const EdgeInsets.only(right: 8),
+                                width: sel == c ? 38 : 30,
+                                height: sel == c ? 38 : 30,
+                                decoration: BoxDecoration(
+                                  color: Color(c),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: sel == c
+                                        ? AppTheme.text(context)
+                                        : AppTheme.line(context),
+                                    width: sel == c ? 3 : 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: ListView(shrinkWrap: true, children: rows),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _go(int n) async {
     var page = n;
     if (_total.value > 0) page = page.clamp(1, _total.value);
@@ -648,9 +1097,57 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _syncPage();
   }
 
+  OverlayEntry? _toast;
+  Timer? _toastT;
+
+  void _hideToast() {
+    _toastT?.cancel();
+    try {
+      _toast?.remove();
+    } catch (_) {}
+    _toast = null;
+  }
+
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    _hideToast();
+    final entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        top: MediaQuery.of(ctx).padding.top + 10,
+        left: 24,
+        right: 24,
+        child: Center(
+          child: GestureDetector(
+            onTap: _hideToast,
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 360),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xEE1B1B26),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white24),
+                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
+                ),
+                child: Text(
+                  msg,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _toast = entry;
+    Overlay.of(context).insert(entry);
+    _toastT = Timer(const Duration(milliseconds: 2400), () {
+      if (identical(_toast, entry)) _hideToast();
+    });
   }
 
   // ---- Gecmis (Geri Al / Yinele) ----
@@ -663,6 +1160,79 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _hist.add(_snapshot());
     if (_hist.length > 60) _hist.removeAt(0);
     _redo.clear();
+    _scheduleDraft();
+  }
+
+  Timer? _draftT;
+
+  void _scheduleDraft() {
+    _draftT?.cancel();
+    _draftT = Timer(const Duration(seconds: 2), _writeDraft);
+  }
+
+  Future<void> _writeDraft() async {
+    try {
+      final f = File('${widget.file.path}.draft.json');
+      if (!_dirty) {
+        if (await f.exists()) await f.delete();
+        return;
+      }
+      final all = <String, List<dynamic>>{};
+      for (final e in _items.entries) {
+        final l = <dynamic>[];
+        for (final it in e.value) {
+          final j = _inkJson(it);
+          if (j != null) l.add(j);
+        }
+        if (l.isNotEmpty) all['${e.key}'] = l;
+      }
+      if (all.isEmpty) return;
+      await f.writeAsString(jsonEncode(all));
+    } catch (_) {}
+  }
+
+  Future<void> _checkDraft() async {
+    try {
+      final f = File('${widget.file.path}.draft.json');
+      if (!await f.exists() || _items.isNotEmpty || !mounted) return;
+      final m = jsonDecode(await f.readAsString());
+      if (m is! Map) return;
+      final out = <int, List<_Item>>{};
+      for (final e in m.entries) {
+        final pn = int.tryParse('${e.key}');
+        if (pn == null) continue;
+        final l = <_Item>[];
+        for (final j in (e.value as List)) {
+          final it = _inkFromJson(j);
+          if (it != null) l.add(it);
+        }
+        if (l.isNotEmpty) out[pn] = l;
+      }
+      if (out.isEmpty) {
+        await f.delete();
+        return;
+      }
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kaydedilmemiş çizimler bulundu'),
+          content: const Text('Bu belgede kaydedilmemiş çizimleriniz var. Geri yüklensin mi?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Sil')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Geri yükle')),
+          ],
+        ),
+      );
+      if (yes == true && mounted) {
+        setState(() {
+          _items = out;
+          _ver++;
+        });
+        _tick.value++;
+      } else {
+        await f.delete();
+      }
+    } catch (_) {}
   }
 
   void _undo() {
@@ -699,9 +1269,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Arac secimi ----
 
   void _setTool(_Tool t) {
+    _tape = false;
     setState(() {
       _tool = t;
       _nav = false;
+      _aux = 0;
+      _sel.clear();
     });
     _cancelLive();
   }
@@ -719,7 +1292,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _tick.value++;
   }
 
-  double _widthFor(_Tool t) {
+  double _widthFor(_Tool t) => _widthBase(t) * _wMul;
+
+  double _widthBase(_Tool t) {
     switch (t) {
       case _Tool.hl:
         return _hlW[_sizeIdx];
@@ -739,7 +1314,731 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Isaretci olaylari ----
 
+  // ---- Lasso / cikartma / sekil duzeltme ----
+  int _aux = 0; // 0 yok, 1 sec (lasso), 2 cikartma
+  bool _shapeFix = false;
+  bool _ruler = false;
+  double _laserA = 1.0;
+  Timer? _laserT;
+  List<Offset>? _lassoPath;
+  final Set<_Item> _sel = {};
+  int _selPage = 0;
+  Offset? _selDrag;
+  bool _selMoved = false;
+  String _sticker = '⭐';
+  Color _stickerColor = Colors.black;
+  int _stCat = 0;
+  static const List<String> _stCatNames = ['İşaret', 'Ok', 'Yüz', 'Nesne', 'Damga'];
+  static const List<List<String>> _stEmoji = [
+    ['⭐', '✅', '❌', '⚠️', '❓', '❗', '✔️', '➕', '➖', '🔴', '🟢', '🟡', '🔵', '💯'],
+    ['➡️', '⬅️', '⬆️', '⬇️', '↗️', '↘️', '↩️', '🔄', '🔁', '⤴️'],
+    ['😀', '😍', '🤔', '😎', '😅', '😢', '😡', '🙌', '👍', '👎', '👏', '🙏'],
+    ['💡', '📌', '📎', '✏️', '📖', '📅', '⏰', '🔔', '🔒', '🔑', '🎯', '🏆', '❤️', '💬'],
+  ];
+  static const List<(String, int)> _stStamps = [
+    ('ONAYLANDI', 0xFF2E7D32),
+    ('TASLAK', 0xFF1565C0),
+    ('GİZLİ', 0xFFC62828),
+    ('ACİL', 0xFFC62828),
+    ('İPTAL', 0xFFC62828),
+    ('ÖNEMLİ', 0xFFEF6C00),
+    ('İNCELENDİ', 0xFF2E7D32),
+    ('KOPYA', 0xFF6A1B9A),
+    ('İMZALANDI', 0xFF1565C0),
+  ];
+
+  void _setAux(int a) {
+    setState(() {
+      _aux = _aux == a ? 0 : a;
+      if (_tool == _Tool.off) _tool = _Tool.pen;
+      _nav = false;
+      _sel.clear();
+      _lassoPath = null;
+    });
+    _cancelLive();
+  }
+
+  Rect? _selBox() {
+    if (_sel.isEmpty) return null;
+    var l = 2.0, t = 2.0, r = -1.0, b = -1.0;
+    for (final it in _sel) {
+      if (it is _BStroke) {
+        for (final p in it.pts) {
+          l = math.min(l, p.dx);
+          t = math.min(t, p.dy);
+          r = math.max(r, p.dx);
+          b = math.max(b, p.dy);
+        }
+      } else if (it is _BText) {
+        l = math.min(l, it.rect.left);
+        t = math.min(t, it.rect.top);
+        r = math.max(r, it.rect.right);
+        b = math.max(b, it.rect.bottom);
+      }
+    }
+    if (r < l || b < t) return null;
+    return Rect.fromLTRB(l, t, r, b);
+  }
+
+  _AuxPaint? _auxPaint(int pn) {
+    if (_aux == 3) {
+      return (_lassoPath != null && _livePage == pn)
+          ? _AuxPaint(null, _lassoPath, true, _ptr == null ? _laserA : 1.0)
+          : null;
+    }
+    if (_aux != 1) return null;
+    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoPath);
+    final list = _items[_selPage];
+    if (list == null) return null;
+    _sel.retainAll(list);
+    if (_sel.isNotEmpty && _selPage == pn) return _AuxPaint(_selBox(), null);
+    return null;
+  }
+
+  bool _inPoly(Offset p, List<Offset> poly) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      final a = poly[i];
+      final b = poly[j];
+      if (((a.dy > p.dy) != (b.dy > p.dy)) &&
+          (p.dx < (b.dx - a.dx) * (p.dy - a.dy) / (b.dy - a.dy) + a.dx)) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  void _auxDown(PointerDownEvent e, int pn, Size size) {
+    if (_barHit(e.localPosition, pn, size)) return;
+    _ptr = e.pointer;
+    _livePage = pn;
+    _lastPx = e.localPosition;
+    final n = _normPt(e.localPosition, size);
+    if (_aux == 2) {
+      final sz = _pageSz[pn] ?? const Size(595, 842);
+      final stamp = _stCat == 4;
+      final fs = stamp ? const [0.02, 0.03, 0.045][_sizeIdx] : const [0.03, 0.045, 0.075][_sizeIdx];
+      final wN = fs * sz.height / sz.width * (stamp ? 0.62 * _sticker.length + 0.8 : 1.35);
+      final hN = fs * 1.3;
+      final r = Rect.fromLTWH(
+        (n.dx - wN / 2).clamp(0.0, math.max(0.0, 1.0 - wN)).toDouble(),
+        (n.dy - hN / 2).clamp(0.0, math.max(0.0, 1.0 - hN)).toDouble(),
+        wN,
+        hN,
+      );
+      _pushHist();
+      _items.putIfAbsent(pn, () => []).add(_BText(r, _sticker, stamp ? _stickerColor : Colors.black, fs, false));
+      setState(() => _ver++);
+      _tick.value++;
+      return;
+    }
+    final box = (_sel.isNotEmpty && _selPage == pn) ? _selBox() : null;
+    if (box != null && box.inflate(0.02).contains(n)) {
+      _selDrag = e.localPosition;
+      _selMoved = false;
+      _sp[e.pointer] = e.localPosition;
+      return;
+    }
+    _sel.clear();
+    _lassoPath = [n];
+    _selPage = pn;
+    setState(() {});
+    _tick.value++;
+  }
+
+  void _auxMove(PointerMoveEvent e, Size size) {
+    final drag = _selDrag;
+    if (drag != null) {
+      final d = Offset(
+        (e.localPosition.dx - drag.dx) / size.width,
+        (e.localPosition.dy - drag.dy) / size.height,
+      );
+      _selDrag = e.localPosition;
+      if (!_selMoved) {
+        _pushHist();
+        _selMoved = true;
+      }
+      _applyToSel((p) => p + d);
+      return;
+    }
+    final lp = _lassoPath;
+    if (lp != null) {
+      lp.add(_normPt(e.localPosition, size));
+      _tick.value++;
+    }
+  }
+
+  void _auxUp() {
+    _sp.clear();
+    if (_aux == 3) {
+      _selDrag = null;
+      _laserA = 1.0;
+      _laserT?.cancel();
+      final mark = _lassoPath;
+      final t0 = DateTime.now();
+      _laserT = Timer.periodic(const Duration(milliseconds: 30), (t) {
+        if (!mounted || !identical(_lassoPath, mark) || _ptr != null) {
+          t.cancel();
+          return;
+        }
+        final ms = DateTime.now().difference(t0).inMilliseconds;
+        if (ms > 1000) {
+          _lassoPath = null;
+          _laserA = 1.0;
+          t.cancel();
+        } else {
+          _laserA = ms < 250 ? 1.0 : (1.0 - (ms - 250) / 750.0).clamp(0.0, 1.0).toDouble();
+        }
+        _tick.value++;
+      });
+      return;
+    }
+    final lp = _lassoPath;
+    _selDrag = null;
+    if (lp != null) {
+      _lassoPath = null;
+      if (lp.length > 4) {
+        final sz = _pageSz[_selPage] ?? const Size(595, 842);
+        final poly = lp.map((p) => Offset(p.dx * sz.width, p.dy * sz.height)).toList();
+        final list = _items[_selPage] ?? const <_Item>[];
+        for (final it in list) {
+          if (it is _BStroke) {
+            var inside = 0;
+            for (final p in it.pts) {
+              if (_inPoly(Offset(p.dx * sz.width, p.dy * sz.height), poly)) inside++;
+            }
+            if (inside > 0 && inside * 2 >= it.pts.length) _sel.add(it);
+          } else if (it is _BText) {
+            final r = it.rect;
+            var hit = false;
+            for (final c in [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+              if (_inPoly(Offset(c.dx * sz.width, c.dy * sz.height), poly)) {
+                hit = true;
+                break;
+              }
+            }
+            if (hit) _sel.add(it);
+          }
+        }
+        if (_sel.isEmpty) {
+          _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz (kaydedilmemiş çizimler seçilir).');
+        }
+      }
+    }
+    if (mounted) setState(() {});
+    _tick.value++;
+  }
+
+  void _applyToSel(Offset Function(Offset) f, {double fsScale = 1.0, double wScale = 1.0}) {
+    final list = _items[_selPage];
+    if (list == null) return;
+    final next = <_Item>{};
+    for (var i = 0; i < list.length; i++) {
+      final it = list[i];
+      if (!_sel.contains(it)) continue;
+      _Item? repl;
+      if (it is _BStroke) {
+        repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind);
+      } else if (it is _BText) {
+        final a = f(it.rect.topLeft);
+        final b = f(it.rect.bottomRight);
+        repl = _BText(Rect.fromPoints(a, b), it.text, it.color, it.fs * fsScale, it.cover, it.font);
+      }
+      if (repl != null) {
+        list[i] = repl;
+        next.add(repl);
+      }
+    }
+    _sel
+      ..clear()
+      ..addAll(next);
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
+  void _selOp({double scale = 1.0, double rot = 0.0, bool hist = true}) {
+    final box = _selBox();
+    if (box == null) return;
+    if (hist) _pushHist();
+    final sz = _pageSz[_selPage] ?? const Size(595, 842);
+    final c = box.center;
+    final cs = math.cos(rot);
+    final sn = math.sin(rot);
+    _applyToSel((p) {
+      final dx = (p.dx - c.dx) * sz.width * scale;
+      final dy = (p.dy - c.dy) * sz.height * scale;
+      final rx = dx * cs - dy * sn;
+      final ry = dx * sn + dy * cs;
+      return Offset(c.dx + rx / sz.width, c.dy + ry / sz.height);
+    }, fsScale: scale, wScale: scale);
+  }
+
+  void _copySel() {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _pushHist();
+    final add = <_Item>[];
+    const d = Offset(0.03, 0.03);
+    for (final it in List<_Item>.of(list)) {
+      if (!_sel.contains(it)) continue;
+      if (it is _BStroke) {
+        add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind));
+      } else if (it is _BText) {
+        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font));
+      }
+    }
+    list.addAll(add);
+    _sel
+      ..clear()
+      ..addAll(add);
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
+  void _recolorSel(Color c) {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _pushHist();
+    final next = <_Item>{};
+    for (var i = 0; i < list.length; i++) {
+      final it = list[i];
+      if (!_sel.contains(it)) continue;
+      _Item? r;
+      if (it is _BStroke) {
+        r = _BStroke(it.pts, c, it.widthFrac, it.kind);
+      } else if (it is _BText) {
+        r = _BText(it.rect, it.text, c, it.fs, it.cover, it.font);
+      }
+      if (r != null) {
+        list[i] = r;
+        next.add(r);
+      }
+    }
+    _sel
+      ..clear()
+      ..addAll(next);
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
+  void _delSel() {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _pushHist();
+    list.removeWhere(_sel.contains);
+    _sel.clear();
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
+  Widget _auxRow() {
+    if (_aux == 1 && _sel.isNotEmpty) return const SizedBox.shrink();
+    Widget chip(String label, VoidCallback onTap, IconData icon) => Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ActionChip(
+            avatar: Icon(icon, size: 16),
+            label: Text(label, style: const TextStyle(fontSize: 12)),
+            visualDensity: VisualDensity.compact,
+            onPressed: onTap,
+          ),
+        );
+    final children = <Widget>[];
+    if (_aux == 2) {
+      if (_stCat == 4) {
+        for (final st in _stStamps) {
+          children.add(Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              label: Text(st.$1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(st.$2))),
+              visualDensity: VisualDensity.compact,
+              selected: _sticker == st.$1,
+              onSelected: (_) => setState(() {
+                _sticker = st.$1;
+                _stickerColor = Color(st.$2);
+              }),
+            ),
+          ));
+        }
+      } else {
+        for (final s in _stEmoji[_stCat]) {
+          children.add(Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ChoiceChip(
+              label: Text(s, style: const TextStyle(fontSize: 18)),
+              visualDensity: VisualDensity.compact,
+              selected: _sticker == s,
+              onSelected: (_) => setState(() => _sticker = s),
+            ),
+          ));
+        }
+      }
+    } else if (_aux == 3) {
+      children.add(const Padding(
+        padding: EdgeInsets.only(top: 13),
+        child: Text('Parmağınla sayfada işaret et; iz yumuşakça kaybolur.', style: TextStyle(fontSize: 12)),
+      ));
+    } else if (_aux == 1) {
+      if (_sel.isEmpty) {
+        children.add(const Padding(
+          padding: EdgeInsets.only(top: 13),
+          child: Text('Çizimin çevresini çizerek seç (kaydedilmemiş çizimler).', style: TextStyle(fontSize: 12)),
+        ));
+      } else {
+        children.addAll([
+          chip('Büyüt', () => _selOp(scale: 1.15), Icons.zoom_in),
+          chip('Küçült', () => _selOp(scale: 1 / 1.15), Icons.zoom_out),
+          chip('Sola döndür', () => _selOp(rot: -math.pi / 12), Icons.rotate_left),
+          chip('Sağa döndür', () => _selOp(rot: math.pi / 12), Icons.rotate_right),
+          chip('Kopyala', _copySel, Icons.copy),
+          chip('Sil', _delSel, Icons.delete_outline),
+          _paletteBtn(onPick: _recolorSel),
+          for (final c in _palette)
+            GestureDetector(
+              onTap: () => _recolorSel(c),
+              child: Container(
+                width: 26,
+                height: 26,
+                margin: const EdgeInsets.fromLTRB(4, 9, 4, 9),
+                decoration: BoxDecoration(
+                  color: c,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white54),
+                ),
+              ),
+            ),
+          chip('Bitti', () => setState(() {
+                _sel.clear();
+                _tick.value++;
+              }), Icons.check),
+        ]);
+      }
+    }
+    final row = SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        children: children,
+      ),
+    );
+    if (_aux != 2) return row;
+    final cats = SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        children: [
+          for (var i = 0; i < _stCatNames.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(_stCatNames[i], style: const TextStyle(fontSize: 12)),
+                visualDensity: VisualDensity.compact,
+                selected: _stCat == i,
+                onSelected: (_) => setState(() {
+                  _stCat = i;
+                  if (i == 4) {
+                    _sticker = _stStamps.first.$1;
+                    _stickerColor = Color(_stStamps.first.$2);
+                  } else {
+                    _sticker = _stEmoji[i].first;
+                  }
+                }),
+              ),
+            ),
+          const SizedBox(width: 6),
+          _sizeChip(0, 'Küçük'),
+          _sizeChip(1, 'Orta'),
+          _sizeChip(2, 'Büyük'),
+        ],
+      ),
+    );
+    return Column(mainAxisSize: MainAxisSize.min, children: [cats, row]);
+  }
+
+  // Post-it kagidinin ustune cizilen cizgiyi post-it'e baglar (post-it tasininca birlikte gider).
+  bool _dropOnPostIt(int pn, _BStroke st) {
+    if (st.pts.length < 2) return false;
+    final sz = _pageSz[pn];
+    if (sz == null) return false;
+    final notes = _postits.forPage(pn);
+    for (final n in notes.reversed) {
+      final side = n.s * sz.width;
+      if (side <= 0) continue;
+      final cx = n.fx * sz.width + side / 2;
+      final cy = n.fy * sz.height + side / 2;
+      final cs = math.cos(n.rot);
+      final sn = math.sin(n.rot);
+      final loc = <Offset>[];
+      var inside = 0;
+      for (final p in st.pts) {
+        final vx = p.dx * sz.width - cx;
+        final vy = p.dy * sz.height - cy;
+        final u = (vx * cs + vy * sn) / side + 0.5;
+        final v = (-vx * sn + vy * cs) / side + 0.5;
+        loc.add(Offset(u, v));
+        if (u >= 0 && u <= 1 && v >= 0 && v <= 1) inside++;
+      }
+      if (inside * 100 >= st.pts.length * 60) {
+        final hl = st.kind == 1;
+        n.strokes.add(PStroke(
+          st.color.toARGB32(),
+          st.widthFrac * sz.width / side / (hl ? 3.0 : 1.0),
+          hl ? 2 : 0,
+          loc,
+        ));
+        _postits.changed();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _favsLoaded = false;
+  final List<FavPen> _favs = [];
+
+  Widget _favRow() {
+    if (!_favsLoaded) {
+      _favsLoaded = true;
+      FavStore.load().then((l) {
+        if (!mounted) return;
+        setState(() {
+          _favs
+            ..clear()
+            ..addAll(l);
+        });
+      });
+    }
+    const tools = [_Tool.pen, _Tool.hl, _Tool.line];
+    final ti = tools.indexOf(_tool);
+    const icons = [Icons.edit, Icons.highlight, Icons.horizontal_rule];
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ActionChip(
+              avatar: const Icon(Icons.star_border, size: 16),
+              label: const Text('Favori ekle', style: TextStyle(fontSize: 12)),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                if (ti < 0) return;
+                if (_favs.length >= 8) {
+                  _snack('En fazla 8 favori kalem.');
+                  return;
+                }
+                setState(() => _favs.add(FavPen(
+                      ti,
+                      (_toolColor[_tool] ?? Colors.black).toARGB32(),
+                      _sizeIdx,
+                      _wMul,
+                    )));
+                FavStore.save(_favs);
+                _snack('Favori kalem kaydedildi. Silmek için üzerine uzun bas.');
+              },
+            ),
+          ),
+          for (var i = 0; i < _favs.length; i++)
+            GestureDetector(
+              onTap: () {
+                final f = _favs[i];
+                final t = tools[f.tool.clamp(0, 2).toInt()];
+                _setTool(t);
+                setState(() {
+                  _toolColor[t] = Color(f.color);
+                  _sizeIdx = f.size.clamp(0, 2).toInt();
+                  _wMul = f.mul;
+                });
+              },
+              onLongPress: () {
+                setState(() => _favs.removeAt(i));
+                FavStore.save(_favs);
+                _snack('Favori kalem silindi.');
+              },
+              child: Container(
+                width: 34,
+                height: 34,
+                margin: const EdgeInsets.fromLTRB(0, 5, 8, 5),
+                decoration: BoxDecoration(
+                  color: Color(_favs[i].color),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white54, width: 1.5),
+                ),
+                child: Icon(
+                  icons[_favs[i].tool.clamp(0, 2).toInt()],
+                  size: 10.0 + _favs[i].mul * 4 + _favs[i].size * 2,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paletteBtn({void Function(Color)? onPick}) {
+    return GestureDetector(
+      onTap: () async {
+        final cur = _toolColor[_tool] ?? Colors.black;
+        final c = await showColorPalette(context, cur);
+        if (c == null || !mounted) return;
+        if (onPick != null) {
+          onPick(c);
+        } else {
+          setState(() => _toolColor[_tool] = c);
+        }
+      },
+      child: Container(
+        width: 30,
+        height: 30,
+        margin: const EdgeInsets.fromLTRB(4, 7, 8, 7),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const SweepGradient(
+            colors: [Colors.red, Colors.yellow, Colors.green, Colors.cyan, Colors.blue, Colors.purple, Colors.red],
+          ),
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+        child: const Icon(Icons.palette_outlined, size: 16, color: Colors.white),
+      ),
+    );
+  }
+
+  Timer? _tapT;
+  Offset? _lastTapPos;
+  int _lastTapMs = 0;
+
+  void _onTapUp(Offset p) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prev = _lastTapPos;
+    if (prev != null && now - _lastTapMs < 320 && (p - prev).distance < 56) {
+      _tapT?.cancel();
+      _lastTapPos = null;
+      _doubleTapZoom(p);
+      return;
+    }
+    _lastTapPos = p;
+    _lastTapMs = now;
+    _tapT?.cancel();
+    _tapT = Timer(const Duration(milliseconds: 300), () {
+      _lastTapPos = null;
+      if (mounted) _toggleFs();
+    });
+  }
+
+  Future<void> _doubleTapZoom(Offset p) async {
+    try {
+      final dynamic c = _controller;
+      await c.zoomUp(loop: true, zoomCenter: p);
+    } catch (_) {}
+  }
+
+  final Map<int, Offset> _sp = {};
+  double _pinchD = 1;
+  double _pinchA = 0;
+
+  bool _selPinchDown(PointerDownEvent e, int pn, Size size) {
+    if (_aux != 1 ||
+        _sel.isEmpty ||
+        _ptr == null ||
+        _selDrag == null ||
+        _selPage != pn ||
+        _sp.containsKey(e.pointer)) {
+      return false;
+    }
+    _sp[_ptr!] = _lastPx ?? _selDrag!;
+    _sp[e.pointer] = e.localPosition;
+    final l = _sp.values.toList();
+    _pinchD = math.max((l[0] - l[1]).distance, 1.0);
+    _pinchA = (l[1] - l[0]).direction;
+    _pushHist();
+    return true;
+  }
+
+  void _selPinchMove(PointerMoveEvent e, Size size) {
+    _sp[e.pointer] = e.localPosition;
+    if (_sp.length != 2) return;
+    final l = _sp.values.toList();
+    final d = math.max((l[0] - l[1]).distance, 1.0);
+    final a = (l[1] - l[0]).direction;
+    var da = a - _pinchA;
+    while (da > math.pi) {
+      da -= 2 * math.pi;
+    }
+    while (da < -math.pi) {
+      da += 2 * math.pi;
+    }
+    final f = (d / _pinchD).clamp(0.5, 2.0).toDouble();
+    _pinchD = d;
+    _pinchA = a;
+    _selOp(scale: f, rot: da, hist: false);
+  }
+
+  Rect? _barRect(int pn, Size size) {
+    if (_aux != 1 || _sel.isEmpty || _selPage != pn) return null;
+    final box = _selBox();
+    if (box == null) return null;
+    const w = 176.0;
+    const h = 44.0;
+    var top = box.top * size.height - h - 14;
+    if (top < 0) top = box.bottom * size.height + 18;
+    final left = (box.center.dx * size.width - w / 2).clamp(0.0, math.max(0.0, size.width - w)).toDouble();
+    return Rect.fromLTWH(left, top, w, h);
+  }
+
+  bool _barHit(Offset p, int pn, Size size) {
+    final r = _barRect(pn, size);
+    return r != null && r.inflate(4).contains(p);
+  }
+
+  Widget _floatBar(int pn, Size size) {
+    final r = _barRect(pn, size);
+    if (r == null) return const SizedBox.shrink();
+    Widget b(IconData i, String tip, VoidCallback f, {Color? c}) => IconButton(
+          tooltip: tip,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+          icon: Icon(i, size: 20, color: c ?? Colors.white),
+          onPressed: f,
+        );
+    return Positioned(
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      child: Material(
+        color: const Color(0xEE1B1B26),
+        elevation: 6,
+        borderRadius: BorderRadius.circular(22),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            b(Icons.copy, 'Kopyala', _copySel),
+            b(Icons.palette_outlined, 'Renk', () async {
+              final c = await showColorPalette(context, Colors.black);
+              if (c != null && mounted) _recolorSel(c);
+            }),
+            b(Icons.delete_outline, 'Sil', _delSel, c: Colors.redAccent),
+            b(Icons.check, 'Bitti', () {
+              setState(() => _sel.clear());
+              _tick.value++;
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _pDown(PointerDownEvent e, int pn, Size size) {
+    _holdP = null;
+    if (_aux == 1 && _selPinchDown(e, pn, size)) return;
+    if (_aux != 0 && _drawing && size.width > 0 && size.height > 0 && _ptr == null) {
+      _auxDown(e, pn, size);
+      return;
+    }
     if (!_drawing || size.width <= 0 || size.height <= 0 || _ptr != null) {
       // Ikinci parmak: islemi iptal et.
       _cancelLive();
@@ -753,8 +2052,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.pen:
       case _Tool.hl:
       case _Tool.line:
-        final kind = _tool == _Tool.hl ? 1 : (_tool == _Tool.line ? 2 : 0);
-        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool), kind);
+        final kind = _tool == _Tool.hl ? (_tape ? 3 : 1) : (_tool == _Tool.line ? 2 : 0);
+        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind);
       case _Tool.fix:
       case _Tool.redact:
         _liveStart = n;
@@ -772,7 +2071,20 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _pMove(PointerMoveEvent e, Size size) {
+    if (_aux == 1 && _sp.length == 2 && _sp.containsKey(e.pointer)) {
+      _selPinchMove(e, size);
+      return;
+    }
     if (e.pointer != _ptr) return;
+    final hp = e.localPosition;
+    if (_holdP == null || (hp - _holdP!).distance > 8) {
+      _holdP = hp;
+      _holdT = e.timeStamp.inMilliseconds;
+    }
+    if (_aux != 0) {
+      _auxMove(e, size);
+      return;
+    }
     final last = _lastPx;
     // Yakin noktalar atlanir (sayfa koordinatinda): hafif ve akici cizim.
     if (last != null && (e.localPosition - last).distanceSquared < 2.0) return;
@@ -796,9 +2108,68 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _tick.value++;
   }
 
+  bool _isScribble(_BStroke s) {
+    final p = s.pts;
+    if (p.length < 12) return false;
+    double minX = p.first.dx, maxX = minX, minY = p.first.dy, maxY = minY;
+    double path = 0;
+    int rev = 0;
+    int sign = 0;
+    for (int i = 0; i < p.length; i++) {
+      minX = math.min(minX, p[i].dx);
+      maxX = math.max(maxX, p[i].dx);
+      minY = math.min(minY, p[i].dy);
+      maxY = math.max(maxY, p[i].dy);
+      if (i == 0) continue;
+      path += (p[i] - p[i - 1]).distance;
+      final dx = p[i].dx - p[i - 1].dx;
+      if (dx.abs() < 0.002) continue;
+      final sg = dx > 0 ? 1 : -1;
+      if (sign != 0 && sg != sign) rev++;
+      sign = sg;
+    }
+    final w = maxX - minX;
+    final h = maxY - minY;
+    final diag = math.sqrt(w * w + h * h);
+    return rev >= 4 && diag < 0.3 && diag > 0.02 && path > diag * 3.5;
+  }
+
+  bool _scribbleErase(int pn, _BStroke s) {
+    final list = _items[pn];
+    if (list == null || list.isEmpty) return false;
+    double minX = s.pts.first.dx, maxX = minX, minY = s.pts.first.dy, maxY = minY;
+    for (final o in s.pts) {
+      minX = math.min(minX, o.dx);
+      maxX = math.max(maxX, o.dx);
+      minY = math.min(minY, o.dy);
+      maxY = math.max(maxY, o.dy);
+    }
+    final box = Rect.fromLTRB(minX - 0.01, minY - 0.01, maxX + 0.01, maxY + 0.01);
+    bool hits(_Item it) {
+      if (it is! _BStroke) return false;
+      for (final o in it.pts) {
+        if (box.contains(o)) return true;
+      }
+      return false;
+    }
+
+    if (!list.any(hits)) return false;
+    _pushHist();
+    list.removeWhere(hits);
+    return true;
+  }
+
   Future<void> _pUp(PointerUpEvent e) async {
+    if (_sp.containsKey(e.pointer)) {
+      _sp.remove(e.pointer);
+      if (e.pointer != _ptr) return;
+    }
     if (e.pointer != _ptr) return;
     _ptr = null;
+    if (_aux != 0) {
+      _auxUp();
+      return;
+    }
     final pn = _livePage;
     switch (_tool) {
       case _Tool.pen:
@@ -808,6 +2179,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _live = null;
         if (s != null) {
           var fin = s;
+          if (s.kind == 0 && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {
+            final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
+            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
+          }
+          if (_ruler && s.kind == 0 && s.pts.length > 1) {
+            fin = _BStroke([s.pts.first, s.pts.last], s.color, s.widthFrac, 0);
+          }
+          if (_shapeFix && !_ruler && s.kind == 0) {
+            final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
+            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
+          }
           if (s.kind == 2 && s.pts.length >= 2) {
             final a = s.pts.first;
             final b = s.pts.last;
@@ -818,8 +2200,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             fin = _BStroke([a, Offset(b.dx, a.dy)], s.color, s.widthFrac, 2);
           }
-          _pushHist();
-          _items.putIfAbsent(pn, () => []).add(fin);
+          if (_dropOnPostIt(pn, fin)) {
+            _tick.value++;
+            if (mounted) setState(() => _ver++);
+            return;
+          }
+          if (s.kind != 1 && s.kind != 2 && _isScribble(s) && _scribbleErase(pn, s)) {
+            HapticFeedback.heavyImpact();
+          } else {
+            _pushHist();
+            _items.putIfAbsent(pn, () => []).add(fin);
+          }
         }
       case _Tool.fix:
         final r = _liveRect;
@@ -850,6 +2241,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _pCancel(PointerCancelEvent e) {
+    _sp.remove(e.pointer);
     if (e.pointer != _ptr) return;
     _cancelLive();
   }
@@ -961,7 +2353,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   Future<void> _placeText(int pn, Offset p) async {
     final t = await _askText('Metin Ekle', 'Yazılacak metin');
     if (t == null || t.trim().isEmpty) return;
-    final fs = _textFs[_sizeIdx];
+    final fs = _textFs[_sizeIdx] * _wMul;
     final left = p.dx.clamp(0.0, 0.85).toDouble();
     final w = math.min(0.6, 0.98 - left);
     final top = p.dy.clamp(0.0, 0.97).toDouble();
@@ -1003,7 +2395,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   void _eraseAt(int pn, Offset p, Size size) {
     final list = _items[pn];
     if (list == null || list.isEmpty) return;
-    final rad = _eraseR[_sizeIdx] * size.width;
+    final rad = _eraseR[_sizeIdx] * _eraseMul * size.width;
     final out = <_Item>[];
     var changed = false;
     for (final it in list) {
@@ -1070,10 +2462,185 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
   }
 
+  bool _selHit = false;
+  int _selPtrs = 0;
+  Offset? _selDown;
+  int _selMs = 0;
+
+  Rect _selRect(Rect r, Size s) => Rect.fromLTRB(
+        r.left * s.width,
+        r.top * s.height,
+        r.right * s.width,
+        r.bottom * s.height,
+      );
+
+  void _selectAt(int pn, Offset p, Size size) {
+    final list = _items[pn];
+    if (list == null || list.isEmpty) return;
+    final rad = 0.022 * size.width;
+    for (var i = list.length - 1; i >= 0; i--) {
+      final it = list[i];
+      var hit = false;
+      if (it is _BStroke) {
+        hit = _hit(it, p, size, math.max(rad, it.widthFrac * size.width / 2));
+      } else if (it is _BText) {
+        hit = _selRect(it.rect, size).inflate(rad * 0.5).contains(p);
+      } else if (it is _BRedact) {
+        hit = _selRect(it.rect, size).contains(p);
+      }
+      if (hit) {
+        _selHit = true;
+        _editItem(pn, it);
+        return;
+      }
+    }
+  }
+
+  Future<void> _editItem(int pn, _Item it) async {
+    HapticFeedback.selectionClick();
+    String label = 'Çizgi';
+    if (it is _BText) {
+      label = 'Not';
+    } else if (it is _BRedact) {
+      label = 'Karartma';
+    } else if (it is _BStroke) {
+      if (it.kind == 1) label = 'Vurgu';
+      if (it.kind == 2) label = 'Alt çizgi';
+    }
+    final isText = it is _BText;
+    final isRedact = it is _BRedact;
+    final Object? act = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: Theme.of(ctx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 14),
+              if (!isRedact)
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final c in _palette)
+                      GestureDetector(
+                        onTap: () => Navigator.pop(ctx, c),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.black12),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  if (isText)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(ctx, 'edit'),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Düzenle'),
+                      ),
+                    ),
+                  if (isText) const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => Navigator.pop(ctx, 'del'),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Sil'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    final list = _items[pn];
+    if (list == null) return;
+    final idx = list.indexOf(it);
+    if (idx < 0) return;
+    if (act == 'del') {
+      _pushHist();
+      setState(() {
+        list.removeAt(idx);
+        _ver++;
+      });
+      _tick.value++;
+      return;
+    }
+    if (act == 'edit') {
+      final cur = list[idx];
+      if (cur is! _BText) return;
+      final t = await _askText('Notu düzenle', 'Metin', initial: cur.text);
+      if (t == null || t.trim().isEmpty || !mounted) return;
+      final l2 = _items[pn];
+      if (l2 == null) return;
+      final i2 = l2.indexOf(cur);
+      if (i2 < 0) return;
+      final _Item nt = _BText(cur.rect, t.trim(), cur.color, cur.fs, cur.cover, cur.font);
+      _pushHist();
+      setState(() {
+        l2[i2] = nt;
+        _ver++;
+      });
+      _tick.value++;
+      return;
+    }
+    if (act is Color) {
+      final cur = list[idx];
+      _Item? made;
+      if (cur is _BStroke) {
+        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind);
+      } else if (cur is _BText) {
+        made = _BText(cur.rect, cur.text, act, cur.fs, cur.cover, cur.font);
+      }
+      if (made == null) return;
+      final _Item nw = made;
+      _pushHist();
+      setState(() {
+        list[idx] = nw;
+        _ver++;
+      });
+      _tick.value++;
+    }
+  }
+
   List<Widget> _pageOverlays(BuildContext context, Rect pageRect, PdfPage page) {
     final pn = page.pageNumber;
     _pageSz[pn] = Size(page.width, page.height);
     return [
+      Positioned.fill(
+        child: PostItLayer(
+          controller: _postits,
+          page: pn,
+          pageSize: pageRect.size,
+          zoom: () => _controller.value.getMaxScaleOnAxis(),
+          onEdit: (n) {},
+          onMenu: (n) => PostItUi.menu(context, _postits, n),
+        ),
+      ),
       Positioned.fill(
         child: ValueListenableBuilder<int>(
           valueListenable: _tick,
@@ -1093,9 +2660,35 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     _tick,
                   ),
                 ),
+                CustomPaint(painter: _SelPainter(() => _auxPaint(pn), _tick)),
+                if (_aux == 1 && _sel.isNotEmpty && _selPage == pn) _floatBar(pn, size),
               ],
             );
-            if (!_drawing) return IgnorePointer(child: ink);
+            if (!_drawing) {
+              return Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (e) {
+                  _selPtrs++;
+                  _selDown = _selPtrs == 1 ? e.localPosition : null;
+                  _selMs = e.timeStamp.inMilliseconds;
+                },
+                onPointerUp: (e) {
+                  final d = _selDown;
+                  _selPtrs = _selPtrs > 0 ? _selPtrs - 1 : 0;
+                  if (d != null &&
+                      (e.localPosition - d).distance < 10 &&
+                      e.timeStamp.inMilliseconds - _selMs < 250) {
+                    _selectAt(pn, e.localPosition, size);
+                  }
+                  _selDown = null;
+                },
+                onPointerCancel: (_) {
+                  _selPtrs = 0;
+                  _selDown = null;
+                },
+                child: IgnorePointer(child: ink),
+              );
+            }
             return Listener(
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) => _pDown(e, pn, size),
@@ -1126,6 +2719,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // Sonucu dosyaya yazar (yedekli) ve okuyucuyu yeni icerikle yeniler.
   Future<void> _applyBytes(Uint8List out, String done) async {
+    try {
+      File('${widget.file.path}.draft.json').deleteSync();
+    } catch (_) {}
+    if (!_keepSide) await _inkSideClear(widget.file.path);
+    _keepSide = false;
     await PdfService.backupBeforeOverwrite(widget.file);
     final tmp = File('${widget.file.path}.tmp');
     await tmp.writeAsBytes(out, flush: true);
@@ -1260,6 +2858,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return out;
   }
 
+  void _addPostIt(int ci) {
+    final k = _postits.notes.length % 5;
+    _postits.add(PNote(
+      id: '${DateTime.now().microsecondsSinceEpoch}',
+      page: _page.value,
+      fx: 0.29 + k * 0.03,
+      fy: 0.30 + k * 0.03,
+      s: 0.42,
+      ci: ci,
+    ));
+    _snack('Post-it eklendi. Fırçayla üzerine yaz; taşımak için “Kaydır” moduna geç.');
+  }
+
   Future<void> _saveInk() async {
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
@@ -1334,7 +2945,20 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           throw 'Karartma için sayfa görüntüsü alınamadı.';
         }
       }
+      if (_postits.notes.isNotEmpty) {
+        final pb = await PostItUi.burn(widget.file, _postits);
+        if (pb != null) {
+          await PdfService.backupBeforeOverwrite(widget.file);
+          await widget.file.writeAsBytes(pb, flush: true);
+          _postits.clearAll();
+        }
+      }
       final out = await _burn(widget.file.path, inks, txts, reds);
+      if (redRects.isEmpty) {
+        await _inkSideStash(widget.file.path, _items, _editingInk);
+        _keepSide = true;
+      }
+      _editingInk = false;
       await _applyBytes(out, 'Değişiklikler PDF\'e kaydedildi.');
     });
   }
@@ -1364,6 +2988,87 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   Future<void> _menu(String v) async {
     if (v == 'jump') {
       await _jumpDialog();
+      return;
+    }
+    if (v == 'notes') {
+      _notesSheet();
+      return;
+    }
+    if (v == 'editink') {
+      if (_dirty) {
+        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+        return;
+      }
+      final loaded = await _inkSideLoad(widget.file.path);
+      if (loaded == null) {
+        _snack('Düzenlenebilir çizim bulunamadı.');
+        return;
+      }
+      await _busyRun(() async {
+        final baseBytes = await File('${widget.file.path}.base').readAsBytes();
+        _keepSide = true;
+        await _applyBytes(baseBytes, 'Çizimler düzenlenebilir hale getirildi.');
+        if (!mounted) return;
+        setState(() {
+          _items = loaded;
+          _editingInk = true;
+          _tool = _Tool.pen;
+          _nav = false;
+          _ver++;
+        });
+        _tick.value++;
+      });
+      return;
+    }
+    if (v == 'clip') {
+      if (_dirty) {
+        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+        return;
+      }
+      await ClipTool.run(context, widget.file, _page.value - 1);
+      return;
+    }
+    if (v == 'marks') {
+      await ViewerExtras.marks(
+        context,
+        widget.file.path,
+        _page.value,
+        _controller,
+        (p) => _controller.goToPage(pageNumber: p),
+      );
+      return;
+    }
+    if (v == 'notes') {
+      await NotesList.showFile(context, widget.file, widget.title);
+      return;
+    }
+    if (v == 'sticky') {
+      _addPostIt(0);
+      return;
+    }
+    if (v == 'stickyburn') {
+      if (_dirty) {
+        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+        return;
+      }
+      if (_postits.notes.isEmpty) {
+        _snack('Henüz post-it yok.');
+        return;
+      }
+      final burnOut = await PostItUi.burn(widget.file, _postits);
+      if (burnOut != null) {
+        await _applyBytes(burnOut, 'Post-it’ler sayfaya işlendi.');
+        _postits.clearAll();
+      }
+      return;
+    }
+    if (v == 'form') {
+      if (_dirty) {
+        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+        return;
+      }
+      final formOut = await ViewerExtras.fillForm(context, widget.file);
+      if (formOut != null) await _applyBytes(formOut, 'Form kaydedildi.');
       return;
     }
     if (v == 'share') {
@@ -1403,6 +3108,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             ),
           );
           if (out1 != null) await _applyBytes(out1, 'Kırpma uygulandı.');
+        case 'imgplace':
+          if (!mounted) return;
+          final outI = await Navigator.push<Uint8List?>(
+            context,
+            MaterialPageRoute(builder: (_) => ImagePlaceScreen(bytes: base, pageIndex: pIdx)),
+          );
+          if (outI != null) await _applyBytes(outI, 'Resim eklendi.');
         case 'rotate':
           final out2 = await ProViewerOps.rotatePage(base, pIdx, null);
           await _applyBytes(out2, 'Sayfa döndürüldü.');
@@ -1470,14 +3182,22 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             itemCount: n,
             itemBuilder: (context, i) {
-              return GestureDetector(
+              return ValueListenableBuilder<int>(
+                valueListenable: _page,
+                builder: (context, cp, _) => GestureDetector(
                 onTap: () => _go(i + 1),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  margin: EdgeInsets.symmetric(horizontal: 3, vertical: cp == i + 1 ? 0 : 3),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white24),
-                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: cp == i + 1 ? AppTheme.accent(context) : Colors.white24,
+                      width: cp == i + 1 ? 2.5 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(8),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
                       Expanded(
@@ -1496,7 +3216,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     ],
                   ),
                 ),
-              );
+              ));
             },
           ),
         );
@@ -1590,7 +3310,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Widget _header(BuildContext context) {
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer.withValues(alpha: 0.96),
+      color: AppTheme.card(context).withValues(alpha: 0.97),
+      elevation: 6,
+      shadowColor: const Color(0x55402E96),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
@@ -1640,27 +3366,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 'Önizlemeler',
                 () => setState(() => _showStrip = !_showStrip),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Menü',
-                icon: const Icon(Icons.more_vert, size: 22),
-                padding: EdgeInsets.zero,
-                onSelected: _menu,
-                itemBuilder: (_) => [
-                  _mi('jump', Icons.pin_outlined, 'Sayfaya Git'),
-                  const PopupMenuDivider(),
-                  _mi('studio', Icons.grid_view_rounded, 'Sayfa Stüdyosu'),
-                  _mi('crop', Icons.crop, 'Sayfaları Kırp'),
-                  _mi('rotate', Icons.rotate_right, 'Bu Sayfayı Döndür'),
-                  _mi('delete', Icons.delete_outline, 'Bu Sayfayı Sil',
-                      color: Colors.red),
-                  _mi('compress', Icons.compress, 'Sıkıştır'),
-                  const PopupMenuDivider(),
-                  _mi('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)'),
-                  _mi('print', Icons.print_outlined, 'Yazdır'),
-                  _mi('saveas', Icons.save_as_outlined, 'Cihaza Farklı Kaydet'),
-                  _mi('share', Icons.share_outlined, 'Paylaş'),
-                ],
-              ),
+              const SizedBox.shrink(),
               const SizedBox(width: 2),
             ],
           ),
@@ -1676,25 +3382,44 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     VoidCallback? tap, {
     Widget? iconWidget,
   }) {
-    final cs = Theme.of(context).colorScheme;
-    final col = tap == null ? cs.onSurface.withValues(alpha: 0.3) : (on ? cs.primary : cs.onSurface);
-    return InkWell(
-      onTap: tap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    final accent = AppTheme.accent(context);
+    final col = tap == null
+        ? AppTheme.sub(context).withValues(alpha: 0.4)
+        : (on ? accent : AppTheme.text2(context));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: tap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              tap();
+            },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: on ? AppTheme.accentSoft(context) : Colors.transparent,
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            iconWidget ?? Icon(icon, size: 22, color: col),
+            AnimatedScale(
+              scale: on ? 1.12 : 1.0,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              child: iconWidget ?? Icon(icon, size: 22, color: col),
+            ),
             Text(
               label,
               maxLines: 1,
               softWrap: false,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 color: col,
-                fontWeight: on ? FontWeight.bold : FontWeight.normal,
+                fontWeight: on ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
           ],
@@ -1715,151 +3440,80 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
-  Widget _drawBar(BuildContext context) {
+  Widget _drawTop(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isErase = _tool == _Tool.eraser;
-    final isRedact = _tool == _Tool.redact;
-    final usesSize = _tool != _Tool.fix && !isRedact;
-    final cur = _toolColor[_tool];
-    final big = _fileLen > kEditMaxBytes;
     return Material(
-      color: cs.surfaceContainer.withValues(alpha: 0.97),
+      color: cs.surfaceContainer.withValues(alpha: 0.96),
       child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 58,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                children: [
-                  _toolBtn(Icons.edit, 'Kalem', _tool == _Tool.pen,
-                      () => _setTool(_Tool.pen)),
-                  _toolBtn(Icons.highlight, 'Vurgu', _tool == _Tool.hl,
-                      () => _setTool(_Tool.hl)),
-                  _toolBtn(Icons.format_underlined, 'Altı Çiz',
-                      _tool == _Tool.line, () => _setTool(_Tool.line)),
-                  _toolBtn(Icons.edit_note, 'Yazı Düzelt', _tool == _Tool.fix,
-                      () => _setTool(_Tool.fix)),
-                  _toolBtn(Icons.text_fields, 'Metin', _tool == _Tool.text,
-                      () => _setTool(_Tool.text)),
-                  _toolBtn(Icons.hide_source, 'Karart', isRedact,
-                      () => _setTool(_Tool.redact)),
-                  _toolBtn(Icons.cleaning_services_outlined, 'Silgi',
-                      _tool == _Tool.eraser, () => _setTool(_Tool.eraser)),
-                  const SizedBox(width: 6),
-                  _toolBtn(
-                    _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined,
-                    _nav ? 'Çiz' : 'Kaydır',
-                    _nav,
-                    _toggleNav,
-                  ),
-                  _toolBtn(Icons.undo, 'Geri Al', false,
-                      _hist.isEmpty ? null : _undo),
-                  _toolBtn(Icons.redo, 'Yinele', false,
-                      _redo.isEmpty ? null : _redoAct),
-                  _toolBtn(
-                    Icons.check,
-                    'Kaydet',
-                    false,
-                    _saveInk,
-                    iconWidget: Badge(
-                      smallSize: 8,
-                      isLabelVisible: _dirty,
-                      child: Icon(Icons.check, size: 22, color: cs.onSurface),
-                    ),
-                  ),
-                  _toolBtn(Icons.close, 'Kapat', false,
-                      () => _setTool(_Tool.off)),
-                ],
+        bottom: false,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Kapat',
+                icon: const Icon(Icons.close),
+                onPressed: () => _setTool(_Tool.off),
               ),
-            ),
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                children: [
-                  if (isErase) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: const Text('Çizgi Sil',
-                            style: TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        selected: _eraseMode == 0,
-                        onSelected: (_) => setState(() => _eraseMode = 0),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: const Text('Alan Sil',
-                            style: TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        selected: _eraseMode == 1,
-                        onSelected: (_) => setState(() => _eraseMode = 1),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: ActionChip(
-                        label: const Text('Sayfayı Temizle',
-                            style: TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _clearPage,
-                      ),
-                    ),
-                  ] else if (!isRedact)
-                    for (final c in _palette)
-                      GestureDetector(
-                        onTap: () => setState(() => _toolColor[_tool] = c),
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          margin: const EdgeInsets.fromLTRB(0, 8, 8, 8),
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: c == cur ? Colors.white : Colors.white24,
-                              width: c == cur ? 3 : 1,
+              IconButton(
+                tooltip: 'Geri al',
+                icon: const Icon(Icons.undo),
+                onPressed: _hist.isEmpty ? null : _undo,
+              ),
+              IconButton(
+                tooltip: 'Yinele',
+                icon: const Icon(Icons.redo),
+                onPressed: _redo.isEmpty ? null : _redoAct,
+              ),
+              const Spacer(),
+              PopupMenuButton<int>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
+                tooltip: 'Post-it ekle',
+                icon: const Icon(Icons.sticky_note_2_outlined),
+                onSelected: _addPostIt,
+                itemBuilder: (_) => [
+                  for (var i = 0; i < kPaper.length; i++)
+                    PopupMenuItem<int>(
+                      value: i,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: kPaper[i],
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.black26),
                             ),
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Text(kPaperNames[i]),
+                        ],
                       ),
-                  if (usesSize) ...[
-                    const SizedBox(width: 4),
-                    _sizeChip(0, 'İnce'),
-                    _sizeChip(1, 'Orta'),
-                    _sizeChip(2, 'Kalın'),
-                  ],
+                    ),
                 ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-              child: Text(
-                big
-                    ? 'Bu dosya 100 MB üstü: çizimler ekranda görünür ama PDF\'e kaydedilemez.'
-                    : (isRedact
-                        ? 'Gizlenecek yeri sürükle. Kaydedince o sayfa resme çevrilir, yazı geri okunamaz.'
-                        : (_tool == _Tool.fix
-                            ? 'Yazının üzerine dokun veya sürükle: mevcut yazı düzenlenir.'
-                            : (_drawing
-                                ? 'Çizerken sayfa kaymaz. Gezinmek için "Kaydır"a bas.'
-                                : 'Kaydır modu açık: sayfayı gezebilirsin. Çizmek için "Çiz"e bas.'))),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: big ? Colors.orangeAccent : null,
-                      fontSize: 11,
-                    ),
+              TextButton.icon(
+                onPressed: _toggleNav,
+                icon: Icon(
+                  _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined,
+                  size: 18,
+                ),
+                label: Text(_nav ? 'Çiz' : 'Kaydır'),
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              FilledButton.icon(
+                onPressed: _saveInk,
+                icon: Badge(
+                  smallSize: 8,
+                  isLabelVisible: _dirty,
+                  child: const Icon(Icons.check, size: 18),
+                ),
+                label: const Text('Kaydet'),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -1910,7 +3564,31 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             Positioned.fill(
               child: Listener(
                 behavior: HitTestBehavior.translucent,
+                onPointerMove: (e) {
+                  final vt = _vt;
+                  if (vt == null || _drawing) return;
+                  vt.addPosition(e.timeStamp, e.position);
+                  final now = e.timeStamp.inMilliseconds;
+                  if (now - _fbAt < 150) return;
+                  final v = vt.getVelocity().pixelsPerSecond.distance;
+                  int b = _fb;
+                  if (v > 2000) {
+                    b = 2;
+                  } else if (v < 450) {
+                    b = 0;
+                  } else if (_fb == 2 && v < 1600) {
+                    b = 1;
+                  } else if (_fb == 0 && v > 700) {
+                    b = 1;
+                  }
+                  if (b != _fb) {
+                    _fbAt = now;
+                    setState(() => _fb = b);
+                  }
+                },
                 onPointerDown: (e) {
+                  _vt = VelocityTracker.withKind(e.kind);
+                  _vt!.addPosition(e.timeStamp, e.position);
                   _pointers++;
                   _down = _pointers == 1 ? e.position : null;
                   _downMs = e.timeStamp.inMilliseconds;
@@ -1918,11 +3596,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 onPointerUp: (e) {
                   final d = _down;
                   _pointers = _pointers > 0 ? _pointers - 1 : 0;
+                  final selHit = _selHit;
+                  _selHit = false;
                   if (!_drawing &&
+                      !selHit &&
+                      !PostItHub.busy &&
                       d != null &&
                       (e.position - d).distance < 12 &&
                       e.timeStamp.inMilliseconds - _downMs < 250) {
-                    _toggleFs();
+                    _onTapUp(e.localPosition);
                   }
                   _down = null;
                 },
@@ -1935,11 +3617,21 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   key: ValueKey(_rev),
                   controller: _controller,
                   params: PdfViewerParams(
+                    onViewerReady: (doc, c) async {
+                      if (_resumed) return;
+                      _resumed = true;
+                      final m = await _resumeF;
+                      if (m == null || m.length != 16) return;
+                      await Future.delayed(const Duration(milliseconds: 300));
+                      try {
+                        await c.goTo(Matrix4.fromList(m), duration: Duration.zero);
+                      } catch (_) {}
+                    },
                     onPageChanged: _onPage,
                     calculateInitialPageNumber: (doc, c) =>
                         math.min(_page.value, doc.pages.length),
                     // Yuksek deger = parmak birakildiktan sonra daha uzun suzulme.
-                    interactionEndFrictionCoefficient: 0.008,
+                    interactionEndFrictionCoefficient: ((_fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06)) * AppSettings.scrollMul).clamp(0.01, 0.9).toDouble(),
                     verticalCacheExtent: 2.0,
                     horizontalCacheExtent: 1.0,
                     maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
@@ -1947,6 +3639,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     scaleEnabled: !_drawing,
                     pageOverlaysBuilder: _pageOverlays,
                     pagePaintCallbacks: [
+                      _currentMatchOutline,
                       (canvas, pageRect, page) =>
                           _searcher.pageTextMatchPaintCallback(
                               canvas, pageRect, page),
@@ -1968,7 +3661,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   child: AnimatedOpacity(
                     opacity: _fs ? 0.0 : 1.0,
                     duration: dur,
-                    child: _searchOpen ? _searchBar(context) : _header(context),
+                    child: _searchOpen
+                        ? _searchBar(context)
+                        : (_tool != _Tool.off
+                            ? _drawTop(context)
+                            : _header(context)),
                   ),
                 ),
               ),
@@ -1988,7 +3685,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       opacity: _fs ? 0.0 : 1.0,
                       duration: dur,
                       child: showBar
-                          ? _drawBar(context)
+                          ? const SizedBox.shrink()
                           : Material(
                               color: Theme.of(context)
                                   .colorScheme
@@ -2000,6 +3697,44 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   ),
                 ),
               ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 18 + MediaQuery.of(context).padding.bottom,
+              child: IgnorePointer(
+                child: Center(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _scrolling,
+                    builder: (c, sc, _) => AnimatedOpacity(
+                      opacity: (sc && _fs) ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _page,
+                        builder: (c2, p, _) => ValueListenableBuilder<int>(
+                          valueListenable: _total,
+                          builder: (c3, t, _) => Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.62),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              t > 0 ? '$p / $t' : '$p',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             if (_busy)
               Positioned.fill(
                 child: Container(

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,12 +12,16 @@ import 'package:share_plus/share_plus.dart';
 import 'package:signature/signature.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
-import 'app_main.dart' show AppShell;
+import 'app_main.dart' show AppShell, PdfMasterShellApp;
 import 'tools_screen.dart' show TrashService;
+
+final GlobalKey<ScaffoldMessengerState> pdfMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<NavigatorState> pdfNavKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PdfMasterApp());
+  runApp(const PdfMasterShellApp());
 }
 
 class PdfMasterApp extends StatelessWidget {
@@ -46,6 +51,8 @@ class PdfMasterApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
+      scaffoldMessengerKey: pdfMessengerKey,
+      navigatorKey: pdfNavKey,
       home: const AppShell(),
     );
   }
@@ -89,11 +96,124 @@ class PdfService {
       clean = '$clean.pdf';
     }
     final file = File('${dir.path}/$clean');
+    await backupBeforeOverwrite(file);
     await file.writeAsBytes(bytes, flush: true);
+    _announceSaved(file);
     return file;
   }
 
+  static void _announceSaved(File file) {
+    final m = pdfMessengerKey.currentState;
+    if (m == null) return;
+    final name = file.path.split('/').last;
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 9),
+        content: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Kaydedildi: $name',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              onPressed: () => _renameAfterSave(file),
+              child: const Text('Ad Değiştir'),
+            ),
+          ],
+        ),
+        action: SnackBarAction(
+          label: 'Paylaş',
+          onPressed: () {
+            SharePlus.instance.share(
+              ShareParams(files: [XFile(file.path)], subject: name),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static Future<void> _renameAfterSave(File file) async {
+    final ctx = pdfNavKey.currentContext;
+    if (ctx == null) return;
+    pdfMessengerKey.currentState?.hideCurrentSnackBar();
+    final oldName = file.path.split('/').last.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final ctrl = TextEditingController(text: oldName);
+    final name = await showDialog<String>(
+      context: ctx,
+      builder: (dctx) => AlertDialog(
+        title: const Text('Ad Değiştir'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Yeni dosya adı',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(dctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dctx),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dctx, ctrl.text),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    final n = (name ?? '').trim();
+    if (n.isEmpty || n == oldName) return;
+    try {
+      final renamed = await renameSavedPdf(file, n);
+      pdfMessengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('Yeni ad: ${renamed.path.split('/').last}')),
+      );
+    } catch (e) {
+      pdfMessengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('Ad değiştirilemedi: $e')),
+      );
+    }
+  }
+
+  static String backupPathFor(File f) {
+    final name = f.path.split('/').last;
+    return '${f.parent.parent.path}/pdf_backups/$name';
+  }
+
+  static Future<void> backupBeforeOverwrite(File f) async {
+    try {
+      if (!await f.exists()) return;
+      if (await f.length() > 100 * 1024 * 1024) return;
+      final b = File(backupPathFor(f));
+      await b.parent.create(recursive: true);
+      await f.copy(b.path);
+    } catch (_) {}
+  }
+
+  // Dosya ile yedegin yerini degistirir (tekrar basinca geri doner).
+  static Future<bool> restoreBackup(File f) async {
+    try {
+      final b = File(backupPathFor(f));
+      if (!await b.exists()) return false;
+      final keep = '${b.path}.new';
+      await f.copy(keep);
+      await b.copy(f.path);
+      await File(keep).rename(b.path);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> overwriteFile(File file, Uint8List bytes) async {
+    await backupBeforeOverwrite(file);
     await file.writeAsBytes(bytes, flush: true);
   }
 
@@ -259,7 +379,7 @@ class PdfService {
     return bytes;
   }
 
-  static Future<Uint8List> imagesToPdf(List<Uint8List> imagesBytes) async {
+  static Future<Uint8List> imagesToPdfSync(List<Uint8List> imagesBytes) async {
     final document = sfpdf.PdfDocument();
     for (final imgBytes in imagesBytes) {
       final bitmap = sfpdf.PdfBitmap(imgBytes);
@@ -296,7 +416,7 @@ class PdfService {
     return bytes;
   }
 
-  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) async {
+  static Future<Uint8List> mergePdfsSync(List<Uint8List> pdfBytesList) async {
     final newDoc = sfpdf.PdfDocument();
     sfpdf.PdfSection? section;
 
@@ -324,7 +444,7 @@ class PdfService {
     return bytes;
   }
 
-  static Future<Uint8List> splitOrExtractPages({
+  static Future<Uint8List> splitOrExtractPagesSync({
     required Uint8List bytes,
     required int startPage,
     required int endPage,
@@ -493,7 +613,7 @@ class PdfService {
     return outBytes;
   }
 
-  static Future<String> extractText(
+  static Future<String> extractTextSync(
     Uint8List bytes, {
     String? password,
   }) async {
@@ -503,7 +623,7 @@ class PdfService {
     return extracted;
   }
 
-  static Future<Uint8List> protectWithPassword({
+  static Future<Uint8List> protectWithPasswordSync({
     required Uint8List bytes,
     required String newPassword,
     String? currentPassword,
@@ -521,7 +641,7 @@ class PdfService {
     return outBytes;
   }
 
-  static Future<Uint8List> removePassword({
+  static Future<Uint8List> removePasswordSync({
     required Uint8List bytes,
     required String currentPassword,
   }) async {
@@ -534,7 +654,7 @@ class PdfService {
     return outBytes;
   }
 
-  static Future<Uint8List> compressPdf(
+  static Future<Uint8List> compressPdfSync(
     Uint8List bytes, {
     String? password,
   }) async {
@@ -545,6 +665,54 @@ class PdfService {
     doc.dispose();
     return outBytes;
   }
+
+  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) =>
+      Isolate.run(() => mergePdfsSync(pdfBytesList));
+
+  static Future<Uint8List> splitOrExtractPages({
+    required Uint8List bytes,
+    required int startPage,
+    required int endPage,
+    String? password,
+  }) =>
+      Isolate.run(
+        () => splitOrExtractPagesSync(
+          bytes: bytes,
+          startPage: startPage,
+          endPage: endPage,
+          password: password,
+        ),
+      );
+
+  static Future<Uint8List> compressPdf(Uint8List bytes, {String? password}) =>
+      Isolate.run(() => compressPdfSync(bytes, password: password));
+
+  static Future<Uint8List> protectWithPassword({
+    required Uint8List bytes,
+    required String newPassword,
+    String? currentPassword,
+  }) =>
+      Isolate.run(
+        () => protectWithPasswordSync(
+          bytes: bytes,
+          newPassword: newPassword,
+          currentPassword: currentPassword,
+        ),
+      );
+
+  static Future<Uint8List> removePassword({
+    required Uint8List bytes,
+    required String currentPassword,
+  }) =>
+      Isolate.run(
+        () => removePasswordSync(bytes: bytes, currentPassword: currentPassword),
+      );
+
+  static Future<String> extractText(Uint8List bytes, {String? password}) =>
+      Isolate.run(() => extractTextSync(bytes, password: password));
+
+  static Future<Uint8List> imagesToPdf(List<Uint8List> imagesBytes) =>
+      Isolate.run(() => imagesToPdfSync(imagesBytes));
 
   static Future<void> printPdf(Uint8List bytes, String title) async {
     await Printing.layoutPdf(
@@ -591,6 +759,7 @@ class SignaturePadDialog extends StatefulWidget {
 
 class _SignaturePadDialogState extends State<SignaturePadDialog> {
   Color _penColor = Colors.black;
+  double _w = 3.5;
   late SignatureController _controller;
 
   @override
@@ -610,7 +779,21 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
       _penColor = color;
       _controller = SignatureController(
         points: existingPoints,
-        penStrokeWidth: 3.5,
+        penStrokeWidth: _w,
+        penColor: _penColor,
+        exportBackgroundColor: Colors.transparent,
+      );
+    });
+  }
+
+  void _setWidth(double v) {
+    final existingPoints = _controller.points;
+    _controller.dispose();
+    setState(() {
+      _w = v;
+      _controller = SignatureController(
+        points: existingPoints,
+        penStrokeWidth: _w,
         penColor: _penColor,
         exportBackgroundColor: Colors.transparent,
       );
@@ -626,7 +809,8 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Imza Ciz'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      title: const Text('İmza Çiz'),
       content: SizedBox(
         width: double.maxFinite,
         child: Column(
@@ -652,21 +836,52 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
                   selected: _penColor == Colors.red.shade700,
                   onTap: () => _changeColor(Colors.red.shade700),
                 ),
+                const SizedBox(width: 12),
+                _ColorDot(
+                  color: Colors.blue.shade700,
+                  selected: _penColor == Colors.blue.shade700,
+                  onTap: () => _changeColor(Colors.blue.shade700),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.edit_outlined, size: 18),
+                Expanded(
+                  child: Slider(
+                    value: _w,
+                    min: 1.5,
+                    max: 7,
+                    onChanged: _setWidth,
+                  ),
+                ),
+              ],
+            ),
             Container(
               height: 200,
               decoration: BoxDecoration(
                 color: Colors.grey.shade100,
                 border: Border.all(color: Colors.grey.shade400),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(22),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Signature(
-                  controller: _controller,
-                  backgroundColor: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(22),
+                child: Stack(
+                  children: [
+                    Signature(
+                      controller: _controller,
+                      backgroundColor: Colors.grey.shade100,
+                    ),
+                    Positioned(
+                      left: 18,
+                      right: 18,
+                      bottom: 48,
+                      child: IgnorePointer(
+                        child: Container(height: 1.2, color: Colors.black26),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -686,13 +901,13 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Iptal'),
+          child: const Text('İptal'),
         ),
         FilledButton(
           onPressed: () async {
             if (_controller.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Lutfen once imza cizin.')),
+                const SnackBar(content: Text('Lütfen önce imza çizin.')),
               );
               return;
             }
@@ -723,9 +938,11 @@ class _ColorDot extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutBack,
+        width: selected ? 36 : 28,
+        height: selected ? 36 : 28,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,

@@ -1,3 +1,4 @@
+import 'app_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,8 +8,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
+import 'big_viewer.dart';
 import 'main.dart' show PdfService;
 import 'page_editor.dart' show PenEditorScreen, TextFixScreen;
+import 'crop_screen.dart' show CropScreen;
 import 'pro_tools.dart' show ProPageOrganizerScreen;
 import 'pro_viewer_ops.dart';
 
@@ -31,6 +34,7 @@ class ProPdfViewerScreen extends StatefulWidget {
   final String title;
   final File? sourceFile;
   final File? displayFile;
+  final bool forceEditor;
 
   const ProPdfViewerScreen({
     super.key,
@@ -38,6 +42,7 @@ class ProPdfViewerScreen extends StatefulWidget {
     required this.title,
     this.sourceFile,
     this.displayFile,
+    this.forceEditor = false,
   });
 
   @override
@@ -71,6 +76,8 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   String? _knownPassword;
 
   int _viewerRevision = 0;
+  File? _bigFile;
+  bool _fs = false;
   bool _isDarkPdfMode = false;
   bool _isSinglePageMode = false;
   bool _isSearching = false;
@@ -93,6 +100,12 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     _sourceFile = widget.sourceFile;
     _pdfBytes = widget.initialBytes;
     _activeDisplayFile = widget.sourceFile ?? widget.displayFile;
+    try {
+      final bf = _activeDisplayFile;
+      if (!widget.forceEditor && bf != null && bf.lengthSync() > kBigPdfBytes) {
+        _bigFile = bf;
+      }
+    } catch (_) {}
     if (_activeDisplayFile == null &&
         _pdfBytes != null &&
         _pdfBytes!.length > 512 * 1024) {
@@ -110,6 +123,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     _pageNotifier.dispose();
     _totalNotifier.dispose();
     _deleteTempQuiet(_tempViewFile);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -267,6 +281,10 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   }
 
   Future<void> _handlePageTap(PdfGestureDetails details) async {
+    if (_activeTool == _ProTool.none) {
+      _toggleFs();
+      return;
+    }
     final pIdx = details.pageNumber - 1;
     final pos = details.pagePosition;
 
@@ -459,6 +477,36 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     }
   }
 
+  Future<void> _openCropEditor() async {
+    _setTool(_ProTool.none);
+    setState(() => _isBusy = true);
+    Uint8List base;
+    try {
+      base = await _ensureBytes();
+    } catch (e) {
+      if (mounted) setState(() => _isBusy = false);
+      _showSnack('Hata: $e');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _isBusy = false);
+    final pageNum = _pageNotifier.value;
+    final out = await Navigator.push<Uint8List?>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CropScreen(
+          bytes: base,
+          pageIndex: (pageNum - 1).clamp(0, 9999).toInt(),
+          password: _knownPassword,
+        ),
+      ),
+    );
+    if (out != null && mounted) {
+      await _reloadViewerWith(out, targetPage: pageNum);
+      _showSnack('Kırpma uygulandı.');
+    }
+  }
+
   Future<void> _openPageStudio() async {
     setState(() => _isBusy = true);
     Uint8List base;
@@ -485,6 +533,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     try {
       final latest = await _ensureBytes();
       if (_sourceFile != null) {
+        await PdfService.backupBeforeOverwrite(_sourceFile!);
         final tmp = File('${_sourceFile!.path}.tmp');
         await tmp.writeAsBytes(latest, flush: true);
         await tmp.rename(_sourceFile!.path);
@@ -616,6 +665,26 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     );
   }
 
+  Future<void> _compressCurrentPdf() async {
+    final res = await _runBytesOp((base, pass) async {
+      final comp = await PdfService.compressPdf(base, password: pass);
+      return (before: base.length, bytes: comp);
+    });
+    if (res != null) {
+      final beforeKb = (res.before / 1024).toStringAsFixed(1);
+      final afterKb = (res.bytes.length / 1024).toStringAsFixed(1);
+      await _reloadViewerWith(res.bytes, targetPage: _pageNotifier.value);
+      _showSnack('Optimize edildi: $beforeKb KB -> $afterKb KB');
+    }
+  }
+
+  void _toggleFs() {
+    setState(() => _fs = !_fs);
+    SystemChrome.setEnabledSystemUIMode(
+      _fs ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
   Future<void> _jumpToPageDialog() async {
     final tot = _totalNotifier.value;
     final input = await ProViewerDialogs.askText(
@@ -719,6 +788,30 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final big = _bigFile;
+    if (big != null) {
+      var canEdit = false;
+      try {
+        canEdit = big.lengthSync() <= kEditMaxBytes;
+      } catch (_) {}
+      return BigPdfViewerScreen(
+        file: big,
+        title: _fileName,
+        onEdit: canEdit
+            ? () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProPdfViewerScreen(
+                      title: _fileName,
+                      sourceFile: _sourceFile,
+                      displayFile: big,
+                      forceEditor: true,
+                    ),
+                  ),
+                )
+            : null,
+      );
+    }
     Widget viewer = RepaintBoundary(
       child: KeyedSubtree(
         key: ValueKey(_viewerRevision),
@@ -730,7 +823,20 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: IgnorePointer(
+          ignoring: _fs,
+          child: AnimatedSlide(
+            offset: _fs ? const Offset(0, -1.3) : Offset.zero,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeInOutCubic,
+            child: AnimatedOpacity(
+              opacity: _fs ? 0.0 : 1.0,
+              duration: const Duration(milliseconds: 260),
+              child: AppBar(
         title: _isSearching
             ? TextField(
                 controller: _searchController,
@@ -747,7 +853,8 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 children: [
                   Text(
                     _fileName,
-                    style: const TextStyle(fontSize: 16),
+                    style: const TextStyle(fontSize: 14),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   ValueListenableBuilder<int>(
@@ -808,17 +915,12 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
               ),
             ),
             IconButton(
-              tooltip: 'Gece Modu',
-              icon: Icon(_isDarkPdfMode ? Icons.light_mode : Icons.dark_mode),
-              onPressed: () =>
-                  setState(() => _isDarkPdfMode = !_isDarkPdfMode),
-            ),
-            IconButton(
               tooltip: 'Kaydet',
               icon: const Icon(Icons.save),
               onPressed: _saveToLibrary,
             ),
             PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
               onSelected: (value) async {
                 switch (value) {
                   case 'studio':
@@ -831,6 +933,8 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                     await _jumpToPageDialog();
                   case 'rotate':
                     await _rotateCurrentPage();
+                  case 'crop':
+                    await _openCropEditor();
                   case 'delete_page':
                     await _deleteCurrentPage();
                   case 'split':
@@ -869,6 +973,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 _menuRow('jump', Icons.pin_outlined, 'Sayfaya Git'),
                 const PopupMenuDivider(),
                 _menuRow('rotate', Icons.rotate_right, 'Bu Sayfayı 90° Döndür'),
+                _menuRow('crop', Icons.crop, 'Sayfaları Kırp'),
                 _menuRow('delete_page', Icons.delete_outline, 'Bu Sayfayı Sil',
                     color: Colors.red),
                 _menuRow(
@@ -892,10 +997,16 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
           ],
         ],
       ),
+            ),
+          ),
+        ),
+      ),
       body: Stack(
         children: [
           Column(
             children: [
+              if (_activeBannerText != null || _selectedAnnotation != null)
+                SizedBox(height: kToolbarHeight + MediaQuery.of(context).padding.top),
               if (_activeBannerText != null)
                 MaterialBanner(
                   backgroundColor:
@@ -942,12 +1053,24 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: IgnorePointer(
+        ignoring: _fs,
+        child: AnimatedSlide(
+          offset: _fs ? const Offset(0, 1.3) : Offset.zero,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeInOutCubic,
+          child: AnimatedOpacity(
+            opacity: _fs ? 0.0 : 1.0,
+            duration: const Duration(milliseconds: 260),
+            child: SafeArea(
         child: Container(
           height: 64,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            border: Border(top: BorderSide(color: Colors.grey.shade300)),
+            color: AppTheme.card(context),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppTheme.line(context)),
+            boxShadow: AppTheme.isDark(context) ? null : const [AppTheme.shadow],
           ),
           child: ListView(
             scrollDirection: Axis.horizontal,
@@ -958,12 +1081,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
                 label: 'Gezin',
                 active: _activeTool == _ProTool.none,
                 onTap: () => _setTool(_ProTool.none),
-              ),
-              _ProToolBtn(
-                icon: Icons.gesture,
-                label: 'Kalem',
-                active: false,
-                onTap: _openPenEditor,
               ),
               _ProToolBtn(
                 icon: Icons.edit_note,
@@ -1065,6 +1182,9 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
           ),
         ),
       ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1084,28 +1204,33 @@ class _ProToolBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurface;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: color,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
+    final color = active ? AppTheme.accent(context) : AppTheme.text2(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: active ? AppTheme.accentSoft(context) : Colors.transparent,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: color,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

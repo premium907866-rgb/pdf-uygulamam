@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'app_theme.dart';
 import 'color_palette.dart' show showColorPalette;
 import 'doc_pro_export.dart';
 import 'main.dart' show PdfService;
@@ -162,18 +164,89 @@ class _DocProScreenState extends State<DocProScreen> {
       }
     } else {
       if (!mounted) return;
-      final t = await showDialog<_Tpl>(
+      final t = await showModalBottomSheet<_Tpl>(
         context: context,
-        barrierDismissible: false,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('Şablon seç'),
-          children: [
-            for (final t in _templates)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, t),
-                child: Row(children: [Icon(t.icon), const SizedBox(width: 12), Text(t.name)]),
-              ),
-          ],
+        isDismissible: false,
+        enableDrag: false,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Şablon seç',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                const SizedBox(height: 4),
+                Text('Boş bir belgeyle de başlayabilirsin.',
+                    style: TextStyle(color: AppTheme.sub(ctx))),
+                const SizedBox(height: 14),
+                GridView.count(
+                  crossAxisCount: 3,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.95,
+                  children: [
+                    for (var i = 0; i < _templates.length; i++)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: Duration(milliseconds: 300 + i * 60),
+                        curve: Curves.easeOutBack,
+                        builder: (c, v, ch) => Opacity(
+                          opacity: v.clamp(0.0, 1.0).toDouble(),
+                          child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch),
+                        ),
+                        child: GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.pop(ctx, _templates[i]);
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.card(ctx),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppTheme.line(ctx)),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accentSoft(ctx),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(_templates[i].icon, color: AppTheme.accent(ctx)),
+                                ),
+                                const SizedBox(height: 8),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                  child: Text(
+                                    _templates[i].name,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.text2(ctx),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       );
       final tpl = t ?? _templates.first;
@@ -268,6 +341,7 @@ class _DocProScreenState extends State<DocProScreen> {
   Future<void> _export() async {
     _sync();
     final c = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -335,7 +409,7 @@ class _DocProScreenState extends State<DocProScreen> {
                 Expanded(
                   child: Container(
                     margin: const EdgeInsets.all(1),
-                    decoration: BoxDecoration(border: Border.all(color: Colors.white24), color: r == 0 ? Colors.white10 : null),
+                    decoration: BoxDecoration(border: Border.all(color: AppTheme.line(context)), color: r == 0 ? AppTheme.accentSoft(context) : null),
                     child: TextField(
                       controller: tc[r][k],
                       maxLines: null,
@@ -401,7 +475,7 @@ class _DocProScreenState extends State<DocProScreen> {
     return Card(
       key: ObjectKey(b),
       margin: const EdgeInsets.only(bottom: 8),
-      color: _focus == i ? Colors.white.withValues(alpha: 0.10) : null,
+      color: _focus == i ? AppTheme.accentSoft(context) : AppTheme.card(context),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 2, 4),
         child: Row(
@@ -409,6 +483,7 @@ class _DocProScreenState extends State<DocProScreen> {
           children: [
             Expanded(child: content),
             PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
               icon: const Icon(Icons.more_vert, size: 20),
               onSelected: (v) => setState(() {
                 if (v == 'up' && i > 0) {
@@ -453,7 +528,7 @@ class _DocProScreenState extends State<DocProScreen> {
     if (b == null || b.type == 'img' || b.type == 'hr' || b.type == 'table') return const SizedBox.shrink();
     Widget btn(IconData i, bool on, VoidCallback f) => IconButton(
           visualDensity: VisualDensity.compact,
-          icon: Icon(i, size: 22, color: on ? Theme.of(context).colorScheme.primary : Colors.white),
+          icon: Icon(i, size: 22, color: on ? AppTheme.accent(context) : AppTheme.text2(context)),
           onPressed: () {
             setState(f);
             _changed();
@@ -475,7 +550,7 @@ class _DocProScreenState extends State<DocProScreen> {
           btn(Icons.text_increase, false, () => b.scale = (b.scale * 1.1).clamp(0.6, 2.5).toDouble()),
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.format_color_text, size: 22, color: b.color ?? Colors.white),
+            icon: Icon(Icons.format_color_text, size: 22, color: b.color ?? AppTheme.text2(context)),
             onPressed: () async {
               final c = await showColorPalette(context, b.color ?? Colors.black);
               if (c != null) {
@@ -537,7 +612,13 @@ class _DocProScreenState extends State<DocProScreen> {
             ),
           ),
           Material(
-            color: Theme.of(context).colorScheme.surfaceContainer,
+            color: AppTheme.card(context),
+            elevation: 12,
+            shadowColor: const Color(0x66402E96),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
               child: Column(

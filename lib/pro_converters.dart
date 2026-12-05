@@ -1,3 +1,4 @@
+import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'docx_utils.dart';
+import 'convert_extra.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 
@@ -36,9 +38,10 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           content: Row(
             children: [
-              const CircularProgressIndicator(),
+              const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 3, strokeCap: StrokeCap.round)),
               const SizedBox(width: 16),
               Expanded(child: Text(message)),
             ],
@@ -351,14 +354,30 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
   }
 
   Widget _tile(IconData icon, String label, Color color, VoidCallback onTap) {
+    ToolRegistry.reg(icon, label, color, onTap);
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         child: Column(
           children: [
-            CircleAvatar(radius: 26, backgroundColor: color.withValues(alpha: 0.15), child: Icon(icon, color: color)),
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(19),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0.10)],
+                ),
+              ),
+              child: Icon(icon, color: color, size: 26),
+            ),
             const SizedBox(height: 6),
             Text(label, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
           ],
@@ -376,7 +395,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           padding: const EdgeInsets.only(top: 16, bottom: 8),
           child: Row(
             children: [
-              Text('Gelişmiş Dönüştürücüler', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Text('Ek Dönüştürücüler', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -397,6 +416,9 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
             _tile(Icons.slideshow_outlined, 'PowerPoint → PDF', Colors.deepOrange, _pptxToPdf),
             _tile(Icons.code_outlined, 'HTML/MD → PDF', Colors.indigo, _htmlMdToPdf),
             _tile(Icons.verified_outlined, 'PDF → PDF/A', Colors.blueGrey.shade700, _pdfToPdfA),
+            _tile(Icons.slideshow, 'PDF → PowerPoint', Colors.orange.shade800, () => ConvertExtra.pdfToPptx(context)),
+            _tile(Icons.table_view, 'PDF → Excel (.xlsx)', Colors.green.shade800, () => ConvertExtra.pdfToXlsx(context)),
+            _tile(Icons.image_outlined, 'PDF → JPG', Colors.pink.shade400, () => ConvertExtra.pdfToJpg(context)),
           ],
         ),
       ],

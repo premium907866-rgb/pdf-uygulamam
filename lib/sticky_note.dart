@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show rootBundle, HapticFeedback;
 import 'package:printing/printing.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
@@ -27,8 +27,11 @@ const _colors = [
   Color(0xFFF8BBD0), // pembe
   Color(0xFFC8E6C9), // yesil
   Color(0xFFBBDEFB), // mavi
+  Color(0xFFFFCC80), // turuncu
+  Color(0xFFD1C4E9), // mor
+  Color(0xFFE0E0E0), // gri
 ];
-const _colorNames = ['Sarı', 'Beyaz', 'Bej', 'Pembe', 'Yeşil', 'Mavi'];
+const _colorNames = ['Sarı', 'Beyaz', 'Bej', 'Pembe', 'Yeşil', 'Mavi', 'Turuncu', 'Mor', 'Gri'];
 
 class _N {
   String text;
@@ -102,6 +105,7 @@ class _NoteEditorState extends State<_NoteEditor> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           title: Text(n == null ? 'Yeni not' : 'Notu düzenle'),
           content: SingleChildScrollView(
             child: Column(
@@ -114,24 +118,34 @@ class _NoteEditorState extends State<_NoteEditor> {
                   autofocus: true,
                   decoration: const InputDecoration(
                     hintText: 'Notunu yaz',
-                    border: OutlineInputBorder(),
+                    filled: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(18)),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 10,
+                  runSpacing: 10,
                   children: [
                     for (var i = 0; i < _colors.length; i++)
                       GestureDetector(
-                        onTap: () => setS(() => ci = i),
-                        child: Container(
-                          width: 34,
-                          height: 34,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setS(() => ci = i);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutBack,
+                          width: ci == i ? 42 : 34,
+                          height: ci == i ? 42 : 34,
                           decoration: BoxDecoration(
                             color: _colors[i],
-                            borderRadius: BorderRadius.circular(4),
+                            shape: BoxShape.circle,
                             border: Border.all(
-                              color: ci == i ? Colors.deepPurple : Colors.grey,
+                              color: ci == i ? const Color(0xFF6D4AFF) : Colors.black12,
                               width: ci == i ? 3 : 1,
                             ),
                           ),
@@ -277,8 +291,8 @@ class _NoteEditorState extends State<_NoteEditor> {
           decoration: BoxDecoration(
             color: _colors[n.ci],
             border: Border.all(color: Colors.black26, width: 0.6),
-            boxShadow: const [
-              BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(2, 2)),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 12, offset: const Offset(0, 5)),
             ],
           ),
           child: ClipRect(

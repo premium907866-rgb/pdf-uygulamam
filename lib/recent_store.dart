@@ -160,6 +160,36 @@ class RecentStore {
     return dst;
   }
 
+  // Tek kaydi gecmisten siler (kutuphane dosyasi silinmez; kopya ise kopya silinir).
+  static Future<void> remove(String path) async {
+    try {
+      final list = await _read();
+      list.removeWhere((e) => e.path == path);
+      await _write(list);
+      final rdir = (await _dir()).path;
+      if (path.startsWith(rdir)) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> clearAll() async {
+    try {
+      final list = await _read();
+      final rdir = (await _dir()).path;
+      for (final e in list) {
+        if (e.path.startsWith(rdir)) {
+          try {
+            await File(e.path).delete();
+          } catch (_) {}
+        }
+      }
+      await _write([]);
+    } catch (_) {}
+  }
+
   // Acilan dosyayi listenin basina yazar.
   static Future<void> add(String path, String name) async {
     try {

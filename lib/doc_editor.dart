@@ -64,6 +64,7 @@ class _DocEditorScreenState extends State<DocEditorScreen> {
 
   Future<void> _export() async {
     final c = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -138,6 +139,7 @@ class _DocEditorScreenState extends State<DocEditorScreen> {
                     ),
             ),
             PopupMenuButton<String>(
+popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
               icon: const Icon(Icons.more_vert, size: 20),
               onSelected: (v) => setState(() {
                 if (v == 'up' && i > 0) {

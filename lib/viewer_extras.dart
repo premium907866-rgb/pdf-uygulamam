@@ -43,6 +43,7 @@ class ViewerExtras {
     var marks = await ResumeStore.marks(path);
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
@@ -233,7 +234,7 @@ class _FormFillScreenState extends State<FormFillScreen> {
           } else if (f is sf.PdfCheckBoxField) {
             final e = _Fld(i, name, 'check');
             try {
-              e.checked = f.checked == true;
+              final dynamic dc = f; e.checked = dc.isChecked == true;
             } catch (_) {}
             _fields.add(e);
           } else if (f is sf.PdfRadioButtonListField ||
@@ -295,7 +296,7 @@ class _FormFillScreenState extends State<FormFillScreen> {
               }
               f.text = t;
             } else if (e.kind == 'check') {
-              f.checked = e.checked;
+              f.isChecked = e.checked;
             } else if (e.sel >= 0) {
               f.selectedIndex = e.sel;
             }

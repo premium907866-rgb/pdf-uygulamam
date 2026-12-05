@@ -10,6 +10,7 @@ class ExportSheet {
   static Future<void> show(BuildContext context, File pdf, String name) async {
     int dpi = 150;
     final choice = await showModalBottomSheet<String>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       backgroundColor: const Color(0xFF16181F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),

@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show HapticFeedback, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
@@ -401,14 +401,74 @@ class _NoteView extends StatefulWidget {
 }
 
 class _NoteViewState extends State<_NoteView> {
+  final Map<int, Offset> _pp = {};
+  int _hp = -1; // koseden boyutlandiran parmak
   double _s0 = 0.4;
   double _r0 = 0;
+  double _d0 = 1;
+  double _a0 = 0;
 
   PNote get n => widget.n;
 
   double _z() {
     final z = widget.zoom();
     return z <= 0 ? 1.0 : z;
+  }
+
+  void _start2() {
+    final l = _pp.values.take(2).toList();
+    _d0 = math.max((l[0] - l[1]).distance, 1.0);
+    _a0 = (l[1] - l[0]).direction;
+    _s0 = n.s;
+    _r0 = n.rot;
+  }
+
+  void _down(PointerDownEvent e) {
+    PostItHub.busy = true;
+    if (e.pointer == _hp) return;
+    _pp[e.pointer] = e.position;
+    if (_pp.length == 2) _start2();
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (e.pointer == _hp || n.locked) return;
+    if (!_pp.containsKey(e.pointer)) return;
+    _pp[e.pointer] = e.position;
+    final w = widget.pageSize.width;
+    final h = widget.pageSize.height;
+    final z = _z();
+    if (_pp.length == 1) {
+      n.fx += e.delta.dx / z / w;
+      n.fy += e.delta.dy / z / h;
+    } else {
+      final l = _pp.values.take(2).toList();
+      final d = (l[0] - l[1]).distance;
+      final old = n.s;
+      n.s = (_s0 * d / _d0).clamp(0.1, 0.9).toDouble();
+      var da = (l[1] - l[0]).direction - _a0;
+      while (da > math.pi) {
+        da -= 2 * math.pi;
+      }
+      while (da < -math.pi) {
+        da += 2 * math.pi;
+      }
+      n.rot = _r0 + da;
+      n.fx -= (n.s - old) / 2;
+      n.fy -= (n.s - old) * w / h / 2;
+      n.fx += e.delta.dx / 2 / z / w;
+      n.fy += e.delta.dy / 2 / z / h;
+    }
+    widget.c.changed();
+  }
+
+  void _up(PointerEvent e) {
+    if (e.pointer == _hp) _hp = -1;
+    _pp.remove(e.pointer);
+    if (_pp.isEmpty && _hp < 0) {
+      Future.microtask(() {
+        PostItHub.busy = false;
+      });
+    }
   }
 
   @override
@@ -425,38 +485,16 @@ class _NoteViewState extends State<_NoteView> {
       child: Transform.rotate(
         angle: n.rot,
         child: Listener(
-          onPointerDown: (_) {
-            PostItHub.busy = true;
-          },
-          onPointerUp: (_) {
-            Future.microtask(() {
-              PostItHub.busy = false;
-            });
-          },
-          onPointerCancel: (_) {
-            Future.microtask(() {
-              PostItHub.busy = false;
-            });
-          },
+          onPointerDown: _down,
+          onPointerMove: _move,
+          onPointerUp: _up,
+          onPointerCancel: _up,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => widget.onEdit(n),
             onLongPress: () => widget.onMenu(n),
-            onScaleStart: (_) {
-              _s0 = n.s;
-              _r0 = n.rot;
-            },
-            onScaleUpdate: (d) {
-              if (n.locked) return;
-              final z = _z();
-              n.fx += d.focalPointDelta.dx / z / w;
-              n.fy += d.focalPointDelta.dy / z / h;
-              if (d.pointerCount >= 2) {
-                n.s = (_s0 * d.scale).clamp(0.1, 0.9).toDouble();
-                n.rot = _r0 + d.rotation;
-              }
-              widget.c.changed();
-            },
+            onScaleStart: (_) {},
+            onScaleUpdate: (_) {},
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -493,14 +531,20 @@ class _NoteViewState extends State<_NoteView> {
                   Positioned(
                     right: -hs * 0.25,
                     bottom: -hs * 0.25,
-                    child: GestureDetector(
+                    child: Listener(
                       behavior: HitTestBehavior.opaque,
-                      onPanUpdate: (d) {
-                        final z = _z();
-                        final dd = (d.delta.dx + d.delta.dy) / 2 / z / w;
+                      onPointerDown: (e) {
+                        _hp = e.pointer;
+                        PostItHub.busy = true;
+                      },
+                      onPointerMove: (e) {
+                        if (e.pointer != _hp) return;
+                        final dd = (e.delta.dx + e.delta.dy) / 2 / _z() / w;
                         n.s = (n.s + dd).clamp(0.1, 0.9).toDouble();
                         widget.c.changed();
                       },
+                      onPointerUp: _up,
+                      onPointerCancel: _up,
                       child: Container(
                         width: hs,
                         height: hs,
@@ -680,11 +724,16 @@ class _EditorState extends State<_Editor> {
 
   Widget _dot(Color c, bool sel, VoidCallback onTap) {
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        margin: const EdgeInsets.only(right: 8),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutBack,
+        width: sel ? 36 : 30,
+        height: sel ? 36 : 30,
+        margin: EdgeInsets.only(right: 8, top: sel ? 0 : 3, bottom: sel ? 0 : 3),
         decoration: BoxDecoration(
           color: c,
           shape: BoxShape.circle,
@@ -692,6 +741,62 @@ class _EditorState extends State<_Editor> {
             color: sel ? const Color(0xFFB388FF) : Colors.white24,
             width: sel ? 3 : 1,
           ),
+        ),
+        child: sel
+            ? Icon(
+                Icons.check_rounded,
+                size: 17,
+                color: c.computeLuminance() > 0.6 ? Colors.black87 : Colors.white,
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _toolPill(int id, IconData icon, String label) {
+    final on = _mode == id;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _mode = id);
+        if (id == 0) {
+          _fn.requestFocus();
+        } else {
+          _fn.unfocus();
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          color: on ? const Color(0xFF6D4AFF) : Colors.white10,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: on ? Colors.white : Colors.white70),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              child: on
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
         ),
       ),
     );
@@ -711,89 +816,95 @@ class _EditorState extends State<_Editor> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                width: 42,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
               Row(
                 children: [
                   const Text(
                     'Post-it',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
                   ),
                   const Spacer(),
                   IconButton(
                     tooltip: 'Geri al',
                     color: Colors.white,
-                    icon: const Icon(Icons.undo),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.undo_rounded),
                     onPressed: _hi > 0 ? _undo : null,
                   ),
                   IconButton(
                     tooltip: 'Yinele',
                     color: Colors.white,
-                    icon: const Icon(Icons.redo),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.redo_rounded),
                     onPressed: _hi < _hist.length - 1 ? _redo : null,
                   ),
                   IconButton(
                     tooltip: 'Temizle',
                     color: Colors.white,
-                    icon: const Icon(Icons.delete_sweep_outlined),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_sweep_rounded),
                     onPressed: _clear,
                   ),
+                  const SizedBox(width: 4),
                   FilledButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      Navigator.pop(context);
+                    },
                     child: const Text('Kaydet'),
-                  ),
-                  IconButton(
-                    tooltip: 'Kapat',
-                    color: Colors.white,
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
+              const SizedBox(height: 6),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    for (final t in const [
-                      (0, Icons.keyboard, 'Klavye'),
-                      (1, Icons.edit, 'Kalem'),
-                      (2, Icons.create, 'Kurşun'),
-                      (3, Icons.highlight, 'Fosforlu'),
-                      (4, Icons.cleaning_services, 'Silgi'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          avatar: Icon(t.$2, size: 18),
-                          label: Text(t.$3),
-                          selected: _mode == t.$1,
-                          onSelected: (_) {
-                            setState(() => _mode = t.$1);
-                            if (t.$1 == 0) {
-                              _fn.requestFocus();
-                            } else {
-                              _fn.unfocus();
-                            }
-                          },
-                        ),
-                      ),
+                    _toolPill(0, Icons.keyboard_rounded, 'Klavye'),
+                    _toolPill(1, Icons.edit_rounded, 'Kalem'),
+                    _toolPill(2, Icons.create_rounded, 'Kurşun'),
+                    _toolPill(3, Icons.highlight_rounded, 'Fosforlu'),
+                    _toolPill(4, Icons.cleaning_services_rounded, 'Silgi'),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              if (inkMode)
-                Row(
-                  children: [
-                    for (var i = 0; i < kInk.length; i++)
-                      _dot(Color(kInk[i]), _ci == i, () => setState(() => _ci = i)),
-                    Expanded(
-                      child: Slider(
-                        value: _tw,
-                        min: 1,
-                        max: 16,
-                        onChanged: (v) => setState(() => _tw = v),
-                      ),
-                    ),
-                  ],
-                ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: inkMode
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < kInk.length; i++)
+                                _dot(Color(kInk[i]), _ci == i, () => setState(() => _ci = i)),
+                              SizedBox(
+                                width: 150,
+                                child: Slider(
+                                  value: _tw,
+                                  min: 1,
+                                  max: 16,
+                                  onChanged: (v) => setState(() => _tw = v),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
                 width: side,
                 height: side,
@@ -866,18 +977,21 @@ class _EditorState extends State<_Editor> {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Text('Kâğıt', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(width: 10),
-                  for (var i = 0; i < kPaper.length; i++)
-                    _dot(kPaper[i], n.ci == i, () {
-                      n.ci = i;
-                      widget.c.changed();
-                      setState(() {});
-                    }),
-                ],
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    const Text('Kâğıt', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(width: 10),
+                    for (var i = 0; i < kPaper.length; i++)
+                      _dot(kPaper[i], n.ci == i, () {
+                        n.ci = i;
+                        widget.c.changed();
+                        setState(() {});
+                      }),
+                  ],
+                ),
               ),
             ],
           ),
@@ -892,6 +1006,7 @@ class _EditorState extends State<_Editor> {
 class PostItUi {
   static Future<void> edit(BuildContext context, PostItController c, PNote n, {bool isNew = false}) {
     return showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       enableDrag: false,
@@ -919,6 +1034,7 @@ class PostItUi {
 
   static Future<void> menu(BuildContext context, PostItController c, PNote n) {
     return showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       backgroundColor: const Color(0xFF16102E),
       builder: (ctx) => SafeArea(
@@ -927,7 +1043,7 @@ class PostItUi {
           children: [
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Colors.white),
-              title: const Text('Düzenle', style: TextStyle(color: Colors.white)),
+              title: const Text('Klavyeyle yaz', style: TextStyle(color: Colors.white)),
               onTap: () {
                 Navigator.pop(ctx);
                 edit(context, c, n);

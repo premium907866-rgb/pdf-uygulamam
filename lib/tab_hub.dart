@@ -46,6 +46,7 @@ class TabHub {
     lib.sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
+sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
