@@ -195,7 +195,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             _toolButton(Icons.category_outlined, 'Şekiller'),
             _toolButton(Icons.text_fields_rounded, 'Metin'),
             _toolButton(Icons.image_outlined, 'Resim'),
-            _toolButton(Icons.mic_none_rounded, 'Ses'),
             _separator(),
             _toolButton(Icons.straighten, 'Cetvel'),
             _separator(),
