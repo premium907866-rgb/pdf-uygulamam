@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import 'app_theme.dart';
-import 'ui_kit.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -19,73 +18,181 @@ class _SettingsPageState extends State<SettingsPage> {
     'Uzun süzülür, hızlı gezinmek için.',
   ];
 
-  Widget _title(String t, IconData i) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(children: [
-          Icon(i, size: 19, color: AppTheme.accent(context)),
-          const SizedBox(width: 8),
-          Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-        ]),
+  void _soon() {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Yakında.')));
+  }
+
+  Widget _head(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 22, 0, 10),
+        child: Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
       );
+
+  Widget _card(List<Widget> rows) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.line(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: rows),
+    );
+  }
+
+  Widget _row(IconData icon, String t, {String? value, Color? color, bool last = false, VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap ?? _soon,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          border: last ? null : Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: 34, child: Icon(icon, color: color ?? AppTheme.accent(context), size: 26)),
+            const SizedBox(width: 14),
+            Expanded(child: Text(t, style: TextStyle(fontSize: 16, color: AppTheme.text(context)))),
+            if (value != null) Text(value, style: TextStyle(fontSize: 15, color: AppTheme.sub(context))),
+            if (value != null) const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, color: AppTheme.text(context), size: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _scrollSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final p = AppSettings.profile;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Kaydırma Hissi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, children: [
+                    for (var i = 0; i < 3; i++)
+                      ChoiceChip(
+                        label: Text(_names[i]),
+                        selected: p == i,
+                        onSelected: (_) {
+                          set(() {
+                            AppSettings.profile = i;
+                            AppSettings.scrollMul = AppSettings.profileMul[i];
+                          });
+                          setState(() {});
+                          AppSettings.save();
+                        },
+                      ),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(_desc[p], style: TextStyle(color: AppTheme.sub(context))),
+                  const SizedBox(height: 10),
+                  Text('İnce ayar: ${AppSettings.scrollMul.toStringAsFixed(2)}x'),
+                  Slider(
+                    value: AppSettings.scrollMul.clamp(0.2, 3.0).toDouble(),
+                    min: 0.2,
+                    max: 3.0,
+                    onChanged: (v) => set(() => AppSettings.scrollMul = v),
+                    onChangeEnd: (_) => AppSettings.save(),
+                  ),
+                  Text('Değişiklik PDF’i yeniden açtığınızda geçerli olur.', style: TextStyle(color: AppTheme.sub(context), fontSize: 12)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = AppSettings.profile;
-    final sub = AppTheme.sub(context);
     return Scaffold(
-      backgroundColor: AppTheme.bg(context),
+      backgroundColor: Colors.transparent,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
-          Text('Ayarlar', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-          const SizedBox(height: 16),
-          SoftCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _title('Kaydırma hissi', Icons.swipe_vertical_rounded),
-                Wrap(spacing: 8, children: [
-                  for (var i = 0; i < 3; i++)
-                    ChoiceChip(
-                      label: Text(_names[i]),
-                      selected: p == i,
-                      onSelected: (_) {
-                        setState(() {
-                          AppSettings.profile = i;
-                          AppSettings.scrollMul = AppSettings.profileMul[i];
-                        });
-                        AppSettings.save();
-                      },
+          Text('Ayarlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
+          const SizedBox(height: 18),
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _soon,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.card(context),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppTheme.line(context)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 62,
+                    height: 62,
+                    decoration: const BoxDecoration(color: Color(0xFFE4ECFF), shape: BoxShape.circle),
+                    child: const Icon(Icons.person_rounded, size: 36, color: Color(0xFF1558E8)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Premium Kullanıcı 👑', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
+                        const SizedBox(height: 4),
+                        Text('PDF Master  •  Sürüm 1.0.0', style: TextStyle(fontSize: 13, color: AppTheme.sub(context))),
+                      ],
                     ),
-                ]),
-                const SizedBox(height: 6),
-                Text(_desc[p], style: TextStyle(color: sub)),
-                const SizedBox(height: 10),
-                Text('İnce ayar: ${AppSettings.scrollMul.toStringAsFixed(2)}x', style: TextStyle(color: AppTheme.text2(context))),
-                Slider(
-                  value: AppSettings.scrollMul.clamp(0.2, 3.0).toDouble(),
-                  min: 0.2,
-                  max: 3.0,
-                  onChanged: (v) => setState(() => AppSettings.scrollMul = v),
-                  onChangeEnd: (_) => AppSettings.save(),
-                ),
-                Text('Değişiklik PDF’i yeniden açtığınızda geçerli olur.', style: TextStyle(color: sub, fontSize: 12)),
-              ],
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: AppTheme.text(context)),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 14),
-          SoftCard(
-            child: Row(children: [
-              const TintIcon(Icons.picture_as_pdf_rounded, Color(0xFFE5484D)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('PDF Master', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.text(context))),
-                  Text('Sürüm 1.0.0 · Tüm PDF işlemleri tek uygulamada.', style: TextStyle(color: sub, fontSize: 12.5)),
-                ]),
+          _head('Uygulama Ayarları'),
+          _card([
+            _row(Icons.dark_mode_outlined, 'Görünüm', value: 'Açık'),
+            _row(Icons.public_rounded, 'Dil', value: 'Türkçe'),
+            _row(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', value: _names[AppSettings.profile], onTap: _scrollSheet),
+            _row(Icons.notifications_none_rounded, 'Bildirimler'),
+            _row(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik'),
+            _row(Icons.storage_rounded, 'Depolama Yönetimi', last: true),
+          ]),
+          _head('Hesap ve Destek'),
+          _card([
+            _row(Icons.workspace_premium_rounded, 'Premium\'a Yükselt', color: const Color(0xFFF18428)),
+            _row(Icons.help_outline_rounded, 'Yardım ve Destek'),
+            _row(Icons.info_outline_rounded, 'Hakkında', last: true, onTap: () {
+              showAboutDialog(
+                context: context,
+                applicationName: 'PDF Master',
+                applicationVersion: '1.0.0',
+                applicationLegalese: 'Tüm PDF işlemleri tek uygulamada.',
+              );
+            }),
+          ]),
+          const SizedBox(height: 22),
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: _soon,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: BoxDecoration(color: const Color(0xFFFFE9EA), borderRadius: BorderRadius.circular(18)),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.logout_rounded, color: Color(0xFFE5383B)),
+                  SizedBox(width: 10),
+                  Text('Çıkış Yap', style: TextStyle(color: Color(0xFFE5383B), fontSize: 16, fontWeight: FontWeight.w600)),
+                ],
               ),
-            ]),
+            ),
           ),
         ],
       ),
