@@ -426,6 +426,27 @@ class _FilesScreenState extends State<FilesScreen> {
     if (n == null || n.trim().isEmpty || _root == null) return;
     try {
       await Directory('${_root!.path}/$f').rename('${_root!.path}/${n.trim().replaceAll(RegExp(r'[\\/]'), '_')}');
+      final nn2 = n.trim().replaceAll(RegExp(r'[\\/]'), '_');
+      final docsDir = await getApplicationDocumentsDirectory();
+      var favChanged = false;
+      for (final d in _docs.where((x) => x.folder == f).toList()) {
+        final np = '${_root!.path}/$nn2/${d.name}';
+        if (_favs.remove(d.file.path)) {
+          _favs.add(np);
+          favChanged = true;
+        }
+        try {
+          final oh = d.file.path.hashCode.toUnsigned(32).toRadixString(16);
+          final nh = np.hashCode.toUnsigned(32).toRadixString(16);
+          final pf = File('${docsDir.path}/postits/$oh.json');
+          if (await pf.exists()) await pf.rename('${docsDir.path}/postits/$nh.json');
+        } catch (_) {}
+      }
+      if (favChanged) {
+        try {
+          await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
+        } catch (_) {}
+      }
       if (_folder == f) _folder = null;
       await _load();
     } catch (e) {
