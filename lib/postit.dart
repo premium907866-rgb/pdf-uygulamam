@@ -1155,7 +1155,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   // Tum post-it'leri PDF sayfalarina kalici olarak isler (baska uygulamalarda da gorunur).
-  static Future<Uint8List?> burn(File file, PostItController c) async {
+  static Future<Uint8List?> burn(File file, PostItController c, {List<PNote>? done}) async {
     if (c.notes.isEmpty) return null;
     final bytes = await file.readAsBytes();
     Uint8List? fb;
@@ -1239,6 +1239,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             g.restore();
           }
           g.restore();
+          done?.add(n);
         } catch (_) {}
       }
       return Uint8List.fromList(await doc.save());

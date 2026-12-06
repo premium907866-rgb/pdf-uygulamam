@@ -792,6 +792,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   final List<Map<int, List<_Item>>> _hist = [];
   final List<Map<int, List<_Item>>> _redo = [];
   _BStroke? _live;
+  Uint8List? _preEdit;
   Rect? _liveRect;
   Offset? _liveStart;
   int _livePage = 0;
@@ -847,6 +848,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _strip.dispose();
     _page.dispose();
     _total.dispose();
+    if (_editingInk && _preEdit != null) {
+      try {
+        File(widget.file.path).writeAsBytesSync(_preEdit!, flush: true);
+      } catch (_) {}
+    }
     _postits.dispose();
     _hideToast();
     _tick.dispose();
@@ -1627,7 +1633,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!_sel.contains(it)) continue;
       _Item? repl;
       if (it is _BStroke) {
-        repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind);
+        repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind)..pen = it.pen;
       } else if (it is _BText) {
         final a = f(it.rect.topLeft);
         final b = f(it.rect.bottomRight);
@@ -1671,7 +1677,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     for (final it in List<_Item>.of(list)) {
       if (!_sel.contains(it)) continue;
       if (it is _BStroke) {
-        add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind));
+        add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen);
       } else if (it is _BText) {
         add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font));
       }
@@ -1694,7 +1700,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!_sel.contains(it)) continue;
       _Item? r;
       if (it is _BStroke) {
-        r = _BStroke(it.pts, c, it.widthFrac, it.kind);
+        r = _BStroke(it.pts, c, it.widthFrac, it.kind)..pen = it.pen;
       } else if (it is _BText) {
         r = _BText(it.rect, it.text, c, it.fs, it.cover, it.font);
       }
@@ -2557,7 +2563,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         for (final pt in it.pts) {
           if ((_px(pt, size) - p).distance < rad) {
             if (run.length >= 2) {
-              out.add(_BStroke(run, it.color, it.widthFrac, it.kind));
+              out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen);
             }
             run = <Offset>[];
           } else {
@@ -2565,7 +2571,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
         }
         if (run.length >= 2) {
-          out.add(_BStroke(run, it.color, it.widthFrac, it.kind));
+          out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen);
         }
       }
     }
@@ -2726,7 +2732,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       final cur = list[idx];
       _Item? made;
       if (cur is _BStroke) {
-        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind);
+        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind)..pen = cur.pen;
       } else if (cur is _BText) {
         made = _BText(cur.rect, cur.text, act, cur.fs, cur.cover, cur.font);
       }
@@ -3057,20 +3063,22 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
         }
       }
+      if (_postits.notes.isNotEmpty) {
+        final done = <PNote>[];
+        final pb = await PostItUi.burn(widget.file, _postits, done: done);
+        if (pb != null) {
+          await PdfService.backupBeforeOverwrite(widget.file);
+          await widget.file.writeAsBytes(pb, flush: true);
+          _postits.notes.removeWhere(done.contains);
+          _postits.changed();
+        }
+      }
       var reds = <int, _RedImg>{};
       if (redRects.isNotEmpty) {
         final bytes = await widget.file.readAsBytes();
         reds = await _redactImages(bytes, redRects);
         if (reds.length != redRects.length) {
           throw 'Karartma için sayfa görüntüsü alınamadı.';
-        }
-      }
-      if (_postits.notes.isNotEmpty) {
-        final pb = await PostItUi.burn(widget.file, _postits);
-        if (pb != null) {
-          await PdfService.backupBeforeOverwrite(widget.file);
-          await widget.file.writeAsBytes(pb, flush: true);
-          _postits.clearAll();
         }
       }
       final out = await _burn(widget.file.path, inks, txts, reds);
@@ -3130,6 +3138,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
       await _busyRun(() async {
         final baseBytes = await File('${widget.file.path}.base').readAsBytes();
+          _preEdit = await widget.file.readAsBytes();
         _keepSide = true;
         await _applyBytes(baseBytes, 'Çizimler düzenlenebilir hale getirildi.');
         if (!mounted) return;
@@ -3179,11 +3188,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _snack('Henüz post-it yok.');
         return;
       }
-      final burnOut = await PostItUi.burn(widget.file, _postits);
-      if (burnOut != null) {
-        await _applyBytes(burnOut, 'Post-it’ler sayfaya işlendi.');
-        _postits.clearAll();
-      }
+      await _busyRun(() async {
+        final done = <PNote>[];
+        final burnOut = await PostItUi.burn(widget.file, _postits, done: done);
+        if (burnOut != null) {
+          await _applyBytes(burnOut, 'Post-it’ler sayfaya işlendi.');
+          _postits.notes.removeWhere(done.contains);
+          _postits.changed();
+        }
+      });
       return;
     }
     if (v == 'form') {
@@ -3245,6 +3258,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           await _applyBytes(out3, 'Sayfa silindi.');
+            _postits.notes.removeWhere((q) => q.page == pIdx + 1);
+            for (final q in _postits.notes) {
+              if (q.page > pIdx + 1) q.page--;
+            }
+            _postits.changed();
         case 'compress':
           final out4 = await ProViewerOps.compress(base, null);
           await _applyBytes(
