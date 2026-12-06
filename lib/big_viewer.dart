@@ -54,6 +54,7 @@ class _BStroke extends _Item {
   final Color color; // opak taban renk
   final double widthFrac; // sayfa genisligine oran
   final int kind; // 0 kalem, 1 vurgu, 2 alti cizgi
+  int pen = 0;
   _BStroke(this.pts, this.color, this.widthFrac, this.kind);
 }
 
@@ -83,7 +84,7 @@ Map<String, dynamic>? _inkJson(_Item it) {
       flat.add(o.dx);
       flat.add(o.dy);
     }
-    return {'t': 's', 'p': flat, 'c': it.color.toARGB32(), 'w': it.widthFrac, 'k': it.kind};
+    return {'t': 's', 'p': flat, 'c': it.color.toARGB32(), 'w': it.widthFrac, 'k': it.kind, if (it.pen != 0) 'pn': it.pen};
   }
   if (it is _BText) {
     return {
@@ -108,7 +109,7 @@ _Item? _inkFromJson(dynamic j) {
       for (var i = 0; i + 1 < p.length; i += 2) {
         pts.add(Offset(p[i], p[i + 1]));
       }
-      return _BStroke(pts, Color((j['c'] as num).toInt()), (j['w'] as num).toDouble(), (j['k'] as num).toInt());
+      return _BStroke(pts, Color((j['c'] as num).toInt()), (j['w'] as num).toDouble(), (j['k'] as num).toInt())..pen = ((j['pn'] as num?)?.toInt() ?? 0);
     }
     if (j['t'] == 'x') {
       final r = (j['r'] as List).map((e) => (e as num).toDouble()).toList();
@@ -224,6 +225,35 @@ bool _isItalic(String name) {
 
 bool _needsUnicode(String t) => t.runes.any((r) => r > 255);
 
+List<double> _penSegW(List<Offset> p, double w, int pen) {
+  final n = p.length - 1;
+  final out = List<double>.filled(n < 0 ? 0 : n, w);
+  if (n < 1 || (pen != 1 && pen != 3)) return out;
+  final raw = List<double>.filled(n, 1.0);
+  for (var i = 0; i < n; i++) {
+    final len = (p[i + 1] - p[i]).distance;
+    raw[i] = 1.35 - 0.7 * (len / (w * 4)).clamp(0.0, 1.0).toDouble();
+  }
+  for (var i = 0; i < n; i++) {
+    var sum = 0.0;
+    var c = 0;
+    for (var k = i - 2; k <= i + 2; k++) {
+      if (k >= 0 && k < n) {
+        sum += raw[k];
+        c++;
+      }
+    }
+    var f = sum / c;
+    if (pen == 3) {
+      final t = n == 1 ? 0.5 : i / (n - 1);
+      final e = t < 1 - t ? t : 1 - t;
+      f = f * 1.1 * (0.3 + 0.7 * (e / 0.15).clamp(0.0, 1.0).toDouble());
+    }
+    out[i] = w * f;
+  }
+  return out;
+}
+
 void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   if (s.pts.isEmpty) return;
   final color = s.kind == 1
@@ -236,6 +266,47 @@ void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   if (pts.length == 1) {
     final p = Offset(pts[0].dx * size.width, pts[0].dy * size.height);
     canvas.drawCircle(p, s.widthFrac * size.width / 2, Paint()..color = color);
+    return;
+  }
+  if (s.kind == 0 && s.pen != 0 && pts.length > 1) {
+    final px = [for (final q in pts) Offset(q.dx * size.width, q.dy * size.height)];
+    final w = s.widthFrac * size.width;
+    if (s.pen == 2) {
+      final path = Path()..moveTo(px[0].dx, px[0].dy);
+      for (var i = 1; i < px.length; i++) {
+        path.lineTo(px[i].dx, px[i].dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: color.a * 0.6)
+          ..strokeWidth = w
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke,
+      );
+      canvas.drawPath(
+        path.shift(const Offset(0.5, 0.4)),
+        Paint()
+          ..color = color.withValues(alpha: color.a * 0.35)
+          ..strokeWidth = w * 0.7
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke,
+      );
+    } else {
+      final ws = _penSegW(px, w, s.pen);
+      for (var i = 0; i < px.length - 1; i++) {
+        canvas.drawLine(
+          px[i],
+          px[i + 1],
+          Paint()
+            ..color = color
+            ..strokeWidth = ws[i]
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
     return;
   }
   final paint = Paint()
@@ -546,7 +617,8 @@ Future<Uint8List> _burn(
           final flat = d.$2;
           final argb = d.$3;
           final wf = d.$4;
-          final kind = d.$5;
+          final kind = d.$5 % 10;
+          final penT = d.$5 ~/ 10;
           if (pIdx < 0 || pIdx >= doc.pages.count || flat.length < 2) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
@@ -561,6 +633,11 @@ Future<Uint8List> _burn(
           final st = g.save();
           if (kind == 1) g.setTransparency(0.35);
           if (kind == 3) g.setTransparency(0.88);
+          if (kind == 0 && penT == 2) {
+            g.setTransparency(0.7);
+          } else if (kind == 0 && ((argb >> 24) & 255) < 250) {
+            g.setTransparency(((argb >> 24) & 255) / 255.0);
+          }
           var n = flat.length ~/ 2;
           var xs = flat;
           if (kind == 2 && n >= 2) {
@@ -571,7 +648,12 @@ Future<Uint8List> _burn(
             final a = Offset(xs[0] * pw, xs[1] * ph);
             g.drawLine(pen, a, a.translate(0.1, 0));
           } else {
+            List<double>? sw;
+            if (kind == 0 && (penT == 1 || penT == 3)) {
+              sw = _penSegW([for (var i = 0; i < n; i++) Offset(xs[i * 2] * pw, xs[i * 2 + 1] * ph)], wf * pw, penT);
+            }
             for (int i = 1; i < n; i++) {
+              if (sw != null) pen.width = sw[i - 1];
               g.drawLine(
                 pen,
                 Offset(xs[(i - 1) * 2] * pw, xs[(i - 1) * 2 + 1] * ph),
@@ -2062,7 +2144,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.hl:
       case _Tool.line:
         final kind = _tool == _Tool.hl ? (_tape ? 3 : 1) : (_tool == _Tool.line ? 2 : 0);
-        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind);
+        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind)..pen = (kind == 0 ? _penType : 0);
       case _Tool.fix:
       case _Tool.redact:
         _liveStart = n;
@@ -2220,7 +2302,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               final mean = _pSum / _pN;
               wf = wf * (0.5 + mean).clamp(0.6, 1.5).toDouble();
             }
-            fin = _BStroke(pts, fin.color, wf, 0);
+            fin = _BStroke(pts, fin.color, wf, 0)..pen = s.pen;
           }
           if (s.kind == 2 && s.pts.length >= 2) {
             final a = s.pts.first;
@@ -2936,7 +3018,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 ..add(o.dx)
                 ..add(o.dy);
             }
-            inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind));
+            inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind + (it.kind == 0 ? it.pen * 10 : 0)));
           } else if (it is _BRedact) {
             redRects.putIfAbsent(pn, () => []).add(it.rect);
           } else if (it is _BText) {
@@ -3712,6 +3794,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   double _penMul = 1.0;
+  int _penType = 0;
 
   void _penStyle(String n) {
     var mul = 1.0;
@@ -3728,6 +3811,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _setTool(_Tool.pen);
     setState(() {
       _penMul = mul;
+      _penType = n == 'Dolma Kalem' ? 1 : (n == 'Kurşun Kalem' ? 2 : (n == 'Fırça' ? 3 : 0));
       _penOp = a;
       final c = _toolColor[_Tool.pen] ?? Colors.black;
       _toolColor[_Tool.pen] = c.withValues(alpha: a);
