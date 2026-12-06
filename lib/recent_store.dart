@@ -161,13 +161,13 @@ class RecentStore {
   }
 
   // Tek kaydi gecmisten siler (kutuphane dosyasi silinmez; kopya ise kopya silinir).
-  static Future<void> remove(String path) async {
+  static Future<void> remove(String path, {bool deleteCopy = false}) async {
     try {
       final list = await _read();
       list.removeWhere((e) => e.path == path);
       await _write(list);
       final rdir = (await _dir()).path;
-      if (path.startsWith(rdir)) {
+      if (deleteCopy && path.startsWith(rdir)) {
         try {
           await File(path).delete();
         } catch (_) {}
@@ -180,11 +180,6 @@ class RecentStore {
       final list = await _read();
       final rdir = (await _dir()).path;
       for (final e in list) {
-        if (e.path.startsWith(rdir)) {
-          try {
-            await File(e.path).delete();
-          } catch (_) {}
-        }
       }
       await _write([]);
     } catch (_) {}
@@ -205,11 +200,6 @@ class RecentStore {
       final rdir = (await _dir()).path;
       while (list.length > maxCount) {
         final old = list.removeLast();
-        if (old.path.startsWith(rdir)) {
-          try {
-            await File(old.path).delete();
-          } catch (_) {}
-        }
       }
       await _write(list);
     } catch (_) {}

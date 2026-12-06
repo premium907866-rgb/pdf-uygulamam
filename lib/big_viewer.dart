@@ -3106,6 +3106,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
 
   Future<void> _menu(String v) async {
+    if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
+      _snack('Çizimler henüz kaydedilmedi; çıktıya dahil olmaz. Önce ✓ Kaydet.');
+      return;
+    }
     if (v == 'jump') {
       await _jumpDialog();
       return;
