@@ -207,17 +207,26 @@ class _FilesScreenState extends State<FilesScreen> {
     super.initState();
     _filter = _sFilter;
     _folder = _sFolder;
+    _q = _sQ;
+    _sort = _sSort;
     _load();
   }
 
   @override
   void dispose() {
     _focus.dispose();
+    _qc.dispose();
     super.dispose();
   }
 
   static String _sFilter = 'Tümü';
   static String? _sFolder;
+  static String _sSort = 'Yeni';
+  static String _sQ = '';
+  String _sort = 'Yeni';
+  final Set<String> _selSet = {};
+  bool get _sel => _selSet.isNotEmpty;
+  final TextEditingController _qc = TextEditingController(text: _sQ);
 
   bool _okExt(String p) {
     final l = p.toLowerCase();
@@ -312,6 +321,78 @@ class _FilesScreenState extends State<FilesScreen> {
       if (!mounted) return;
       _snack('Eklenemedi: $e');
     }
+  }
+
+  Future<void> _deleteSel() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Dosyalar silinsin mi?'),
+        content: Text('${_selSet.length} dosya silinecek.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final d in _docs.where((d) => _selSet.contains(d.file.path)).toList()) {
+      try {
+        if (d.name.toLowerCase().endsWith('.pdf')) {
+          await PdfService.deleteSavedPdf(d.file);
+        } else {
+          await d.file.delete();
+        }
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _selSet.clear());
+    await _load();
+  }
+
+  Future<void> _favSel() async {
+    final docs = _docs.where((d) => _selSet.contains(d.file.path)).toList();
+    final allFav = docs.isNotEmpty && docs.every(_isFav);
+    setState(() {
+      for (final d in docs) {
+        if (allFav) {
+          _favs.remove(d.file.path);
+          _favs.remove(d.name);
+        } else {
+          _favs.add(d.file.path);
+        }
+      }
+      _selSet.clear();
+    });
+    try {
+      await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
+    } catch (_) {}
+  }
+
+  void _toggleSel(_Doc d) {
+    setState(() {
+      if (!_selSet.remove(d.file.path)) _selSet.add(d.file.path);
+    });
+  }
+
+  Widget _selWrap(_Doc d, Widget row) {
+    final on = _selSet.contains(d.file.path);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () => setState(() => _selSet.add(d.file.path)),
+      child: Container(
+        color: on ? const Color(0xFFE4ECFF) : null,
+        child: Row(
+          children: [
+            if (_sel)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: on ? _blue : Colors.black38),
+              ),
+            Expanded(child: row),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<String?> _ask(String title, String initial) {
@@ -421,6 +502,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final txt = AppTheme.text(context);
     _sFilter = _filter;
     _sFolder = _folder;
+    _sSort = _sort;
+    _sQ = _q;
     const chipBg = Color(0xFFECEEFA);
     final q = _q.trim().toLowerCase();
     var list = _docs.where(_matchFilter).toList();
@@ -430,6 +513,13 @@ class _FilesScreenState extends State<FilesScreen> {
       list = list.where((d) => d.folder.isEmpty).toList();
     }
     if (q.isNotEmpty) list = list.where((d) => d.name.toLowerCase().contains(q)).toList();
+    if (_sort == 'Ad') {
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    } else if (_sort == 'Boyut') {
+      list.sort((a, b) => b.size.compareTo(a.size));
+    } else if (_sort == 'Eski') {
+      list.sort((a, b) => a.modified.compareTo(b.modified));
+    }
     final showFolders = _folder == null && q.isEmpty && (_filter == 'Tümü');
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -446,6 +536,20 @@ class _FilesScreenState extends State<FilesScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
           children: [
+            if (_sel)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(color: const Color(0xFFE4ECFF), borderRadius: BorderRadius.circular(18)),
+                child: Row(
+                  children: [
+                    IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _selSet.clear())),
+                    Expanded(child: Text('${_selSet.length} seçili', style: const TextStyle(fontWeight: FontWeight.w700))),
+                    IconButton(tooltip: 'Favori', icon: const Icon(Icons.star_outline_rounded), onPressed: _favSel),
+                    IconButton(tooltip: 'Sil', icon: const Icon(Icons.delete_outline_rounded, color: Colors.red), onPressed: _deleteSel),
+                  ],
+                ),
+              ),
             Row(
               children: [
                 if (_folder != null)
@@ -469,6 +573,21 @@ class _FilesScreenState extends State<FilesScreen> {
                   child: Icon(Icons.search_rounded, color: txt, size: 27),
                 ),
                 const SizedBox(width: 18),
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Sırala',
+                  icon: Icon(Icons.sort_rounded, color: txt, size: 27),
+                  onSelected: (v) => setState(() => _sort = v),
+                  itemBuilder: (_) => [
+                    for (final o in const ['Yeni', 'Eski', 'Ad', 'Boyut'])
+                      CheckedPopupMenuItem<String>(
+                        value: o,
+                        checked: _sort == o,
+                        child: Text(o == 'Yeni' ? 'En yeni' : (o == 'Eski' ? 'En eski' : (o == 'Ad' ? 'Ada göre' : 'Boyuta göre'))),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 18),
                 InkWell(
                   onTap: _newFolder,
                   child: Icon(Icons.create_new_folder_outlined, color: txt, size: 27),
@@ -477,6 +596,7 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
             const SizedBox(height: 22),
             TextField(
+              controller: _qc,
               focusNode: _focus,
               onChanged: (v) => setState(() => _q = v),
               decoration: const InputDecoration(
@@ -535,11 +655,13 @@ class _FilesScreenState extends State<FilesScreen> {
                   ),
               if (showFolders) const SizedBox(height: 8),
               for (final d in list)
-                DocumentRow(
+                _selWrap(
+                  d,
+                  DocumentRow(
                   name: d.name,
                   details: '${fmtSize(d.size)}  •  ${_dateTr(d.modified)}',
                   fav: _isFav(d),
-                  onTap: () => _open(d),
+                  onTap: () => _sel ? _toggleSel(d) : _open(d),
                   onMenu: (v) => _menu(d, v),
                   menuItems: () => [
                     const PopupMenuItem(value: 'open', child: Text('Aç')),
@@ -548,6 +670,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
                     const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
                   ],
+                  ),
                 ),
               if (list.isEmpty && !showFolders)
                 Padding(
