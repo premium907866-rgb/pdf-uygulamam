@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'main.dart' show PdfService;
+import 'open_handler.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
 
@@ -26,6 +27,32 @@ const Color _blue = Color(0xFF1558E8);
 String _dateTr(DateTime d) {
   const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
   return '${d.day} ${m[d.month - 1]} ${d.year}';
+}
+
+Widget _kindBox(String name) {
+  final l = name.toLowerCase();
+  IconData ic = Icons.insert_drive_file_rounded;
+  Color fg = const Color(0xFF6B7285);
+  Color bg = const Color(0xFFECEEF5);
+  if (l.endsWith('.pdf')) {
+    ic = Icons.picture_as_pdf_rounded;
+    fg = const Color(0xFFE5383B);
+    bg = const Color(0xFFFFEBEC);
+  } else if (l.endsWith('.doc') || l.endsWith('.docx')) {
+    ic = Icons.description_rounded;
+    fg = const Color(0xFF2B6CD9);
+    bg = const Color(0xFFE4ECFF);
+  } else if (l.endsWith('.xls') || l.endsWith('.xlsx')) {
+    ic = Icons.table_chart_rounded;
+    fg = const Color(0xFF1E8E4E);
+    bg = const Color(0xFFE3F4EA);
+  }
+  return Container(
+    width: 47,
+    height: 53,
+    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)),
+    child: Icon(ic, color: fg, size: 28),
+  );
 }
 
 class DocumentRow extends StatelessWidget {
@@ -62,15 +89,7 @@ class DocumentRow extends StatelessWidget {
             if (thumb != null)
               PdfThumb(thumb!, width: 47, height: 53, radius: 9)
             else
-              Container(
-                width: 47,
-                height: 53,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFEBEC),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFE5383B), size: 28),
-              ),
+              _kindBox(name),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -186,6 +205,8 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   void initState() {
     super.initState();
+    _filter = _sFilter;
+    _folder = _sFolder;
     _load();
   }
 
@@ -195,6 +216,16 @@ class _FilesScreenState extends State<FilesScreen> {
     super.dispose();
   }
 
+  static String _sFilter = 'Tümü';
+  static String? _sFolder;
+
+  bool _okExt(String p) {
+    final l = p.toLowerCase();
+    return l.endsWith('.pdf') || l.endsWith('.doc') || l.endsWith('.docx') || l.endsWith('.xls') || l.endsWith('.xlsx') || l.endsWith('.txt');
+  }
+
+  bool _isFav(_Doc d) => _favs.contains(d.file.path) || _favs.contains(d.name);
+
   Future<File> _favFile() async {
     final d = await getApplicationDocumentsDirectory();
     return File('${d.path}/favorites.json');
@@ -202,7 +233,13 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Future<void> _toggleFav(_Doc d) async {
     setState(() {
-      if (!_favs.add(d.name)) _favs.remove(d.name);
+      final k = d.file.path;
+      if (_favs.contains(k) || _favs.contains(d.name)) {
+        _favs.remove(k);
+        _favs.remove(d.name);
+      } else {
+        _favs.add(k);
+      }
     });
     try {
       await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
@@ -224,13 +261,13 @@ class _FilesScreenState extends State<FilesScreen> {
       final folders = <String>[];
       await for (final e in root.list()) {
         final base = _base(e.path);
-        if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
+        if (e is File && _okExt(e.path)) {
           final st = await e.stat();
           docs.add(_Doc(e, base, st.size, st.modified, ''));
         } else if (e is Directory && !base.startsWith('.')) {
           folders.add(base);
           await for (final f in e.list()) {
-            if (f is File && f.path.toLowerCase().endsWith('.pdf')) {
+            if (f is File && _okExt(f.path)) {
               final st = await f.stat();
               docs.add(_Doc(f, _base(f.path), st.size, st.modified, base));
             }
@@ -259,10 +296,15 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Future<void> _import() async {
     try {
-      final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
+      final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'txt']);
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
-      await PdfService.saveBytesToLibrary(bytes, picked.name);
+      if (picked.name.toLowerCase().endsWith('.pdf')) {
+        await PdfService.saveBytesToLibrary(bytes, picked.name);
+      } else {
+        final r = _root ?? await PdfService.getSavedPdfsDir();
+        await File('${r.path}/${picked.name}').writeAsBytes(bytes);
+      }
       await _load();
       if (!mounted) return;
       _snack('${picked.name} kütüphaneye eklendi.');
@@ -313,6 +355,10 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _open(_Doc d) async {
     if (!await d.file.exists()) return;
     if (!mounted) return;
+    if (!d.name.toLowerCase().endsWith('.pdf')) {
+      await OpenHandler.open(context, d.file.path, d.name);
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: d.name, sourceFile: d.file, displayFile: d.file)),
@@ -323,7 +369,17 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _rename(_Doc d) async {
     final n = await _ask('Yeniden adlandır', d.name.replaceAll('.pdf', ''));
     if (n != null && n.trim().isNotEmpty) {
-      await PdfService.renameSavedPdf(d.file, n);
+      if (d.name.toLowerCase().endsWith('.pdf')) {
+        await PdfService.renameSavedPdf(d.file, n);
+      } else {
+        final dot = d.name.lastIndexOf('.');
+        final ext = dot >= 0 ? d.name.substring(dot) : '';
+        var nn = n.trim().replaceAll(RegExp(r'[\\/]'), '_');
+        if (ext.isNotEmpty && !nn.toLowerCase().endsWith(ext.toLowerCase())) nn = nn + ext;
+        try {
+          await d.file.rename('${d.file.parent.path}/$nn');
+        } catch (_) {}
+      }
       await _load();
     }
   }
@@ -363,6 +419,8 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   Widget build(BuildContext context) {
     final txt = AppTheme.text(context);
+    _sFilter = _filter;
+    _sFolder = _folder;
     const chipBg = Color(0xFFECEEFA);
     final q = _q.trim().toLowerCase();
     var list = _docs.where(_matchFilter).toList();
@@ -480,12 +538,12 @@ class _FilesScreenState extends State<FilesScreen> {
                 DocumentRow(
                   name: d.name,
                   details: '${fmtSize(d.size)}  •  ${_dateTr(d.modified)}',
-                  fav: _favs.contains(d.name),
+                  fav: _isFav(d),
                   onTap: () => _open(d),
                   onMenu: (v) => _menu(d, v),
                   menuItems: () => [
                     const PopupMenuItem(value: 'open', child: Text('Aç')),
-                    PopupMenuItem(value: 'fav', child: Text(_favs.contains(d.name) ? 'Favorilerden çıkar' : 'Favorilere ekle')),
+                    PopupMenuItem(value: 'fav', child: Text(_isFav(d) ? 'Favorilerden çıkar' : 'Favorilere ekle')),
                     const PopupMenuItem(value: 'share', child: Text('Paylaş')),
                     const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
                     const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),

@@ -133,13 +133,13 @@ class _HomeDashState extends State<HomeDash> {
       await for (final e in root.list()) {
         final base = _base(e.path);
         if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
-          if (favNames.contains(base)) favFiles.add(e);
+          if (favNames.contains(e.path) || favNames.contains(base)) favFiles.add(e);
         } else if (e is Directory && !base.startsWith('.')) {
           final fs = <File>[];
           await for (final f in e.list()) {
             if (f is File && f.path.toLowerCase().endsWith('.pdf')) {
               fs.add(f);
-              if (favNames.contains(_base(f.path))) favFiles.add(f);
+              if (favNames.contains(f.path) || favNames.contains(_base(f.path))) favFiles.add(f);
             }
           }
           cols.add(_Col(base, false, fs));
@@ -712,13 +712,13 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                           width: 62,
                           height: 62,
                           child: CircularProgressIndicator(
-                            value: pct,
+                            value: 1.0,
                             strokeWidth: 5,
                             backgroundColor: Colors.white,
                             valueColor: const AlwaysStoppedAnimation(Color(0xFF1558E8)),
                           ),
                         ),
-                        Text('${(pct * 100).round()}%', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: txt)),
+                        Text(_homeSz(_libBytes), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: txt)),
                       ],
                     ),
                   ),
@@ -729,7 +729,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                       children: [
                         Text('Depolama Alanı', style: TextStyle(fontSize: 15, color: txt, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 5),
-                        Text('${_homeSz(_libBytes)} / 500 MB', style: TextStyle(color: AppTheme.sub(context), fontSize: 13)),
+                        Text('${_homeSz(_libBytes)} kullanılıyor', style: TextStyle(color: AppTheme.sub(context), fontSize: 13)),
                       ],
                     ),
                   ),

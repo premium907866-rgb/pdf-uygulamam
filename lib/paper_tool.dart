@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'main.dart' show PdfService;
+import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
 
 // Bos defter: cesitli sayfa sablonlari (cizgili, kareli, noktali, Cornell, milimetrik, porte) ve istege bagli kapak.
@@ -16,10 +17,11 @@ class PaperTool {
       MaterialPageRoute(builder: (_) => const _PaperScreen()),
     );
     if (out == null) return;
-    await PdfService.saveBytesToLibrary(out.bytes, out.name);
+    final saved = await PdfService.saveBytesToLibrary(out.bytes, out.name);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${out.name} kütüphaneye kaydedildi.')),
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(initialBytes: out.bytes, title: out.name, sourceFile: saved, displayFile: saved)),
     );
   }
 }
