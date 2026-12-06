@@ -257,8 +257,8 @@ List<double> _penSegW(List<Offset> p, double w, int pen) {
 void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
   if (s.pts.isEmpty) return;
   final color = s.kind == 1
-      ? s.color.withValues(alpha: 0.35)
-      : (s.kind == 3 ? s.color.withValues(alpha: 0.88) : s.color);
+      ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.35)
+      : (s.kind == 3 ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.88) : s.color);
   var pts = s.pts;
   if (s.kind == 2 && pts.length >= 2) {
     pts = [pts.first, Offset(pts.last.dx, pts.first.dy)];
@@ -631,8 +631,8 @@ Future<Uint8List> _burn(
           pen.lineCap = (kind == 1 || kind == 3) ? sf.PdfLineCap.flat : sf.PdfLineCap.round;
           pen.lineJoin = sf.PdfLineJoin.round;
           final st = g.save();
-          if (kind == 1) g.setTransparency(0.35);
-          if (kind == 3) g.setTransparency(0.88);
+          if (kind == 1) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 0.35);
+          if (kind == 3) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 0.88);
           if (kind == 0 && penT == 2) {
             g.setTransparency(0.7);
           } else if (kind == 0 && ((argb >> 24) & 255) < 250) {
@@ -3117,6 +3117,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
       _snack('Çizimler henüz kaydedilmedi; çıktıya dahil olmaz. Önce ✓ Kaydet.');
       return;
+    }
+    if (v == 'delete') {
+      final okDel = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text('Sayfa ${_page.value} silinsin mi?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('İptal')),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sil')),
+          ],
+        ),
+      );
+      if (okDel != true) return;
     }
     if (v == 'jump') {
       await _jumpDialog();

@@ -450,6 +450,8 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _rename(_Doc d) async {
     final n = await _ask('Yeniden adlandır', d.name.replaceAll('.pdf', ''));
     if (n != null && n.trim().isNotEmpty) {
+      final before = _docs.map((x) => x.file.path).toSet();
+      final wasFav = _isFav(d);
       if (d.name.toLowerCase().endsWith('.pdf')) {
         await PdfService.renameSavedPdf(d.file, n);
       } else {
@@ -462,6 +464,18 @@ class _FilesScreenState extends State<FilesScreen> {
         } catch (_) {}
       }
       await _load();
+      if (wasFav) {
+        final fresh = _docs.where((x) => !before.contains(x.file.path)).toList();
+        if (fresh.length == 1) {
+          _favs.remove(d.file.path);
+          _favs.remove(d.name);
+          _favs.add(fresh.first.file.path);
+          try {
+            await (await _favFile()).writeAsString(jsonEncode(_favs.toList()));
+          } catch (_) {}
+          if (mounted) setState(() {});
+        }
+      }
     }
   }
 
