@@ -197,6 +197,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   }
 
   Future<void> _reloadViewerWith(Uint8List newBytes, {int? targetPage}) async {
+    if (!mounted) return;
     if (newBytes.length > 512 * 1024) {
       await _prepareTempForBytes(newBytes, targetPage: targetPage);
       return;
@@ -551,8 +552,12 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   }
 
   Future<void> _saveAsToDevice() async {
-    final latest = await _ensureBytes();
-    await PdfService.saveAsToDevice(latest, _fileName);
+    try {
+      final latest = await _ensureBytes();
+      await PdfService.saveAsToDevice(latest, _fileName);
+    } catch (e) {
+      _showSnack('Kayıt hatası: $e');
+    }
   }
 
   Future<void> _rotateCurrentPage() async {

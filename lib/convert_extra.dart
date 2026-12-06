@@ -320,7 +320,7 @@ class ConvertExtra {
     try {
       final ext = sf.PdfTextExtractor(doc);
       final sheets = <String>[];
-      final numRe = RegExp(r'^-?(0|[1-9][0-9]*)([.,][0-9]+)?$');
+      final numRe = RegExp(r'^-?(0|[1-9][0-9]*)([.,][0-9]{1,2}|[.,][0-9]{4,})?$');
       for (int pi = 0; pi < doc.pages.count; pi++) {
         List<sf.TextLine> lines;
         try {

@@ -469,7 +469,7 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
           IconButton(
             tooltip: 'Sayfayı sil',
             icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: n > 1 ? _delete : null,
+            onPressed: n > 1 && !_busy ? _delete : null,
           ),
           const SizedBox(width: 4),
           FilledButton.icon(
