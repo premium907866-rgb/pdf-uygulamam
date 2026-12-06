@@ -340,6 +340,8 @@ class PostItLayer extends StatelessWidget {
   final double Function() zoom;
   final void Function(PNote) onEdit;
   final void Function(PNote) onMenu;
+  final int total;
+  final VoidCallback? onFix;
 
   const PostItLayer({
     super.key,
@@ -349,6 +351,8 @@ class PostItLayer extends StatelessWidget {
     required this.zoom,
     required this.onEdit,
     required this.onMenu,
+    this.total = 99999,
+    this.onFix,
   });
 
   @override
@@ -370,6 +374,8 @@ class PostItLayer extends StatelessWidget {
                 zoom: zoom,
                 onEdit: onEdit,
                 onMenu: onMenu,
+                total: total,
+                onFix: onFix,
               ),
           ],
         );
@@ -385,6 +391,8 @@ class _NoteView extends StatefulWidget {
   final double Function() zoom;
   final void Function(PNote) onEdit;
   final void Function(PNote) onMenu;
+  final int total;
+  final VoidCallback? onFix;
 
   const _NoteView({
     super.key,
@@ -394,6 +402,8 @@ class _NoteView extends StatefulWidget {
     required this.zoom,
     required this.onEdit,
     required this.onMenu,
+    required this.total,
+    this.onFix,
   });
 
   @override
@@ -465,6 +475,20 @@ class _NoteViewState extends State<_NoteView> {
     if (e.pointer == _hp) _hp = -1;
     _pp.remove(e.pointer);
     if (_pp.isEmpty && _hp < 0) {
+      if (!n.locked) {
+        final pw = widget.pageSize.width;
+        final ph = widget.pageSize.height;
+        final cy = n.fy + n.s * pw / ph / 2;
+        if (cy > 1.0 && n.page < widget.total) {
+          n.page += 1;
+          n.fy = 0.04;
+          widget.c.changed();
+        } else if (cy < 0.0 && n.page > 1) {
+          n.page -= 1;
+          n.fy = 0.96 - n.s * pw / ph;
+          widget.c.changed();
+        }
+      }
       Future.microtask(() {
         PostItHub.busy = false;
       });
@@ -526,6 +550,26 @@ class _NoteViewState extends State<_NoteView> {
                     top: side * 0.02,
                     right: side * 0.04,
                     child: Icon(Icons.lock, size: side * 0.09, color: Colors.black45),
+                  ),
+                if (!n.locked)
+                  Positioned(
+                    top: side * 0.02,
+                    right: side * 0.02,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        n.locked = true;
+                        widget.c.changed();
+                        widget.onFix?.call();
+                      },
+                      child: Container(
+                        width: hs * 1.15,
+                        height: hs * 1.15,
+                        decoration: const BoxDecoration(color: Color(0xFF2E7D32), shape: BoxShape.circle),
+                        child: Icon(Icons.check_rounded, size: hs * 0.8, color: Colors.white),
+                      ),
+                    ),
                   ),
                 if (!n.locked)
                   Positioned(

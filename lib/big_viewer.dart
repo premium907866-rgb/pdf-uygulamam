@@ -2669,7 +2669,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           page: pn,
           pageSize: pageRect.size,
           zoom: () => _controller.value.getMaxScaleOnAxis(),
-          onEdit: (n) {},
+          total: _total.value,
+          onFix: () {
+            if (_nav) setState(() => _nav = false);
+          },
+          onEdit: (n) => PostItUi.edit(context, _postits, n),
           onMenu: (n) => PostItUi.menu(context, _postits, n),
         ),
       ),
@@ -2900,7 +2904,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       s: 0.42,
       ci: ci,
     ));
-    _snack('Post-it eklendi. Fırçayla üzerine yaz; taşımak için “Kaydır” moduna geç.');
+    setState(() => _nav = true);
+    _cancelLive();
+    _snack('Post-it eklendi: parmağınla sürükle, yerleşince yeşil ✓ düğmesine bas.');
   }
 
   Future<void> _saveInk() async {
@@ -3519,115 +3525,188 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
   }
 
+  List<String> _pins = [];
+  bool _pinsLoaded = false;
+
+  Future<File> _pinFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/pen_pins.json');
+  }
+
+  Future<void> _loadPins() async {
+    _pinsLoaded = true;
+    try {
+      final f = await _pinFile();
+      if (await f.exists()) {
+        final data = jsonDecode(await f.readAsString());
+        if (data is List && mounted) {
+          setState(() => _pins = data.whereType<String>().toList());
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _savePins() async {
+    try {
+      await (await _pinFile()).writeAsString(jsonEncode(_pins));
+    } catch (_) {}
+  }
+
+  void _penPostIt() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (c2) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < kPaper.length; i++)
+              ListTile(
+                leading: CircleAvatar(radius: 10, backgroundColor: kPaper[i]),
+                title: Text(kPaperNames[i]),
+                onTap: () {
+                  Navigator.pop(c2);
+                  _addPostIt(i);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<(String, IconData, String, VoidCallback)> _penActs() => [
+        ('kaydir', _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, _nav ? 'Çizime dön' : 'Kaydır', _toggleNav),
+        ('postit', Icons.sticky_note_2_outlined, 'Post-it Ekle', _penPostIt),
+        ('postitburn', Icons.layers_outlined, 'Post-itleri sayfaya işle', () => _menu('stickyburn')),
+        ('sticker', Icons.emoji_emotions_outlined, 'Çıkartma ve Damga', () => _setAux(2)),
+        ('laser', Icons.touch_app_outlined, 'Lazer İşaretçi', () => _setAux(3)),
+        ('underline', Icons.format_underlined, 'Alt Çizgi', () => _setTool(_Tool.line)),
+        ('tape', Icons.border_color_outlined, 'Bant Fosforlu', () {
+          _setTool(_Tool.hl);
+          setState(() => _tape = true);
+        }),
+        ('erasemode', Icons.auto_fix_normal_outlined, 'Silgi Modu', () {
+          setState(() => _eraseMode = _eraseMode == 0 ? 1 : 0);
+          _snack(_eraseMode == 0 ? 'Silgi: dokunduğun çizgi tamamen silinir.' : 'Silgi: sadece sürttüğün yer silinir.');
+          _setTool(_Tool.eraser);
+        }),
+        ('fixtext', Icons.spellcheck, 'Metni Düzelt', () => _setTool(_Tool.fix)),
+        ('redact', Icons.visibility_off_outlined, 'Karartma', () => _setTool(_Tool.redact)),
+        ('jump', Icons.looks_one_outlined, 'Sayfaya Git', () => _menu('jump')),
+        ('clip', Icons.content_cut, 'Parça Kes (deftere ekle)', () => _menu('clip')),
+        ('marks', Icons.bookmark_border_rounded, 'İçindekiler / Yer İmleri', () => _menu('marks')),
+        ('notes', Icons.comment_outlined, 'Vurgu ve Notlar', () => _menu('notes')),
+        ('editink', Icons.edit_note_rounded, 'Çizimleri Düzenle', () => _menu('editink')),
+        ('form', Icons.assignment_outlined, 'Formu Doldur', () => _menu('form')),
+        ('studio', Icons.dashboard_outlined, 'Sayfa Stüdyosu', () => _menu('studio')),
+        ('crop', Icons.crop_rounded, 'Sayfaları Kırp', () => _menu('crop')),
+        ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
+        ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
+        ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
+        ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
+        ('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => _menu('word')),
+        ('print', Icons.print_outlined, 'Yazdır', () => _menu('print')),
+        ('saveas', Icons.save_alt_rounded, 'Cihaza Farklı Kaydet', () => _menu('saveas')),
+        ('share', Icons.share_outlined, 'Paylaş', () => _menu('share')),
+      ];
+
+  List<PenExtra> _pinExtras() {
+    if (!_pinsLoaded) _loadPins();
+    final acts = _penActs();
+    final out = <PenExtra>[];
+    for (final k in _pins) {
+      for (final a in acts) {
+        if (a.$1 == k) out.add(PenExtra(a.$2, a.$3, a.$4));
+      }
+    }
+    return out;
+  }
+
   void _penMore() {
-    Widget item(IconData icon, String t, VoidCallback f, {Color? color}) => ListTile(
-          dense: true,
-          leading: Icon(icon, color: color),
-          title: Text(t, style: TextStyle(color: color)),
-          trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          onTap: f,
-        );
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        void run(String key) {
-          Navigator.pop(ctx);
-          _menu(key);
-        }
-
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                item(_nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, _nav ? 'Çizime dön' : 'Kaydır', () {
-                  Navigator.pop(ctx);
-                  _toggleNav();
-                }),
-                item(Icons.sticky_note_2_outlined, 'Post-it Ekle', () {
-                  Navigator.pop(ctx);
-                  showModalBottomSheet<void>(
-                    context: context,
-                    builder: (c2) => SafeArea(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < kPaper.length; i++)
-                            ListTile(
-                              leading: CircleAvatar(radius: 10, backgroundColor: kPaper[i]),
-                              title: Text(kPaperNames[i]),
-                              onTap: () {
-                                Navigator.pop(c2);
-                                _addPostIt(i);
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final acts = _penActs();
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Diğer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                        TextButton(
+                          onPressed: _pins.isEmpty
+                              ? null
+                              : () {
+                                  set(() => _pins = []);
+                                  setState(() {});
+                                  _savePins();
+                                },
+                          child: const Text('Çubuğu sıfırla'),
+                        ),
+                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      ],
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 0, 20, 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Raptiyeye basarak bir özelliği üst çubuğa taşıyabilirsin.', style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final a in acts)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(a.$2),
+                            title: Text(a.$3),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              a.$4();
+                            },
+                            trailing: IconButton(
+                              tooltip: _pins.contains(a.$1) ? 'Çubuktan kaldır' : 'Çubuğa ekle',
+                              icon: Icon(
+                                _pins.contains(a.$1) ? Icons.push_pin : Icons.push_pin_outlined,
+                                color: _pins.contains(a.$1) ? const Color(0xFF7B6CF0) : null,
+                              ),
+                              onPressed: () {
+                                set(() {
+                                  if (!_pins.remove(a.$1)) _pins.add(a.$1);
+                                });
+                                setState(() {});
+                                _savePins();
                               },
                             ),
-                        ],
-                      ),
+                          ),
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.close),
+                          title: const Text('Çizimi kapat'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _setTool(_Tool.off);
+                          },
+                        ),
+                      ],
                     ),
-                  );
-                }),
-                item(Icons.layers_outlined, 'Post-itleri sayfaya işle', () => run('stickyburn')),
-                item(Icons.looks_one_outlined, 'Sayfaya Git', () => run('jump')),
-                item(Icons.content_cut, 'Parça Kes (deftere ekle)', () => run('clip')),
-                item(Icons.bookmark_border_rounded, 'İçindekiler / Yer İmleri', () => run('marks')),
-                item(Icons.comment_outlined, 'Vurgu ve Notlar', () => run('notes')),
-                item(Icons.edit_note_rounded, 'Çizimleri Düzenle', () => run('editink')),
-                item(Icons.assignment_outlined, 'Formu Doldur', () => run('form')),
-                item(Icons.emoji_emotions_outlined, 'Çıkartma ve Damga', () {
-                  Navigator.pop(ctx);
-                  _setAux(2);
-                }),
-                item(Icons.touch_app_outlined, 'Lazer İşaretçi', () {
-                  Navigator.pop(ctx);
-                  _setAux(3);
-                }),
-                item(Icons.format_underlined, 'Alt Çizgi', () {
-                  Navigator.pop(ctx);
-                  _setTool(_Tool.line);
-                }),
-                item(Icons.border_color_outlined, 'Bant Fosforlu', () {
-                  Navigator.pop(ctx);
-                  _setTool(_Tool.hl);
-                  setState(() => _tape = true);
-                }),
-                item(Icons.auto_fix_normal_outlined, 'Silgi Modu: ${_eraseMode == 0 ? 'Çizgi sil' : 'Alan sil'}', () {
-                  Navigator.pop(ctx);
-                  setState(() => _eraseMode = _eraseMode == 0 ? 1 : 0);
-                  _snack(_eraseMode == 0 ? 'Silgi: dokunduğun çizgi tamamen silinir.' : 'Silgi: sadece sürttüğün yer silinir.');
-                  _setTool(_Tool.eraser);
-                }),
-                item(Icons.spellcheck, 'Metni Düzelt', () {
-                  Navigator.pop(ctx);
-                  _setTool(_Tool.fix);
-                }),
-                item(Icons.visibility_off_outlined, 'Karartma', () {
-                  Navigator.pop(ctx);
-                  _setTool(_Tool.redact);
-                }),
-                const Divider(height: 1),
-                item(Icons.dashboard_outlined, 'Sayfa Stüdyosu', () => run('studio')),
-                item(Icons.crop_rounded, 'Sayfaları Kırp', () => run('crop')),
-                item(Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => run('imgplace')),
-                item(Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => run('rotate')),
-                item(Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => run('delete'), color: Colors.red),
-                const Divider(height: 1),
-                item(Icons.compress_rounded, 'Sıkıştır', () => run('compress')),
-                item(Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => run('word')),
-                item(Icons.print_outlined, 'Yazdır', () => run('print')),
-                item(Icons.save_alt_rounded, 'Cihaza Farklı Kaydet', () => run('saveas')),
-                item(Icons.share_outlined, 'Paylaş', () => run('share')),
-                const Divider(height: 1),
-                item(Icons.close, 'Çizimi kapat', () {
-                  Navigator.pop(ctx);
-                  _setTool(_Tool.off);
-                }),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -3726,6 +3805,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             children: [
           PdfPenToolbar(
             activeName: active,
+            extras: _pinExtras(),
             dirty: _dirty,
             canUndo: _hist.isNotEmpty,
             canRedo: _redo.isNotEmpty,

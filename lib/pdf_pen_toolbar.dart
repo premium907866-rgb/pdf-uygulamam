@@ -2,6 +2,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 // Kalem çubuğu: PDF ekranının üstünde.
+class PenExtra {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const PenExtra(this.icon, this.label, this.onTap);
+}
+
 class PdfPenToolbar extends StatefulWidget {
   final ValueChanged<Color>? onColorChanged;
   final ValueChanged<double>? onWidthChanged;
@@ -14,6 +21,7 @@ class PdfPenToolbar extends StatefulWidget {
   final bool canUndo;
   final bool canRedo;
   final String activeName;
+  final List<PenExtra> extras;
 
   const PdfPenToolbar({
     super.key,
@@ -28,6 +36,7 @@ class PdfPenToolbar extends StatefulWidget {
     this.canUndo = true,
     this.canRedo = true,
     this.activeName = 'Kalem',
+    this.extras = const [],
   });
 
   @override
@@ -201,6 +210,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             _toolButton(Icons.image_outlined, 'Resim'),
             _separator(),
             _toolButton(Icons.straighten, 'Cetvel'),
+            for (final e in widget.extras)
+              IconButton(
+                tooltip: e.label,
+                onPressed: e.onTap,
+                icon: Icon(e.icon, size: 25, color: const Color(0xFF25232D)),
+              ),
             _separator(),
             _toolButton(Icons.more_horiz_rounded, 'Diğer'),
             if (widget.dirty)
@@ -268,8 +283,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _settingsPanel() {
     return Container(
-      width: math.min(372.0, MediaQuery.of(context).size.width - 28),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      width: math.min(300.0, MediaQuery.of(context).size.width - 28),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: const Color(0xFFF9F8FD),
         borderRadius: BorderRadius.circular(26),
@@ -293,7 +308,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           const Divider(height: 1),
           const SizedBox(height: 12),
           _sliderRow(
-            leading: SizedBox(width: 62, height: 30, child: CustomPaint(painter: _Wave(strokeWidth))),
+            leading: SizedBox(width: 40, height: 26, child: CustomPaint(painter: _Wave(strokeWidth))),
             value: strokeWidth,
             min: 0.5,
             max: 20,
@@ -306,7 +321,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ),
           const SizedBox(height: 10),
           _sliderRow(
-            leading: SizedBox(width: 62, height: 30, child: Align(alignment: Alignment.centerLeft, child: CustomPaint(size: const Size(28, 28), painter: _Checker()))),
+            leading: SizedBox(width: 40, height: 26, child: Align(alignment: Alignment.centerLeft, child: CustomPaint(size: const Size(28, 28), painter: _Checker()))),
             value: opacity,
             min: 0.05,
             max: 1,
@@ -350,7 +365,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               widget.onToolChanged?.call(penNames[index]);
             },
             child: Container(
-              height: 62,
+              height: 46,
               margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
                 color: selected ? _lilac : Colors.transparent,
@@ -359,7 +374,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(penIcons[index], size: 30, color: penTints[index]),
+                  Icon(penIcons[index], size: 24, color: penTints[index]),
                   if (selected)
                     Container(
                       margin: const EdgeInsets.only(top: 4),
@@ -389,9 +404,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               },
               child: Center(
                 child: Container(
-                  width: 36,
-                  height: 36,
-                  padding: const EdgeInsets.all(3),
+                  width: 28,
+                  height: 28,
+                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: selected ? Border.all(color: _purple, width: 2.5) : null,
@@ -428,10 +443,10 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       customBorder: const CircleBorder(),
       onTap: onTap,
       child: Container(
-        width: 34,
-        height: 34,
+        width: 28,
+        height: 28,
         decoration: const BoxDecoration(color: Color(0xFFEDEBF4), shape: BoxShape.circle),
-        child: Icon(icon, size: 20, color: _ink),
+        child: Icon(icon, size: 18, color: _ink),
       ),
     );
   }

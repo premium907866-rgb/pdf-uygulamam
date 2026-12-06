@@ -503,43 +503,86 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   Future<void> _showRecentAll() async {
+    var list = List<RecentEntry>.of(_recent);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Text('Geçmiş (${_recent.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              ),
-              if (_recent.isEmpty)
-                const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 24), child: Text('Henüz dosya açmadın.'))
-              else
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          Future<void> refresh() async {
+            await _loadRecent();
+            set(() => list = List<RecentEntry>.of(_recent));
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.92,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 6, 6),
+                  child: Row(
                     children: [
-                      for (final r in _recent)
-                        ListTile(
-                          leading: PdfThumb(File(r.path), width: 38, height: 50, radius: 8),
-                          title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(_recentDetails(r)),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            _openFile(File(r.path), r.name);
+                      Expanded(
+                        child: Text('Geçmiş (${list.length})', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      ),
+                      if (list.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: ctx,
+                              builder: (d) => AlertDialog(
+                                title: const Text('Geçmişi temizle'),
+                                content: const Text('Tüm geçmiş kayıtları kaldırılsın mı?'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('İptal')),
+                                  FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Temizle')),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              await RecentStore.clearAll();
+                              await refresh();
+                            }
                           },
+                          icon: const Icon(Icons.delete_sweep_rounded),
+                          label: const Text('Tümünü temizle'),
                         ),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                     ],
                   ),
                 ),
-            ],
-          ),
-        ),
+                Expanded(
+                  child: list.isEmpty
+                      ? const Center(child: Text('Geçmiş boş.'))
+                      : ListView.builder(
+                          itemCount: list.length,
+                          itemBuilder: (_, i) {
+                            final r = list[i];
+                            return ListTile(
+                              leading: PdfThumb(File(r.path), width: 40, height: 54, radius: 8),
+                              title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text(_recentDetails(r)),
+                              trailing: IconButton(
+                                tooltip: 'Geçmişten kaldır',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () async {
+                                  await RecentStore.remove(r.path);
+                                  await refresh();
+                                },
+                              ),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _openFile(File(r.path), r.name);
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
