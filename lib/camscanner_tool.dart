@@ -500,7 +500,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
 
     if (out == null || out.isEmpty || !mounted) return;
 
-    final dir = await getTemporaryDirectory();
+    final tmpBase = await getTemporaryDirectory();
+    final dir = Directory('${tmpBase.path}/share_out');
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+    await dir.create(recursive: true);
     final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
     final List<XFile> files = [];
     for (int i = 0; i < out.length; i++) {
@@ -520,10 +525,21 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     if (picked == null || !mounted) return;
 
     final bytes = await picked.readAsBytes();
-    final doc = sfpdf.PdfDocument(inputBytes: bytes);
-    final currentTitle = doc.documentInformation.title;
-    final currentAuthor = doc.documentInformation.author;
-    doc.dispose();
+    if (!mounted) return;
+    String? currentTitle;
+    String? currentAuthor;
+    try {
+      final doc = sfpdf.PdfDocument(inputBytes: bytes);
+      try {
+        currentTitle = doc.documentInformation.title;
+        currentAuthor = doc.documentInformation.author;
+      } finally {
+        doc.dispose();
+      }
+    } catch (e) {
+      _msg('Hata: $e');
+      return;
+    }
 
     final titleCtrl = TextEditingController(text: currentTitle);
     final authorCtrl = TextEditingController(text: currentAuthor);

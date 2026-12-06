@@ -300,7 +300,7 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
     HapticFeedback.mediumImpact();
     setState(() => _busy = true);
     try {
-      for (final p in _pages) {
+      for (final p in List<_Pg>.of(_pages)) {
         p.f = f;
         p.b = b;
         p.out = await _applyFilter(p.orig, f, b);

@@ -157,7 +157,41 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
         if (targetPage != null) _pageNotifier.value = targetPage;
       });
       _deleteTempQuiet(old);
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      final old = _tempViewFile;
+      setState(() {
+        _tempViewFile = null;
+        _activeDisplayFile = null;
+        _pdfBytes = bytes;
+        _hasViewerEdits = false;
+        _selectedAnnotation = null;
+        _viewerRevision++;
+        if (targetPage != null) _pageNotifier.value = targetPage;
+      });
+      _deleteTempQuiet(old);
+    }
+  }
+
+  void _onAnnotChanged(Annotation a) {
+    _hasViewerEdits = true;
+  }
+
+  void _onAnnotRemoved(Annotation a) {
+    _hasViewerEdits = true;
+    if (mounted && _selectedAnnotation != null) {
+      setState(() => _selectedAnnotation = null);
+    }
+  }
+
+  void _onAnnotSelected(Annotation a) {
+    if (!mounted) return;
+    setState(() => _selectedAnnotation = a);
+  }
+
+  void _onAnnotDeselected(Annotation a) {
+    if (!mounted) return;
+    setState(() => _selectedAnnotation = null);
   }
 
   void _showSnack(String msg) {
@@ -750,6 +784,11 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       return SfPdfViewer.file(
         _activeDisplayFile!,
         key: _pdfViewerKey,
+        onAnnotationAdded: _onAnnotChanged,
+        onAnnotationEdited: _onAnnotChanged,
+        onAnnotationRemoved: _onAnnotRemoved,
+        onAnnotationSelected: _onAnnotSelected,
+        onAnnotationDeselected: _onAnnotDeselected,
         controller: _pdfController,
         undoController: _undoController,
         initialPageNumber: _pageNotifier.value,
@@ -765,6 +804,11 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       return SfPdfViewer.memory(
         _pdfBytes!,
         key: _pdfViewerKey,
+        onAnnotationAdded: _onAnnotChanged,
+        onAnnotationEdited: _onAnnotChanged,
+        onAnnotationRemoved: _onAnnotRemoved,
+        onAnnotationSelected: _onAnnotSelected,
+        onAnnotationDeselected: _onAnnotDeselected,
         controller: _pdfController,
         undoController: _undoController,
         initialPageNumber: _pageNotifier.value,
@@ -955,11 +999,19 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   case 'save_as':
                     await _saveAsToDevice();
                   case 'print':
-                    final latest = await _ensureBytes();
-                    await PdfService.printPdf(latest, _fileName);
+                    try {
+                      final latest = await _ensureBytes();
+                      await PdfService.printPdf(latest, _fileName);
+                    } catch (e) {
+                      _showSnack('Hata: $e');
+                    }
                   case 'share':
-                    final latest = await _ensureBytes();
-                    await PdfService.sharePdf(latest, _fileName);
+                    try {
+                      final latest = await _ensureBytes();
+                      await PdfService.sharePdf(latest, _fileName);
+                    } catch (e) {
+                      _showSnack('Hata: $e');
+                    }
                 }
               },
               itemBuilder: (_) => [
@@ -1092,6 +1144,12 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 label: 'Yazı Düzelt',
                 active: false,
                 onTap: _openTextFixEditor,
+              ),
+              _ProToolBtn(
+                icon: Icons.brush,
+                label: 'Çiz',
+                active: false,
+                onTap: _openPenEditor,
               ),
               _ProToolBtn(
                 icon: Icons.border_color,

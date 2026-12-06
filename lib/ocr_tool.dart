@@ -93,7 +93,15 @@ class _OcrScreenState extends State<_OcrScreen> {
         });
         final f = File('${dir.path}/ocr_$i.${_isPdf ? 'png' : 'img'}');
         await f.writeAsBytes(imgs[i]);
-        final res = await rec.processImage(InputImage.fromFilePath(f.path));
+        final RecognizedText res;
+        try {
+          res = await rec.processImage(InputImage.fromFilePath(f.path));
+        } catch (_) {
+          try {
+            await f.delete();
+          } catch (_) {}
+          rethrow;
+        }
         final lines = <_Line>[];
         for (final b in res.blocks) {
           for (final l in b.lines) {

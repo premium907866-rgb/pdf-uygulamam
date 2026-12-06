@@ -69,7 +69,12 @@ class ConvertExtra {
   }
 
   static Future<void> _share(List<(String, Uint8List)> files, String subject) async {
-    final dir = await getTemporaryDirectory();
+    final tmpBase = await getTemporaryDirectory();
+    final dir = Directory('${tmpBase.path}/share_out');
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
+    await dir.create(recursive: true);
     final xs = <XFile>[];
     for (final f in files) {
       final file = File('${dir.path}/${f.$1}');
