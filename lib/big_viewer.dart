@@ -3592,6 +3592,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         }),
         ('fixtext', Icons.spellcheck, 'Metni Düzelt', () => _setTool(_Tool.fix)),
         ('redact', Icons.visibility_off_outlined, 'Karartma', () => _setTool(_Tool.redact)),
+        ('search', Icons.search, 'PDF içinde ara', _openSearch),
         ('jump', Icons.looks_one_outlined, 'Sayfaya Git', () => _menu('jump')),
         ('clip', Icons.content_cut, 'Parça Kes (deftere ekle)', () => _menu('clip')),
         ('marks', Icons.bookmark_border_rounded, 'İçindekiler / Yer İmleri', () => _menu('marks')),
