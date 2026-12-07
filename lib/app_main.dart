@@ -27,8 +27,8 @@ class PdfMasterShellApp extends StatelessWidget {
       scrollBehavior: const IosScrollBehavior(),
       scaffoldMessengerKey: pdfMessengerKey,
       navigatorKey: pdfNavKey,
-      theme: AppTheme.data(Brightness.light),
-      themeMode: ThemeMode.light,
+      theme: AppTheme.data(Brightness.dark),
+      themeMode: ThemeMode.dark,
       home: const AppShell(),
     );
   }
@@ -112,7 +112,7 @@ class _AppShellState extends State<AppShell> {
           curve: Curves.easeOutCubic,
           margin: const EdgeInsets.all(7),
           decoration: BoxDecoration(
-            color: on ? const Color(0x24FFFFFF) : Colors.transparent,
+            color: on ? AppTheme.accent(context) : Colors.transparent,
             borderRadius: BorderRadius.circular(26),
           ),
           child: Row(
@@ -145,7 +145,8 @@ class _AppShellState extends State<AppShell> {
         child: Container(
           height: 66,
           decoration: BoxDecoration(
-            color: AppTheme.ink,
+            color: AppTheme.card(context),
+            border: Border.all(color: AppTheme.line(context)),
             borderRadius: BorderRadius.circular(33),
             boxShadow: const [
               BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 10)),
@@ -167,7 +168,7 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: PopScope(
         canPop: _index == 0,
         onPopInvokedWithResult: (didPop, _) {

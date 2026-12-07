@@ -145,7 +145,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                             color: _colors[i],
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: ci == i ? const Color(0xFF6D4AFF) : Colors.black12,
+                              color: ci == i ? const Color(0xFF2F7BFF) : Colors.white24,
                               width: ci == i ? 3 : 1,
                             ),
                           ),

@@ -96,7 +96,7 @@ class _Wave extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.black87
+      ..color = const Color(0xFFF2F4F8)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = (w / 3.0 * 2.2).clamp(1.0, 7.0);
@@ -121,9 +121,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   double strokeWidth = 3.0;
   double opacity = 1;
 
-  static const Color _purple = Color(0xFF16181F);
-  static const Color _lilac = Color(0xFFE2E4E9);
-  static const Color _ink = Color(0xFF25232D);
+  static const Color _purple = Color(0xFF2F7BFF);
+  static const Color _lilac = Color(0xFF1B2740);
+  static const Color _ink = Color(0xFFF2F4F8);
 
   final List<Color> colors = [
     Colors.black,
@@ -145,10 +145,10 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   ];
 
   final List<Color> penTints = const [
-    Color(0xFF16181F),
-    Color(0xFF25232D),
-    Color(0xFF25232D),
-    Color(0xFF3A3A44),
+    Color(0xFFF2F4F8),
+    Color(0xFFF2F4F8),
+    Color(0xFFF2F4F8),
+    Color(0xFFC3C8D2),
     Color(0xFFF0B429),
   ];
 
@@ -183,7 +183,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF6F7F9),
+        color: const Color(0xFF16181F),
         borderRadius: BorderRadius.circular(32),
         boxShadow: [
           BoxShadow(
@@ -205,7 +205,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             ...widget.extras.map((e) => IconButton(
                   tooltip: e.label,
                   onPressed: e.onTap,
-                  icon: Icon(e.icon, size: 24, color: const Color(0xFF25232D)),
+                  icon: Icon(e.icon, size: 24, color: const Color(0xFFF2F4F8)),
                 )),
             _toolButton(Icons.auto_fix_normal_outlined, 'Silgi'),
             _toolButton(Icons.border_color_outlined, 'Fosforlu'),
@@ -219,7 +219,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             IconButton(
               tooltip: 'Çizimi kapat',
               onPressed: () => widget.onToolChanged?.call('Çizimi kapat'),
-              icon: const Icon(Icons.close_rounded, size: 24, color: Color(0xFF25232D)),
+              icon: const Icon(Icons.close_rounded, size: 24, color: Color(0xFFF2F4F8)),
             ),
             if (widget.dirty)
               IconButton(
@@ -245,7 +245,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: on ? _lilac : const Color(0xFFEBEDF1),
+          color: on ? _lilac : const Color(0xFF262A33),
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
@@ -261,7 +261,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _toolButton(IconData? icon, String name, {bool enabled = true}) {
     final on = widget.activeName == name;
-    final c = enabled ? _ink : Colors.black26;
+    final c = enabled ? _ink : const Color(0xFF4A505C);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       decoration: on ? BoxDecoration(color: _lilac, borderRadius: BorderRadius.circular(16)) : null,
@@ -280,7 +280,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: 1,
       height: 34,
       margin: const EdgeInsets.symmetric(horizontal: 8),
-      color: Colors.black.withValues(alpha: .13),
+      color: const Color(0xFF262A33),
     );
   }
 
@@ -289,7 +289,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: math.min(264.0, MediaQuery.of(context).size.width - 28),
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: const Color(0xFF16181F),
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
@@ -344,7 +344,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                 setState(() => pressure = v);
                 widget.onPressureChanged?.call(v);
               })),
-              Container(width: 1, height: 32, color: Colors.black12),
+              Container(width: 1, height: 32, color: const Color(0xFF262A33)),
               Expanded(child: _switchOption(Icons.waves, 'Çizgi Yumuşatma', smoothing, (v) {
                 setState(() => smoothing = v);
                 widget.onSmoothingChanged?.call(v);
@@ -426,14 +426,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             ),
           );
         }),
-        Container(width: 1, height: 36, margin: const EdgeInsets.symmetric(horizontal: 6), color: Colors.black12),
+        Container(width: 1, height: 36, margin: const EdgeInsets.symmetric(horizontal: 6), color: const Color(0xFF262A33)),
         InkWell(
           customBorder: const CircleBorder(),
           onTap: () => widget.onToolChanged?.call('Özel Renk'),
           child: Container(
             width: 34,
             height: 34,
-            decoration: const BoxDecoration(color: Color(0xFFEBEDF1), shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: Color(0xFF262A33), shape: BoxShape.circle),
             child: const Icon(Icons.add, size: 22, color: _ink),
           ),
         ),
@@ -448,7 +448,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       child: Container(
         width: 28,
         height: 28,
-        decoration: const BoxDecoration(color: Color(0xFFEBEDF1), shape: BoxShape.circle),
+        decoration: const BoxDecoration(color: Color(0xFF262A33), shape: BoxShape.circle),
         child: Icon(icon, size: 18, color: _ink),
       ),
     );
@@ -472,7 +472,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           child: SliderTheme(
             data: SliderThemeData(
               activeTrackColor: _purple,
-              inactiveTrackColor: Colors.black12,
+              inactiveTrackColor: const Color(0xFF262A33),
               thumbColor: Colors.white,
               overlayColor: _purple.withValues(alpha: .12),
               trackHeight: 5,

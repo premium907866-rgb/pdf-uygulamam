@@ -453,7 +453,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       width: 42,
       height: 42,
       decoration: const BoxDecoration(
-        color: Color(0xFFE9EBEF),
+        color: Color(0xFF16181F),
         shape: BoxShape.circle,
       ),
       child: Icon(icon, color: AppTheme.text(context), size: 23),
@@ -650,16 +650,16 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
           const SizedBox(height: 16),
           Row(
             children: [
-              _qaTile(Icons.folder_rounded, 'Dosyalar', const Color(0xFFE7E9ED), const Color(0xFF0B0C10), widget.onFiles),
-              _qaTile(Icons.star_rounded, 'Favoriler', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), () {
+              _qaTile(Icons.folder_rounded, 'Dosyalar', const Color(0xFF16181F), const Color(0xFF2F7BFF), widget.onFiles),
+              _qaTile(Icons.star_rounded, 'Favoriler', const Color(0xFF16181F), const Color(0xFF2F7BFF), () {
                 if (_cols.isNotEmpty && _cols.first.fav) {
                   _showCol(_cols.first);
                 } else {
                   widget.onFiles();
                 }
               }),
-              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), _showRecentAll),
-              _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), _pickFile),
+              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFF16181F), const Color(0xFF2F7BFF), _showRecentAll),
+              _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFF16181F), const Color(0xFF2F7BFF), _pickFile),
             ],
           ),
           const SizedBox(height: 34),
@@ -696,7 +696,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
+                color: const Color(0xFF16181F),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppTheme.line(context)),
               ),
@@ -714,8 +714,8 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                           child: CircularProgressIndicator(
                             value: 1.0,
                             strokeWidth: 5,
-                            backgroundColor: Colors.white,
-                            valueColor: const AlwaysStoppedAnimation(Color(0xFF0B0C10)),
+                            backgroundColor: const Color(0xFF262A33),
+                            valueColor: const AlwaysStoppedAnimation(Color(0xFF2F7BFF)),
                           ),
                         ),
                         Text(_homeSz(_libBytes), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: txt)),

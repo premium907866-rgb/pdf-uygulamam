@@ -22,7 +22,7 @@ class _Doc {
 
 String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
 
-const Color _blue = Color(0xFF0B0C10);
+const Color _blue = Color(0xFF2F7BFF);
 
 String _dateTr(DateTime d) {
   const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -33,19 +33,19 @@ Widget _kindBox(String name) {
   final l = name.toLowerCase();
   IconData ic = Icons.insert_drive_file_rounded;
   Color fg = const Color(0xFF6B7285);
-  Color bg = const Color(0xFFECEEF5);
+  Color bg = const Color(0xFF262A33);
   if (l.endsWith('.pdf')) {
     ic = Icons.picture_as_pdf_rounded;
     fg = const Color(0xFFE5383B);
-    bg = const Color(0xFFFFEBEC);
+    bg = const Color(0xFF2A1518);
   } else if (l.endsWith('.doc') || l.endsWith('.docx')) {
     ic = Icons.description_rounded;
     fg = const Color(0xFF2B6CD9);
-    bg = const Color(0xFFE7E9ED);
+    bg = const Color(0xFF1B2740);
   } else if (l.endsWith('.xls') || l.endsWith('.xlsx')) {
     ic = Icons.table_chart_rounded;
     fg = const Color(0xFF1E8E4E);
-    bg = const Color(0xFFE3F4EA);
+    bg = const Color(0xFF10261A);
   }
   return Container(
     width: 47,
@@ -83,9 +83,9 @@ class DocumentRow extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.card(context),
           borderRadius: BorderRadius.circular(18),
-          boxShadow: const [AppTheme.shadow],
+          border: Border.all(color: AppTheme.line(context)),
         ),
         child: Row(
           children: [
@@ -142,9 +142,9 @@ class FolderRow extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.card(context),
           borderRadius: BorderRadius.circular(18),
-          boxShadow: const [AppTheme.shadow],
+          border: Border.all(color: AppTheme.line(context)),
         ),
         child: Row(
           children: [
@@ -152,7 +152,7 @@ class FolderRow extends StatelessWidget {
               width: 47,
               height: 47,
               decoration: BoxDecoration(
-                color: const Color(0xFFE7E9ED),
+                color: const Color(0xFF1B2740),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(Icons.folder_rounded, color: _blue, size: 28),
@@ -386,13 +386,13 @@ class _FilesScreenState extends State<FilesScreen> {
       behavior: HitTestBehavior.translucent,
       onLongPress: () => setState(() => _selSet.add(d.file.path)),
       child: Container(
-        color: on ? const Color(0xFFE7E9ED) : null,
+        color: on ? const Color(0xFF1B2740) : null,
         child: Row(
           children: [
             if (_sel)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: on ? _blue : Colors.black38),
+                child: Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: on ? _blue : AppTheme.sub(context)),
               ),
             Expanded(child: row),
           ],
@@ -545,7 +545,7 @@ class _FilesScreenState extends State<FilesScreen> {
     _sFolder = _folder;
     _sSort = _sort;
     _sQ = _q;
-    const chipBg = Color(0xFFE9EBEF);
+    const chipBg = Color(0xFF16181F);
     final q = _q.trim().toLowerCase();
     var list = _docs.where(_matchFilter).toList();
     if (_folder != null) {
@@ -581,7 +581,7 @@ class _FilesScreenState extends State<FilesScreen> {
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(color: const Color(0xFFE7E9ED), borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: const Color(0xFF1B2740), borderRadius: BorderRadius.circular(18)),
                 child: Row(
                   children: [
                     IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _selSet.clear())),

@@ -718,7 +718,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: Colors.red.shade50,
+          backgroundColor: const Color(0xFF2A1518),
           child: Icon(Icons.picture_as_pdf, color: Colors.red.shade700),
         ),
         title: Text(info.name, maxLines: 1, overflow: TextOverflow.ellipsis),

@@ -63,7 +63,7 @@ class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin
         color: w.gradient == null ? AppTheme.card(context) : null,
         gradient: w.gradient,
         borderRadius: r,
-        border: Border.all(color: dark ? AppTheme.line(context) : Colors.white, width: 1.2),
+        border: Border.all(color: AppTheme.line(context), width: 1.2),
         boxShadow: dark ? null : const [AppTheme.shadow],
       ),
       child: Material(

@@ -204,7 +204,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final app = <_SRow>[
-      _SRow(Icons.light_mode_outlined, 'Görünüm', () => _info('Görünüm', 'Uygulama açık temayla çalışır.'), value: 'Açık'),
+      _SRow(Icons.dark_mode_outlined, 'Görünüm', () => _info('Görünüm', 'Uygulama koyu temayla çalışır.'), value: 'Koyu'),
       _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
       _SRow(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', _scrollSheet, value: _names[AppSettings.profile]),
       _SRow(Icons.notifications_none_rounded, 'Bildirimler', () => _info('Bildirimler', 'Uygulama bildirim göndermez.')),
@@ -212,7 +212,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
     ];
     final acc = <_SRow>[
-      _SRow(Icons.workspace_premium_rounded, 'Premium\'a Yükselt', () => _info('Premium', 'Tüm özellikler şu an açık, yükseltmeye gerek yok.'), color: const Color(0xFF2A2D36)),
+      _SRow(Icons.workspace_premium_rounded, 'Premium\'a Yükselt', () => _info('Premium', 'Tüm özellikler şu an açık, yükseltmeye gerek yok.'), color: const Color(0xFFF5B301)),
       _SRow(Icons.help_outline_rounded, 'Yardım ve Destek', () => _info('Yardım ve Destek', 'PDF’i açmak için Ana Sayfa’da “Dosya Aç”’a bas. Çizim için PDF’in üstündeki fırça düğmesini kullan. Tüm işlemler Araçlar sekmesinde.')),
       _SRow(Icons.info_outline_rounded, 'Hakkında', () {
         showAboutDialog(
@@ -250,7 +250,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 hintText: 'Ayar ara...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
-                fillColor: const Color(0xFFE9EBEF),
+                fillColor: const Color(0xFF16181F),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
@@ -276,8 +276,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     Container(
                       width: 62,
                       height: 62,
-                      decoration: const BoxDecoration(color: Color(0xFFE7E9ED), shape: BoxShape.circle),
-                      child: const Icon(Icons.person_rounded, size: 36, color: Color(0xFF0B0C10)),
+                      decoration: const BoxDecoration(color: Color(0xFF1B2740), shape: BoxShape.circle),
+                      child: const Icon(Icons.person_rounded, size: 36, color: Color(0xFF2F7BFF)),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -306,7 +306,7 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => _snack('Giriş yapılmış bir hesap yok.'),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(color: const Color(0xFFFFE9EA), borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: const Color(0xFF2A1518), borderRadius: BorderRadius.circular(18)),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
