@@ -9,7 +9,7 @@ import 'docx_utils.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
-import 'xlsx_utils.dart';
+import 'sheet_view.dart';
 
 /// Baska uygulamalardan ("Birlikte ac") gelen dosyalari acar.
 class OpenHandler {
@@ -54,6 +54,13 @@ class OpenHandler {
       }
       final Uint8List bytes = await File(path).readAsBytes();
       if (!context.mounted) return;
+      if (name.toLowerCase().endsWith('.xlsx')) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => SheetViewScreen(bytes: bytes, name: name, file: File(path))),
+        );
+        return;
+      }
       await openBytes(context, bytes, name);
     } catch (e) {
       if (context.mounted) _msg(context, 'Dosya acilamadi: $e');
@@ -70,6 +77,13 @@ class OpenHandler {
     final ext = dot >= 0 ? lower.substring(dot + 1) : '';
     final base = dot > 0 ? name.substring(0, dot) : name;
     try {
+      if (ext == 'xlsx') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => SheetViewScreen(bytes: bytes, name: name)),
+        );
+        return;
+      }
       Uint8List pdfBytes;
       String title = name;
       File? saved;
@@ -79,8 +93,6 @@ class OpenHandler {
         String text;
         if (ext == 'docx') {
           text = DocxUtils.docxToText(bytes);
-        } else if (ext == 'xlsx') {
-          text = XlsxUtils.xlsxToText(bytes);
         } else if (ext == 'txt') {
           text = utf8.decode(bytes, allowMalformed: true);
         } else {
