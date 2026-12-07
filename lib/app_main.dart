@@ -10,7 +10,7 @@ import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
-// Alt menü: Ana Sayfa - Araçlar - Dosyalar. Ayarlar ana sayfadaki dişli düğmesinden açılır.
+// Alt menü: Ana Sayfa - Dosyalar - Araçlar - Ayarlar.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const PdfMasterShellApp());
@@ -95,8 +95,8 @@ class _AppShellState extends State<AppShell> {
 
   Widget _navItem(IconData icon, IconData sel, String label, int tab) {
     final on = _index == tab;
-    final color = on ? AppTheme.accent(context) : AppTheme.sub(context);
     return Expanded(
+      flex: on ? 2 : 1,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -107,42 +107,50 @@ class _AppShellState extends State<AppShell> {
             _index = tab;
           });
         },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(on ? sel : icon, color: color, size: 26),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color),
-            ),
-            const SizedBox(height: 5),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: on ? 28 : 0,
-              height: 3,
-              decoration: BoxDecoration(
-                color: AppTheme.accent(context),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ],
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: on ? const Color(0x24FFFFFF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(on ? sel : icon, color: on ? Colors.white : const Color(0xFF9AA0AB), size: 24),
+              if (on) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _bottomBar() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        border: Border(top: BorderSide(color: AppTheme.line(context))),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 70,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Container(
+          height: 66,
+          decoration: BoxDecoration(
+            color: AppTheme.ink,
+            borderRadius: BorderRadius.circular(33),
+            boxShadow: const [
+              BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 10)),
+            ],
+          ),
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
@@ -166,32 +174,32 @@ class _AppShellState extends State<AppShell> {
           if (!didPop) setState(() => _index = 0);
         },
         child: Scaffold(
-        backgroundColor: AppTheme.bg(context),
-        body: SafeArea(
-          bottom: false,
-          child: IndexedStack(
-            index: _index,
-            children: [
-              _TabFade(
-                active: _index == 0,
-                child: HomeDash(
-                  key: ValueKey('h$_version'),
-                  onTools: () => setState(() => _index = 2),
-                  onFiles: () => setState(() => _index = 1),
-                  onSettings: () => setState(() => _index = 3),
-                  onDone: () {
-                    if (mounted) setState(() => _version++);
-                  },
+          backgroundColor: AppTheme.bg(context),
+          body: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: _index,
+              children: [
+                _TabFade(
+                  active: _index == 0,
+                  child: HomeDash(
+                    key: ValueKey('h$_version'),
+                    onTools: () => setState(() => _index = 2),
+                    onFiles: () => setState(() => _index = 1),
+                    onSettings: () => setState(() => _index = 3),
+                    onDone: () {
+                      if (mounted) setState(() => _version++);
+                    },
+                  ),
                 ),
-              ),
-              _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
-              _TabFade(active: _index == 2, child: const ToolsScreen()),
-              _TabFade(active: _index == 3, child: const SettingsPage()),
-            ],
+                _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
+                _TabFade(active: _index == 2, child: const ToolsScreen()),
+                _TabFade(active: _index == 3, child: const SettingsPage()),
+              ],
+            ),
           ),
+          bottomNavigationBar: _bottomBar(),
         ),
-        bottomNavigationBar: _bottomBar(),
-      ),
       ),
     );
   }
