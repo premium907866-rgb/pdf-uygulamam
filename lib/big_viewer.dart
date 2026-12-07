@@ -3900,6 +3900,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Diğer':
         _penMore();
         break;
+      case 'Çizimi kapat':
+        _setTool(_Tool.off);
+        break;
       default:
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n yakında.')));
     }
