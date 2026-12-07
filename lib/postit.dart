@@ -15,6 +15,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 class PostItHub {
   // Post-it'e dokunuldugunda okuyucunun "tek dokunus = tam ekran" davranisini susturur.
   static bool busy = false;
+  static int total = 99999;
 }
 
 const List<Color> kPaper = [
@@ -357,6 +358,7 @@ class PostItLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PostItHub.total = total;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
@@ -1122,6 +1124,30 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     ),
                 ],
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_downward_rounded, color: Colors.white),
+              title: const Text('Sonraki sayfaya taşı', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                if (n.page < PostItHub.total) {
+                  n.page += 1;
+                  n.fy = 0.1;
+                  c.changed();
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_upward_rounded, color: Colors.white),
+              title: const Text('Önceki sayfaya taşı', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                if (n.page > 1) {
+                  n.page -= 1;
+                  n.fy = 0.1;
+                  c.changed();
+                }
+              },
             ),
             ListTile(
               leading: const Icon(Icons.copy, color: Colors.white),
