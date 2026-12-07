@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 
-// Tek açık tema: platin zemin, gece siyahı yazı ve vurgu. Koyu mod yok.
+// Koyu platin tema: gece siyahı zemin, antrasit yüzeyler, elektrik mavisi vurgu.
 class AppSettingsHolder {
   static void set(int v) {}
 }
 
-// Yaylanan kaydırma, parlama yok.
 class IosScrollBehavior extends MaterialScrollBehavior {
   const IosScrollBehavior();
 
@@ -21,53 +20,55 @@ class IosScrollBehavior extends MaterialScrollBehavior {
 }
 
 class AppTheme {
-  static const Color ink = Color(0xFF0B0C10);
-  static const Color platinum = Color(0xFFF1F2F4);
-  static const Color violet = ink;
-  static const Color lilac = ink;
+  static const Color night = Color(0xFF0B0C10);
+  static const Color anthracite = Color(0xFF16181F);
+  static const Color edge = Color(0xFF262A33);
+  static const Color electric = Color(0xFF2F7BFF);
+  static const Color ink = night;
+  static const Color violet = electric;
+  static const Color lilac = electric;
 
-  static bool isDark(BuildContext c) => false;
+  static bool isDark(BuildContext c) => true;
 
-  static Color bg(BuildContext c) => platinum;
-  static Color card(BuildContext c) => Colors.white;
-  static Color line(BuildContext c) => const Color(0xFFE3E5E9);
-  static Color accent(BuildContext c) => ink;
-  static Color accentSoft(BuildContext c) => const Color(0xFFE7E9ED);
-  static Color text(BuildContext c) => ink;
-  static Color text2(BuildContext c) => const Color(0xFF3A3D46);
-  static Color sub(BuildContext c) => const Color(0xFF7C818C);
+  static Color bg(BuildContext c) => night;
+  static Color card(BuildContext c) => anthracite;
+  static Color line(BuildContext c) => edge;
+  static Color accent(BuildContext c) => electric;
+  static Color accentSoft(BuildContext c) => const Color(0xFF1B2740);
+  static Color text(BuildContext c) => const Color(0xFFF2F4F8);
+  static Color text2(BuildContext c) => const Color(0xFFC3C8D2);
+  static Color sub(BuildContext c) => const Color(0xFF8A909C);
   static Color onAccent(BuildContext c) => Colors.white;
 
   static const BoxShadow shadow = BoxShadow(
-    color: Color(0x14000000),
+    color: Color(0x66000000),
     blurRadius: 18,
     offset: Offset(0, 6),
   );
 
-  // Eski adlar
-  static Color glass(BuildContext c) => card(c);
-  static Color glassBorder(BuildContext c) => line(c);
-  static List<Color> accentGradient(BuildContext c) => const [ink, ink];
-  static List<Color> bgGradient(bool dark) => const [platinum, platinum];
+  static Color glass(BuildContext c) => const Color(0xCC16181F);
+  static Color glassBorder(BuildContext c) => edge;
+  static List<Color> accentGradient(BuildContext c) => const [electric, electric];
+  static List<Color> bgGradient(bool dark) => const [night, night];
 
   static ThemeData data(Brightness b) {
-    const scheme = ColorScheme.light(
-      primary: ink,
+    const txt = Color(0xFFF2F4F8);
+    const scheme = ColorScheme.dark(
+      primary: electric,
       onPrimary: Colors.white,
-      secondary: Color(0xFF3A3D46),
-      onSecondary: Colors.white,
-      surface: Colors.white,
-      onSurface: ink,
-      outline: Color(0xFFE3E5E9),
-      error: Color(0xFFD64545),
+      secondary: Color(0xFF8AB4FF),
+      onSecondary: night,
+      surface: anthracite,
+      onSurface: txt,
+      outline: edge,
+      error: Color(0xFFFF6B6B),
     );
-    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
-    final tt = base.textTheme.apply(bodyColor: ink, displayColor: ink);
-    const edge = Color(0xFFE3E5E9);
-    const handle = Color(0xFFD3D6DC);
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.dark);
+    final tt = base.textTheme.apply(bodyColor: txt, displayColor: txt);
     return base.copyWith(
-      scaffoldBackgroundColor: platinum,
-      cardColor: Colors.white,
+      scaffoldBackgroundColor: night,
+      canvasColor: anthracite,
+      cardColor: anthracite,
       dividerColor: edge,
       textTheme: tt.copyWith(
         headlineSmall: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
@@ -83,37 +84,40 @@ class AppTheme {
         },
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: night,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        foregroundColor: ink,
-        titleTextStyle: TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        foregroundColor: txt,
+        titleTextStyle: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
       ),
-      cardTheme: CardThemeData(
-        color: Colors.white,
+      cardTheme: const CardThemeData(
+        color: anthracite,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
       ),
       dialogTheme: const DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: anthracite,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(26))),
-        titleTextStyle: TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        titleTextStyle: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        contentTextStyle: TextStyle(color: Color(0xFFC3C8D2), fontSize: 15),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.white,
-        modalBackgroundColor: Colors.white,
+        backgroundColor: anthracite,
+        modalBackgroundColor: anthracite,
         surfaceTintColor: Colors.transparent,
-        dragHandleColor: handle,
+        dragHandleColor: Color(0xFF3A3F4B),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       ),
+      listTileTheme: const ListTileThemeData(iconColor: txt, textColor: txt),
+      iconTheme: const IconThemeData(color: txt),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: ink,
+          backgroundColor: electric,
           foregroundColor: Colors.white,
           minimumSize: const Size(64, 48),
           shape: const StadiumBorder(),
@@ -122,14 +126,14 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: ink,
+          foregroundColor: const Color(0xFF8AB4FF),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
+          foregroundColor: txt,
           side: const BorderSide(color: edge),
           minimumSize: const Size(64, 48),
           shape: const StadiumBorder(),
@@ -137,40 +141,41 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: anthracite,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        hintStyle: const TextStyle(color: Color(0xFF7C818C)),
+        hintStyle: const TextStyle(color: Color(0xFF8A909C)),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: edge)),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: edge)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: ink, width: 1.5)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: electric, width: 1.5)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: ink,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+        backgroundColor: const Color(0xFF262A33),
+        contentTextStyle: const TextStyle(color: txt, fontSize: 14, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? ink : const Color(0xFFD3D6DC),
+          (s) => s.contains(WidgetState.selected) ? electric : const Color(0xFF3A3F4B),
         ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       sliderTheme: const SliderThemeData(
-        activeTrackColor: ink,
-        inactiveTrackColor: Color(0xFFD9DCE2),
-        thumbColor: ink,
-        overlayColor: Color(0x1F0B0C10),
+        activeTrackColor: electric,
+        inactiveTrackColor: Color(0xFF2E333D),
+        thumbColor: electric,
+        overlayColor: Color(0x292F7BFF),
         trackHeight: 4,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: ink),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: electric),
       popupMenuTheme: PopupMenuThemeData(
-        color: Colors.white,
+        color: const Color(0xFF1C1F27),
         surfaceTintColor: Colors.transparent,
         elevation: 8,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(color: txt, fontSize: 15),
       ),
       dividerTheme: const DividerThemeData(color: edge, thickness: 1),
     );
