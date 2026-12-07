@@ -22,7 +22,7 @@ class _Doc {
 
 String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
 
-const Color _blue = Color(0xFF1558E8);
+const Color _blue = Color(0xFF0B0C10);
 
 String _dateTr(DateTime d) {
   const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -41,7 +41,7 @@ Widget _kindBox(String name) {
   } else if (l.endsWith('.doc') || l.endsWith('.docx')) {
     ic = Icons.description_rounded;
     fg = const Color(0xFF2B6CD9);
-    bg = const Color(0xFFE4ECFF);
+    bg = const Color(0xFFE7E9ED);
   } else if (l.endsWith('.xls') || l.endsWith('.xlsx')) {
     ic = Icons.table_chart_rounded;
     fg = const Color(0xFF1E8E4E);
@@ -80,9 +80,12 @@ class DocumentRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [AppTheme.shadow],
         ),
         child: Row(
           children: [
@@ -136,9 +139,12 @@ class FolderRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [AppTheme.shadow],
         ),
         child: Row(
           children: [
@@ -146,7 +152,7 @@ class FolderRow extends StatelessWidget {
               width: 47,
               height: 47,
               decoration: BoxDecoration(
-                color: const Color(0xFFE4ECFF),
+                color: const Color(0xFFE7E9ED),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(Icons.folder_rounded, color: _blue, size: 28),
@@ -380,7 +386,7 @@ class _FilesScreenState extends State<FilesScreen> {
       behavior: HitTestBehavior.translucent,
       onLongPress: () => setState(() => _selSet.add(d.file.path)),
       child: Container(
-        color: on ? const Color(0xFFE4ECFF) : null,
+        color: on ? const Color(0xFFE7E9ED) : null,
         child: Row(
           children: [
             if (_sel)
@@ -539,7 +545,7 @@ class _FilesScreenState extends State<FilesScreen> {
     _sFolder = _folder;
     _sSort = _sort;
     _sQ = _q;
-    const chipBg = Color(0xFFECEEFA);
+    const chipBg = Color(0xFFE9EBEF);
     final q = _q.trim().toLowerCase();
     var list = _docs.where(_matchFilter).toList();
     if (_folder != null) {
@@ -575,7 +581,7 @@ class _FilesScreenState extends State<FilesScreen> {
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(color: const Color(0xFFE4ECFF), borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: const Color(0xFFE7E9ED), borderRadius: BorderRadius.circular(18)),
                 child: Row(
                   children: [
                     IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _selSet.clear())),
@@ -600,7 +606,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     _folder ?? 'Dosyalar',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: txt),
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: txt),
                   ),
                 ),
                 InkWell(

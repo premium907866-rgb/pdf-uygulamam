@@ -453,7 +453,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       width: 42,
       height: 42,
       decoration: const BoxDecoration(
-        color: Color(0xFFECEEFA),
+        color: Color(0xFFE9EBEF),
         shape: BoxShape.circle,
       ),
       child: Icon(icon, color: AppTheme.text(context), size: 23),
@@ -464,7 +464,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(t, style: TextStyle(color: AppTheme.text(context), fontSize: 21, fontWeight: FontWeight.bold)),
+        Text(t, style: TextStyle(color: AppTheme.text(context), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
         if (trailing != null) trailing,
       ],
     );
@@ -650,16 +650,16 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
           const SizedBox(height: 16),
           Row(
             children: [
-              _qaTile(Icons.folder_rounded, 'Dosyalar', const Color(0xFFE4ECFF), const Color(0xFF1558E8), widget.onFiles),
-              _qaTile(Icons.star_rounded, 'Favoriler', const Color(0xFFECE9FF), const Color(0xFF8064E9), () {
+              _qaTile(Icons.folder_rounded, 'Dosyalar', const Color(0xFFE7E9ED), const Color(0xFF0B0C10), widget.onFiles),
+              _qaTile(Icons.star_rounded, 'Favoriler', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), () {
                 if (_cols.isNotEmpty && _cols.first.fav) {
                   _showCol(_cols.first);
                 } else {
                   widget.onFiles();
                 }
               }),
-              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE3F1EF), const Color(0xFF168A7C), _showRecentAll),
-              _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFFFFEEE3), const Color(0xFFF18428), _pickFile),
+              _qaTile(Icons.access_time_filled_rounded, 'Geçmiş', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), _showRecentAll),
+              _qaTile(Icons.download_rounded, 'İndirilenler', const Color(0xFFE7E9ED), const Color(0xFF2A2D36), _pickFile),
             ],
           ),
           const SizedBox(height: 34),
@@ -696,7 +696,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F1FA),
+                color: const Color(0xFFFFFFFF),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppTheme.line(context)),
               ),
@@ -715,7 +715,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                             value: 1.0,
                             strokeWidth: 5,
                             backgroundColor: Colors.white,
-                            valueColor: const AlwaysStoppedAnimation(Color(0xFF1558E8)),
+                            valueColor: const AlwaysStoppedAnimation(Color(0xFF0B0C10)),
                           ),
                         ),
                         Text(_homeSz(_libBytes), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: txt)),

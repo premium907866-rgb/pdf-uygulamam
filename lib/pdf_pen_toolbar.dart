@@ -121,8 +121,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   double strokeWidth = 3.0;
   double opacity = 1;
 
-  static const Color _purple = Color(0xFF7B6CF0);
-  static const Color _lilac = Color(0xFFDCD6FF);
+  static const Color _purple = Color(0xFF16181F);
+  static const Color _lilac = Color(0xFFE2E4E9);
   static const Color _ink = Color(0xFF25232D);
 
   final List<Color> colors = [
@@ -145,7 +145,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   ];
 
   final List<Color> penTints = const [
-    Color(0xFF5B4FD6),
+    Color(0xFF16181F),
     Color(0xFF25232D),
     Color(0xFF25232D),
     Color(0xFF3A3A44),
@@ -183,7 +183,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F6FB),
+        color: const Color(0xFFF6F7F9),
         borderRadius: BorderRadius.circular(32),
         boxShadow: [
           BoxShadow(
@@ -245,7 +245,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: on ? _lilac : const Color(0xFFEDEBF7),
+          color: on ? _lilac : const Color(0xFFEBEDF1),
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
@@ -289,7 +289,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       width: math.min(264.0, MediaQuery.of(context).size.width - 28),
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9F8FD),
+        color: const Color(0xFFF9FAFB),
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
@@ -433,7 +433,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           child: Container(
             width: 34,
             height: 34,
-            decoration: const BoxDecoration(color: Color(0xFFEDEBF4), shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: Color(0xFFEBEDF1), shape: BoxShape.circle),
             child: const Icon(Icons.add, size: 22, color: _ink),
           ),
         ),
@@ -448,7 +448,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       child: Container(
         width: 28,
         height: 28,
-        decoration: const BoxDecoration(color: Color(0xFFEDEBF4), shape: BoxShape.circle),
+        decoration: const BoxDecoration(color: Color(0xFFEBEDF1), shape: BoxShape.circle),
         child: Icon(icon, size: 18, color: _ink),
       ),
     );

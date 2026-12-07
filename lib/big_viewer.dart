@@ -3796,7 +3796,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                               tooltip: _pins.contains(a.$1) ? 'Çubuktan kaldır' : 'Çubuğa ekle',
                               icon: Icon(
                                 _pins.contains(a.$1) ? Icons.push_pin : Icons.push_pin_outlined,
-                                color: _pins.contains(a.$1) ? const Color(0xFF7B6CF0) : null,
+                                color: _pins.contains(a.$1) ? const Color(0xFF16181F) : null,
                               ),
                               onPressed: () {
                                 set(() {

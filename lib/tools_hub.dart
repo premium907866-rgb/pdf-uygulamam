@@ -144,7 +144,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
             hintText: 'Araç ara...',
             prefixIcon: const Icon(Icons.search_rounded),
             filled: true,
-            fillColor: const Color(0xFFECEEFA),
+            fillColor: const Color(0xFFE9EBEF),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(vertical: 15),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
