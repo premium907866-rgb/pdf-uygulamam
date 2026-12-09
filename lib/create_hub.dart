@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'img_pdf.dart';
 import 'main.dart' show PdfService;
+import 'new_docs_ui.dart';
 import 'open_handler.dart';
 import 'doc_pro.dart';
 import 'slide_editor.dart';
@@ -17,7 +18,7 @@ import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
 
-// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano) ve ac/ice aktar.
+// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano), Word/Excel olustur ve ac/ice aktar.
 class CreateHub {
   static Future<void> show(BuildContext context) async {
     final items = <(String, String, IconData)>[
@@ -27,6 +28,8 @@ class CreateHub {
       ('files', 'Dosyadan Resim', Icons.image_outlined),
       ('text', 'Metin', Icons.text_snippet_outlined),
       ('clip', 'Panodan', Icons.content_paste),
+      ('newword', 'Yeni Word', Icons.description),
+      ('newxlsx', 'Yeni Excel', Icons.grid_on),
       ('open', 'PDF Aç', Icons.folder_open),
       ('slides', 'Slayt Oluştur', Icons.slideshow),
       ('wdoc', 'Belge Yaz', Icons.article_outlined),
@@ -37,49 +40,52 @@ class CreateHub {
     final choice = await showModalBottomSheet<String>(
 sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF16181F),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('PDF Oluştur', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.88,
-                children: [
-                  for (final it in items)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.pop(ctx, it.$1),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: it.$1 == 'open' || it.$1 == 'doc' ? 0.04 : 0.08),
-                          border: Border.all(color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.12)),
-                        ),
-                        padding: const EdgeInsets.all(6),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(it.$3, size: 26, color: Theme.of(ctx).colorScheme.primary),
-                            const SizedBox(height: 6),
-                            Text(it.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
-                          ],
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Oluştur', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 4,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.88,
+                  children: [
+                    for (final it in items)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => Navigator.pop(ctx, it.$1),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: it.$1 == 'open' || it.$1 == 'doc' ? 0.04 : 0.08),
+                            border: Border.all(color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.12)),
+                          ),
+                          padding: const EdgeInsets.all(6),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(it.$3, size: 26, color: Theme.of(ctx).colorScheme.primary),
+                              const SizedBox(height: 6),
+                              Text(it.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -105,6 +111,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
           } else if (context.mounted) {
             await _text(context, t);
           }
+        case 'newword':
+          await NewDocs.create(context, word: true);
+        case 'newxlsx':
+          await NewDocs.create(context, word: false);
         case 'open':
           await _openPdf(context);
         case 'slides':
