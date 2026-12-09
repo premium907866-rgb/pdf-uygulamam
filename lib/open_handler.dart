@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'docx_utils.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
 import 'sheet_view.dart';
+import 'word_view.dart';
 
 /// Baska uygulamalardan ("Birlikte ac") gelen dosyalari acar.
 class OpenHandler {
@@ -61,6 +61,13 @@ class OpenHandler {
         );
         return;
       }
+      if (name.toLowerCase().endsWith('.docx')) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => WordViewScreen(bytes: bytes, name: name, file: File(path))),
+        );
+        return;
+      }
       await openBytes(context, bytes, name);
     } catch (e) {
       if (context.mounted) _msg(context, 'Dosya acilamadi: $e');
@@ -84,6 +91,13 @@ class OpenHandler {
         );
         return;
       }
+      if (ext == 'docx') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => WordViewScreen(bytes: bytes, name: name)),
+        );
+        return;
+      }
       Uint8List pdfBytes;
       String title = name;
       File? saved;
@@ -91,9 +105,7 @@ class OpenHandler {
         pdfBytes = bytes;
       } else {
         String text;
-        if (ext == 'docx') {
-          text = DocxUtils.docxToText(bytes);
-        } else if (ext == 'txt') {
+        if (ext == 'txt') {
           text = utf8.decode(bytes, allowMalformed: true);
         } else {
           if (context.mounted) {
