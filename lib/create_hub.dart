@@ -249,7 +249,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   static Future<void> _openDoc(BuildContext context) async {
-    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'xlsx', 'txt']);
+    final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'xlsx', 'pptx', 'txt']);
     if (picked == null || !context.mounted) return;
     final path = picked.path;
     if (path != null && path.isNotEmpty && await File(path).exists()) {
