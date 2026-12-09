@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'main.dart' show PdfService;
+import 'pptx_view.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
 import 'sheet_view.dart';
@@ -68,6 +69,13 @@ class OpenHandler {
         );
         return;
       }
+      if (name.toLowerCase().endsWith('.pptx')) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => PptxViewScreen(bytes: bytes, name: name, file: File(path))),
+        );
+        return;
+      }
       await openBytes(context, bytes, name);
     } catch (e) {
       if (context.mounted) _msg(context, 'Dosya acilamadi: $e');
@@ -98,6 +106,13 @@ class OpenHandler {
         );
         return;
       }
+      if (ext == 'pptx') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => PptxViewScreen(bytes: bytes, name: name)),
+        );
+        return;
+      }
       Uint8List pdfBytes;
       String title = name;
       File? saved;
@@ -110,7 +125,7 @@ class OpenHandler {
         } else {
           if (context.mounted) {
             _msg(context,
-                'Bu bicim desteklenmiyor ($ext). Eski .doc/.xls yerine .docx/.xlsx kullanin.');
+                'Bu bicim desteklenmiyor ($ext). Eski .doc/.xls/.ppt yerine .docx/.xlsx/.pptx kullanin.');
           }
           return;
         }
