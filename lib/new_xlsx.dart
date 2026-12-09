@@ -50,17 +50,19 @@ class NewXlsx {
       <dynamic>['Faturalar', -2500, -2740],
       <dynamic>['Market', -6000, -6350],
       <dynamic>['Ulaşım', -1500, -1320],
-      <dynamic>['Eglence', -1500, -1800],
+      <dynamic>['Eğlence', -1500, -1800],
     ];
     var r = 4;
     double tp = 0, ta = 0;
     for (final d in data) {
+      final p = (d[1] as num).toDouble();
+      final a = (d[2] as num).toDouble();
       s.text('A$r', d[0] as String, sText);
-      s.num('B$r', (d[1] as num).toDouble(), sMoney);
-      s.num('C$r', (d[2] as num).toDouble(), sMoney);
-      s.formula('D$r', 'C$r-B$r', ((d[2] as num) - (d[1] as num)).toDouble(), sMoney);
-      tp += (d[1] as num).toDouble();
-      ta += (d[2] as num).toDouble();
+      s.number('B$r', p, sMoney);
+      s.number('C$r', a, sMoney);
+      s.formula('D$r', 'C$r-B$r', a - p, sMoney);
+      tp += p;
+      ta += a;
       r++;
     }
     final last = r - 1;
@@ -84,11 +86,12 @@ class NewXlsx {
     var r = 4;
     double t = 0;
     for (final d in data) {
-      s.num('A$r', (d[0] as num).toDouble(), sDate);
+      final amt = (d[3] as num).toDouble();
+      s.number('A$r', (d[0] as num).toDouble(), sDate);
       s.text('B$r', d[1] as String, sText);
       s.text('C$r', d[2] as String, sText);
-      s.num('D$r', (d[3] as num).toDouble(), sMoney);
-      t += (d[3] as num).toDouble();
+      s.number('D$r', amt, sMoney);
+      t += amt;
       r++;
     }
     for (var i = 0; i < 8; i++) {
@@ -119,8 +122,8 @@ class NewXlsx {
     for (final d in data) {
       final q = (d[1] as num).toDouble(), p = (d[2] as num).toDouble();
       s.text('A$r', d[0] as String, sText);
-      s.num('B$r', q, sInt);
-      s.num('C$r', p, sMoney);
+      s.number('B$r', q, sInt);
+      s.number('C$r', p, sMoney);
       s.formula('D$r', 'B$r*C$r', q * p, sMoney);
       sub += q * p;
       r++;
@@ -138,7 +141,7 @@ class NewXlsx {
     final sr = r;
     r++;
     s.text('C$r', 'KDV oranı', sBold);
-    s.num('D$r', 0.20, sPct);
+    s.number('D$r', 0.20, sPct);
     final kr = r;
     r++;
     s.text('C$r', 'KDV', sBold);
@@ -189,9 +192,9 @@ class NewXlsx {
     for (final d in data) {
       final a = (d[1] as num).toDouble(), b = (d[2] as num).toDouble(), c = (d[3] as num).toDouble();
       s.text('A$r', d[0] as String, sText);
-      s.num('B$r', a, sInt);
-      s.num('C$r', b, sInt);
-      s.num('D$r', c, sInt);
+      s.number('B$r', a, sInt);
+      s.number('C$r', b, sInt);
+      s.number('D$r', c, sInt);
       s.formula('E$r', 'AVERAGE(B$r:D$r)', (a + b + c) / 3, sMoney);
       r++;
     }
@@ -236,7 +239,7 @@ class _S {
   void text(String ref, String v, int st) =>
       _put(ref, '<c r="$ref" s="$st" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>');
 
-  void num(String ref, double v, int st) => _put(ref, '<c r="$ref" s="$st"><v>${_n(v)}</v></c>');
+  void number(String ref, double v, int st) => _put(ref, '<c r="$ref" s="$st"><v>${_n(v)}</v></c>');
 
   void blank(String ref, int st) => _put(ref, '<c r="$ref" s="$st"/>');
 
@@ -247,8 +250,8 @@ class _S {
     for (var i = 0; i < vals.length; i++) {
       final ref = '${String.fromCharCode(65 + i)}$r';
       final v = vals[i];
-      if (v is num) {
-        num(ref, v.toDouble(), st);
+      if (v is int || v is double) {
+        number(ref, double.parse(v.toString()), st);
       } else {
         text(ref, v.toString(), st);
       }
