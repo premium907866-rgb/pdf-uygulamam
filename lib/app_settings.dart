@@ -4,14 +4,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-// Uygulama ayarları (kaydırma hissi). settings.json içinde saklanır.
+// Uygulama ayarları (kaydırma hissi, tema). settings.json içinde saklanır.
 class AppSettings {
   // 0 Hassas, 1 Dengeli, 2 Akıcı
   static int profile = 1;
   // Süzülme katsayısı çarpanı: küçük = hızlı durur (hassas), büyük = uzun süzülür.
   static double scrollMul = 1.0;
-  // Koyu mod kaldırıldı: her zaman aydınlık (1).
-  static final ValueNotifier<int> themeMode = ValueNotifier<int>(1);
+  // Tema: 0 Açık, 1 Koyu, 2 Sistem
+  static final ValueNotifier<int> themeMode = ValueNotifier<int>(0);
 
   static const List<double> profileMul = [0.4, 1.0, 1.9];
 
@@ -28,8 +28,10 @@ class AppSettings {
       if (m is Map) {
         final p = m['profile'];
         final s = m['scrollMul'];
+        final t = m['theme'];
         if (p is int && p >= 0 && p <= 2) profile = p;
         if (s is num) scrollMul = s.toDouble().clamp(0.2, 3.0).toDouble();
+        if (t is int && t >= 0 && t <= 2) themeMode.value = t;
       }
     } catch (_) {}
   }
@@ -40,6 +42,7 @@ class AppSettings {
       await f.writeAsString(jsonEncode({
         'profile': profile,
         'scrollMul': scrollMul,
+        'theme': themeMode.value,
       }));
     } catch (_) {}
   }

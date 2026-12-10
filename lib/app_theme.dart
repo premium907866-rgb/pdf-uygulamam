@@ -1,9 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
-import 'app_settings.dart';
-
-// Koyu platin tema: gece siyahı zemin, antrasit yüzeyler, elektrik mavisi vurgu.
 class AppSettingsHolder {
   static void set(int v) {}
 }
@@ -19,61 +16,136 @@ class IosScrollBehavior extends MaterialScrollBehavior {
   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
 }
 
+class _Pal {
+  final Color bg, card, fill, line, accent, accentSoft, text, text2, sub, onAccent, secondary, segment;
+  const _Pal({
+    required this.bg,
+    required this.card,
+    required this.fill,
+    required this.line,
+    required this.accent,
+    required this.accentSoft,
+    required this.text,
+    required this.text2,
+    required this.sub,
+    required this.onAccent,
+    required this.secondary,
+    required this.segment,
+  });
+}
+
+// Paperline teması: lacivert metin, mavi ana vurgu, yuvarlatılmış yüzeyler, ince ayraçlar.
+// Açık ve koyu şema; seçim Ayarlar > Tema'dan yapılır.
 class AppTheme {
-  static const Color night = Color(0xFF0B0C10);
-  static const Color anthracite = Color(0xFF16181F);
-  static const Color edge = Color(0xFF262A33);
-  static const Color electric = Color(0xFF2F7BFF);
-  static const Color ink = night;
-  static const Color violet = electric;
-  static const Color lilac = electric;
+  // Marka renkleri
+  static const Color blue = Color(0xFF276CEB);
+  static const Color navy = Color(0xFF17254A);
+  static const Color purple = Color(0xFF5146B8);
+  static const Color gold = Color(0xFFFFC94A);
+  static const Color red = Color(0xFFE84F55);
+  static const Color amber = Color(0xFFFFB938);
+  static const Color danger = Color(0xFFD84B55);
 
-  static bool isDark(BuildContext c) => true;
+  // Eski adlar (diğer dosyalar kullanıyor)
+  static const Color night = Color(0xFF111522);
+  static const Color anthracite = Color(0xFF1B2232);
+  static const Color edge = Color(0xFF39445B);
+  static const Color electric = blue;
+  static const Color ink = navy;
+  static const Color violet = blue;
+  static const Color lilac = blue;
 
-  static Color bg(BuildContext c) => night;
-  static Color card(BuildContext c) => anthracite;
-  static Color line(BuildContext c) => edge;
-  static Color accent(BuildContext c) => electric;
-  static Color accentSoft(BuildContext c) => const Color(0xFF1B2740);
-  static Color text(BuildContext c) => const Color(0xFFF2F4F8);
-  static Color text2(BuildContext c) => const Color(0xFFC3C8D2);
-  static Color sub(BuildContext c) => const Color(0xFF8A909C);
-  static Color onAccent(BuildContext c) => Colors.white;
+  static const _Pal _light = _Pal(
+    bg: Color(0xFFF6F7FC),
+    card: Color(0xFFFFFFFF),
+    fill: Color(0xFFEEF0FA),
+    line: Color(0xFFE4E8F2),
+    accent: blue,
+    accentSoft: Color(0xFFE6EEFD),
+    text: navy,
+    text2: Color(0xFF3A4668),
+    sub: Color(0xFF707B9B),
+    onAccent: Colors.white,
+    secondary: purple,
+    segment: Color(0xFF1B3A8C),
+  );
+
+  static const _Pal _dark = _Pal(
+    bg: Color(0xFF111522),
+    card: Color(0xFF1B2232),
+    fill: Color(0xFF252E42),
+    line: Color(0xFF39445B),
+    accent: Color(0xFF82AFFF),
+    accentSoft: Color(0xFF22304F),
+    text: Color(0xFFF2F5FF),
+    text2: Color(0xFFD6DCEC),
+    sub: Color(0xFFB8C1D5),
+    onAccent: Color(0xFF071A3C),
+    secondary: Color(0xFFB7B2FF),
+    segment: Color(0xFF82AFFF),
+  );
+
+  static _Pal _of(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? _dark : _light;
+
+  static bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+
+  static Color bg(BuildContext c) => _of(c).bg;
+  static Color card(BuildContext c) => _of(c).card;
+  static Color fill(BuildContext c) => _of(c).fill;
+  static Color line(BuildContext c) => _of(c).line;
+  static Color accent(BuildContext c) => _of(c).accent;
+  static Color accentSoft(BuildContext c) => _of(c).accentSoft;
+  static Color text(BuildContext c) => _of(c).text;
+  static Color text2(BuildContext c) => _of(c).text2;
+  static Color sub(BuildContext c) => _of(c).sub;
+  static Color onAccent(BuildContext c) => _of(c).onAccent;
+  static Color segment(BuildContext c) => _of(c).segment;
 
   static const BoxShadow shadow = BoxShadow(
-    color: Color(0x66000000),
+    color: Color(0x1417254A),
     blurRadius: 18,
     offset: Offset(0, 6),
   );
 
-  static Color glass(BuildContext c) => const Color(0xCC16181F);
-  static Color glassBorder(BuildContext c) => edge;
-  static List<Color> accentGradient(BuildContext c) => const [electric, electric];
-  static List<Color> bgGradient(bool dark) => const [night, night];
+  static Color glass(BuildContext c) => _of(c).card.withValues(alpha: 0.8);
+  static Color glassBorder(BuildContext c) => _of(c).line;
+  static List<Color> accentGradient(BuildContext c) => [_of(c).accent, _of(c).accent];
+  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF111522), Color(0xFF111522)] : const [Color(0xFFF6F7FC), Color(0xFFF6F7FC)];
 
   static ThemeData data(Brightness b) {
-    const txt = Color(0xFFF2F4F8);
-    const scheme = ColorScheme.dark(
-      primary: electric,
-      onPrimary: Colors.white,
-      secondary: Color(0xFF8AB4FF),
-      onSecondary: night,
-      surface: anthracite,
-      onSurface: txt,
-      outline: edge,
-      error: Color(0xFFFF6B6B),
+    final dark = b == Brightness.dark;
+    final p = dark ? _dark : _light;
+    final scheme = (dark ? const ColorScheme.dark() : const ColorScheme.light()).copyWith(
+      primary: p.accent,
+      onPrimary: p.onAccent,
+      primaryContainer: p.accentSoft,
+      onPrimaryContainer: p.text,
+      secondary: p.secondary,
+      onSecondary: p.onAccent,
+      secondaryContainer: p.accentSoft,
+      onSecondaryContainer: p.text,
+      surface: p.card,
+      onSurface: p.text,
+      onSurfaceVariant: p.sub,
+      surfaceContainerHighest: p.fill,
+      surfaceContainerHigh: p.fill,
+      surfaceContainer: p.card,
+      surfaceContainerLow: p.card,
+      outline: p.line,
+      outlineVariant: p.line,
+      error: dark ? const Color(0xFFFF8A8F) : danger,
     );
-    final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.dark);
-    final tt = base.textTheme.apply(bodyColor: txt, displayColor: txt);
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: b);
+    final tt = base.textTheme.apply(bodyColor: p.text, displayColor: p.text);
     return base.copyWith(
-      scaffoldBackgroundColor: night,
-      canvasColor: anthracite,
-      cardColor: anthracite,
-      dividerColor: edge,
+      scaffoldBackgroundColor: p.bg,
+      canvasColor: p.card,
+      cardColor: p.card,
+      dividerColor: p.line,
       textTheme: tt.copyWith(
-        headlineSmall: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
-        titleLarge: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
-        titleMedium: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+        headlineSmall: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
+        titleLarge: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        titleMedium: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         titleSmall: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
         labelLarge: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
@@ -83,42 +155,45 @@ class AppTheme {
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         },
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: night,
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        foregroundColor: txt,
-        titleTextStyle: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+        foregroundColor: p.text,
+        iconTheme: IconThemeData(color: p.text),
+        actionsIconTheme: IconThemeData(color: p.text),
+        titleTextStyle: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2),
       ),
-      cardTheme: const CardThemeData(
-        color: anthracite,
+      cardTheme: CardThemeData(
+        color: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
       ),
-      dialogTheme: const DialogThemeData(
-        backgroundColor: anthracite,
+      dialogTheme: DialogThemeData(
+        backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(26))),
-        titleTextStyle: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
-        contentTextStyle: TextStyle(color: Color(0xFFC3C8D2), fontSize: 15),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+        titleTextStyle: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2),
+        contentTextStyle: TextStyle(color: p.text2, fontSize: 15),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: anthracite,
-        modalBackgroundColor: anthracite,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.card,
+        modalBackgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
-        dragHandleColor: Color(0xFF3A3F4B),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        dragHandleColor: p.line,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       ),
-      listTileTheme: const ListTileThemeData(iconColor: txt, textColor: txt),
-      iconTheme: const IconThemeData(color: txt),
+      listTileTheme: ListTileThemeData(iconColor: p.text, textColor: p.text),
+      iconTheme: IconThemeData(color: p.text),
+      dividerTheme: DividerThemeData(color: p.line, thickness: 1),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: electric,
-          foregroundColor: Colors.white,
+          backgroundColor: p.accent,
+          foregroundColor: p.onAccent,
           minimumSize: const Size(64, 48),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
@@ -126,58 +201,66 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: const Color(0xFF8AB4FF),
+          foregroundColor: p.accent,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: txt,
-          side: const BorderSide(color: edge),
+          foregroundColor: p.text,
+          side: BorderSide(color: p.line),
           minimumSize: const Size(64, 48),
           shape: const StadiumBorder(),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: anthracite,
+        fillColor: p.fill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        hintStyle: const TextStyle(color: Color(0xFF8A909C)),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: edge)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: edge)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: electric, width: 1.5)),
+        hintStyle: TextStyle(color: p.sub),
+        prefixIconColor: p.sub,
+        suffixIconColor: p.sub,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: p.accent, width: 1.5)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF262A33),
-        contentTextStyle: const TextStyle(color: txt, fontSize: 14, fontWeight: FontWeight.w600),
+        backgroundColor: dark ? const Color(0xFF2E3850) : navy,
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? electric : const Color(0xFF3A3F4B),
+          (s) => s.contains(WidgetState.selected) ? p.accent : p.line,
         ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
-      sliderTheme: const SliderThemeData(
-        activeTrackColor: electric,
-        inactiveTrackColor: Color(0xFF2E333D),
-        thumbColor: electric,
-        overlayColor: Color(0x292F7BFF),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: p.accent,
+        inactiveTrackColor: p.line,
+        thumbColor: p.accent,
+        overlayColor: p.accent.withValues(alpha: 0.16),
         trackHeight: 4,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: electric),
+      chipTheme: ChipThemeData(
+        backgroundColor: p.fill,
+        selectedColor: p.accent,
+        side: BorderSide.none,
+        labelStyle: TextStyle(color: p.text, fontWeight: FontWeight.w600),
+        shape: const StadiumBorder(),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),
       popupMenuTheme: PopupMenuThemeData(
-        color: const Color(0xFF1C1F27),
+        color: p.card,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(color: txt, fontSize: 15),
+        textStyle: TextStyle(color: p.text, fontSize: 15),
       ),
-      dividerTheme: const DividerThemeData(color: edge, thickness: 1),
     );
   }
 }
