@@ -11,7 +11,9 @@ import 'main.dart' show PdfService;
 import 'open_handler.dart';
 import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'quick_store.dart';
 import 'recent_store.dart';
+import 'tool_registry.dart';
 import 'tools_screen.dart' show LibraryService, TrashScreen;
 import 'ui_kit.dart' show PdfThumb, fmtAgo;
 
@@ -31,6 +33,8 @@ String _ext(String name) {
 
 // Defter olarak oluşturulan dosyalar "Defter_..." adıyla kaydedilir.
 bool _isNb(String name) => name.startsWith('Defter_') || name.startsWith('Defter ');
+
+const List<String> _quickDefault = ['newfolder', 'newnb', 'upload', 'scan', 'note'];
 
 // Defter görünümü: sol kenarda spiral cilt.
 class _Spine extends StatelessWidget {
@@ -82,12 +86,79 @@ class _HomeDashState extends State<HomeDash> {
   List<_Col> _cols = [];
   int _pdfCount = 0;
   int _trashCount = 0;
+  List<String> _quick = List<String>.of(_quickDefault);
 
   @override
   void initState() {
     super.initState();
     _loadRecent();
     _loadCols();
+    _loadQuick();
+  }
+
+  Future<void> _loadQuick() async {
+    final s = await QuickStore.load('home');
+    if (s != null && s.length == 5 && mounted) setState(() => _quick = s);
+  }
+
+  // Hazır işlemler + kayıtlı araçlar.
+  Map<String, (IconData, String, VoidCallback)> _builtins() => {
+        'newfolder': (Icons.create_new_folder_outlined, 'Yeni Klasör', _newFolder),
+        'newnb': (
+          Icons.menu_book_outlined,
+          'Yeni Defter',
+          () async {
+            await PaperTool.run(context);
+            widget.onDone();
+          }
+        ),
+        'upload': (Icons.picture_as_pdf_outlined, 'PDF Yükle', _pickFile),
+        'scan': (
+          Icons.photo_camera_outlined,
+          'Tara',
+          () async {
+            await CreateHub.scan(context);
+            widget.onDone();
+          }
+        ),
+        'note': (
+          Icons.edit_outlined,
+          'Hızlı Not',
+          () async {
+            await CreateHub.quickNote(context);
+            widget.onDone();
+          }
+        ),
+      };
+
+  (IconData, String, VoidCallback) _resolve(String id) {
+    final b = _builtins()[id];
+    if (b != null) return b;
+    if (id.startsWith('t:')) {
+      final label = id.substring(2);
+      final t = ToolRegistry.items[label];
+      if (t != null) return (t.icon, t.label, t.onTap);
+      return (Icons.apps_rounded, label, () => _msg('Araç henüz hazır değil, Araçlar sekmesini bir kez aç.'));
+    }
+    return _builtins()['newfolder']!;
+  }
+
+  Future<void> _editSlot(int i) async {
+    final opts = <QuickOption>[];
+    _builtins().forEach((k, v) => opts.add((k, v.$1, v.$2)));
+    final tools = ToolRegistry.items.values.toList()..sort((a, b) => a.label.compareTo(b.label));
+    final seen = <String>{};
+    for (final t in tools) {
+      if (seen.add(t.label)) opts.add(('t:${t.label}', t.icon, t.label));
+    }
+    final pick = await pickQuick(context, opts, _quick[i]);
+    if (pick == null || !mounted) return;
+    final next = List<String>.of(_quick);
+    final dup = next.indexOf(pick);
+    if (dup >= 0) next[dup] = next[i];
+    next[i] = pick;
+    setState(() => _quick = next);
+    await QuickStore.save('home', next);
   }
 
   Future<void> _loadRecent() async {
@@ -530,11 +601,12 @@ class _HomeDashState extends State<HomeDash> {
     );
   }
 
-  Widget _qa(IconData icon, String label, VoidCallback onTap) {
+  Widget _qa(IconData icon, String label, VoidCallback onTap, VoidCallback onLong) {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
+        onLongPress: onLong,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
@@ -658,25 +730,24 @@ class _HomeDashState extends State<HomeDash> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Hızlı İşlemler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: txt)),
+                Row(
+                  children: [
+                    Text('Hızlı İşlemler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: txt)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('değiştirmek için basılı tut', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 14),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _qa(Icons.create_new_folder_outlined, 'Yeni Klasör', _newFolder),
-                    _qa(Icons.menu_book_outlined, 'Yeni Defter', () async {
-                      await PaperTool.run(context);
-                      widget.onDone();
-                    }),
-                    _qa(Icons.picture_as_pdf_outlined, 'PDF Yükle', _pickFile),
-                    _qa(Icons.photo_camera_outlined, 'Tara', () async {
-                      await CreateHub.scan(context);
-                      widget.onDone();
-                    }),
-                    _qa(Icons.edit_outlined, 'Hızlı Not', () async {
-                      await CreateHub.quickNote(context);
-                      widget.onDone();
-                    }),
+                    for (var i = 0; i < _quick.length; i++)
+                      Builder(builder: (_) {
+                        final o = _resolve(_quick[i]);
+                        return _qa(o.$1, o.$2, o.$3, () => _editSlot(i));
+                      }),
                   ],
                 ),
               ],
