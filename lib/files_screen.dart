@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
+import 'create_hub.dart';
 import 'main.dart' show PdfService;
 import 'open_handler.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -22,35 +23,44 @@ class _Doc {
 
 String _base(String p) => p.split(RegExp(r'[\\/]')).where((e) => e.isNotEmpty).last;
 
-const Color _blue = Color(0xFF2F7BFF);
-
 String _dateTr(DateTime d) {
   const m = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
   return '${d.day} ${m[d.month - 1]} ${d.year}';
 }
 
-Widget _kindBox(String name) {
+String _when(DateTime d) {
+  final n = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(d.hour)}:${two(d.minute)}';
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(d.year, d.month, d.day);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return 'Bugün, $hm';
+  if (diff == 1) return 'Dün, $hm';
+  return _dateTr(d);
+}
+
+Widget _kindBox(BuildContext context, String name, {double w = 52, double h = 56}) {
   final l = name.toLowerCase();
   IconData ic = Icons.insert_drive_file_rounded;
-  Color fg = const Color(0xFF6B7285);
-  Color bg = const Color(0xFF262A33);
+  Color fg = AppTheme.sub(context);
   if (l.endsWith('.pdf')) {
     ic = Icons.picture_as_pdf_rounded;
-    fg = const Color(0xFFE5383B);
-    bg = const Color(0xFF2A1518);
+    fg = AppTheme.red;
   } else if (l.endsWith('.doc') || l.endsWith('.docx')) {
     ic = Icons.description_rounded;
     fg = const Color(0xFF2B6CD9);
-    bg = const Color(0xFF1B2740);
   } else if (l.endsWith('.xls') || l.endsWith('.xlsx')) {
     ic = Icons.table_chart_rounded;
     fg = const Color(0xFF1E8E4E);
-    bg = const Color(0xFF10261A);
+  } else if (l.endsWith('.ppt') || l.endsWith('.pptx')) {
+    ic = Icons.slideshow_rounded;
+    fg = const Color(0xFFE0652B);
   }
   return Container(
-    width: 47,
-    height: 53,
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9)),
+    width: w,
+    height: h,
+    decoration: BoxDecoration(color: fg.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(11)),
     child: Icon(ic, color: fg, size: 28),
   );
 }
@@ -80,19 +90,14 @@ class DocumentRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(12),
-        margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.card(context),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.line(context)),
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
         child: Row(
           children: [
             if (thumb != null)
-              PdfThumb(thumb!, width: 47, height: 53, radius: 9)
+              PdfThumb(thumb!, width: 52, height: 56, radius: 11)
             else
-              _kindBox(name),
+              _kindBox(context, name),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -102,23 +107,23 @@ class DocumentRow extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 4),
                   Text(details, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
                 ],
               ),
             ),
-            if (fav) const Icon(Icons.star_rounded, color: Color(0xFFF5B301), size: 19),
+            if (fav) const Icon(Icons.star_rounded, color: AppTheme.amber, size: 20),
             if (menuItems != null)
               PopupMenuButton<String>(
                 padding: EdgeInsets.zero,
-                icon: Icon(Icons.more_vert_rounded, color: AppTheme.text(context), size: 22),
+                icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
                 onSelected: (v) => onMenu?.call(v),
                 itemBuilder: (_) => menuItems!(),
               )
             else
-              Icon(Icons.more_vert_rounded, color: AppTheme.text(context), size: 22),
+              Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
           ],
         ),
       ),
@@ -126,7 +131,7 @@ class DocumentRow extends StatelessWidget {
   }
 }
 
-class FolderRow extends StatelessWidget {
+class FolderRow extends StatefulWidget {
   final String name;
   final String count;
   final VoidCallback? onTap;
@@ -135,27 +140,27 @@ class FolderRow extends StatelessWidget {
   const FolderRow({super.key, required this.name, required this.count, this.onTap, this.onMenu});
 
   @override
+  State<FolderRow> createState() => _FolderRowState();
+}
+
+class _FolderRowState extends State<FolderRow> {
+  final GlobalKey<PopupMenuButtonState<String>> _mk = GlobalKey<PopupMenuButtonState<String>>();
+
+  @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: widget.onTap,
+      onLongPress: () => _mk.currentState?.showButtonMenu(),
       child: Container(
-        padding: const EdgeInsets.all(12),
-        margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.card(context),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.line(context)),
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
         child: Row(
           children: [
             Container(
-              width: 47,
-              height: 47,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1B2740),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(Icons.folder_rounded, color: _blue, size: 28),
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.folder_rounded, color: AppTheme.accent(context), size: 28),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -163,20 +168,21 @@ class FolderRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name,
+                    widget.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
                   ),
-                  const SizedBox(height: 5),
-                  Text(count, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                  const SizedBox(height: 4),
+                  Text(widget.count, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
                 ],
               ),
             ),
             PopupMenuButton<String>(
+              key: _mk,
               padding: EdgeInsets.zero,
-              icon: Icon(Icons.more_horiz_rounded, color: AppTheme.text(context), size: 24),
-              onSelected: (v) => onMenu?.call(v),
+              icon: Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 26),
+              onSelected: (v) => widget.onMenu?.call(v),
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'open', child: Text('Aç')),
                 PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
@@ -205,8 +211,9 @@ class _FilesScreenState extends State<FilesScreen> {
   String _filter = 'Tümü';
   String? _folder;
   bool _loading = true;
+  bool _allFolders = false;
   final FocusNode _focus = FocusNode();
-  final List<String> _filters = const ['Tümü', 'PDF', 'Word', 'Excel', 'Diğer'];
+  final List<String> _filters = const ['Tümü', 'PDF', 'Word', 'Excel', 'PowerPoint', 'Diğer'];
 
   @override
   void initState() {
@@ -236,7 +243,14 @@ class _FilesScreenState extends State<FilesScreen> {
 
   bool _okExt(String p) {
     final l = p.toLowerCase();
-    return l.endsWith('.pdf') || l.endsWith('.doc') || l.endsWith('.docx') || l.endsWith('.xls') || l.endsWith('.xlsx') || l.endsWith('.txt');
+    return l.endsWith('.pdf') ||
+        l.endsWith('.doc') ||
+        l.endsWith('.docx') ||
+        l.endsWith('.xls') ||
+        l.endsWith('.xlsx') ||
+        l.endsWith('.ppt') ||
+        l.endsWith('.pptx') ||
+        l.endsWith('.txt');
   }
 
   bool _isFav(_Doc d) => _favs.contains(d.file.path) || _favs.contains(d.name);
@@ -311,7 +325,10 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Future<void> _import() async {
     try {
-      final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'txt']);
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'txt'],
+      );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       if (picked.name.toLowerCase().endsWith('.pdf')) {
@@ -386,13 +403,16 @@ class _FilesScreenState extends State<FilesScreen> {
       behavior: HitTestBehavior.translucent,
       onLongPress: () => setState(() => _selSet.add(d.file.path)),
       child: Container(
-        color: on ? const Color(0xFF1B2740) : null,
+        color: on ? AppTheme.accentSoft(context) : null,
         child: Row(
           children: [
             if (_sel)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: on ? _blue : AppTheme.sub(context)),
+                child: Icon(
+                  on ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                  color: on ? AppTheme.accent(context) : AppTheme.sub(context),
+                ),
               ),
             Expanded(child: row),
           ],
@@ -517,25 +537,92 @@ class _FilesScreenState extends State<FilesScreen> {
     } else if (v == 'rename') {
       await _rename(d);
     } else if (v == 'delete') {
-      await PdfService.deleteSavedPdf(d.file);
+      if (d.name.toLowerCase().endsWith('.pdf')) {
+        await PdfService.deleteSavedPdf(d.file);
+      } else {
+        try {
+          await d.file.delete();
+        } catch (_) {}
+      }
       await _load();
     }
   }
 
   bool _matchFilter(_Doc d) {
     final n = d.name.toLowerCase();
+    final isWord = n.endsWith('.doc') || n.endsWith('.docx');
+    final isXls = n.endsWith('.xls') || n.endsWith('.xlsx');
+    final isPpt = n.endsWith('.ppt') || n.endsWith('.pptx');
     switch (_filter) {
       case 'PDF':
         return n.endsWith('.pdf');
       case 'Word':
-        return n.endsWith('.doc') || n.endsWith('.docx');
+        return isWord;
       case 'Excel':
-        return n.endsWith('.xls') || n.endsWith('.xlsx');
+        return isXls;
+      case 'PowerPoint':
+        return isPpt;
       case 'Diğer':
-        return !(n.endsWith('.pdf') || n.endsWith('.doc') || n.endsWith('.docx') || n.endsWith('.xls') || n.endsWith('.xlsx'));
+        return !(n.endsWith('.pdf') || isWord || isXls || isPpt);
       default:
         return true;
     }
+  }
+
+  Widget _tile(IconData icon, String label, VoidCallback onTap) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(
+            color: AppTheme.card(context),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppTheme.line(context)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, color: AppTheme.accent(context), size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String t, {String? action, VoidCallback? onAction}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(t, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+          if (action != null)
+            InkWell(
+              onTap: onAction,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                child: Text(action, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.accent(context))),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -545,7 +632,6 @@ class _FilesScreenState extends State<FilesScreen> {
     _sFolder = _folder;
     _sSort = _sort;
     _sQ = _q;
-    const chipBg = Color(0xFF16181F);
     final q = _q.trim().toLowerCase();
     var list = _docs.where(_matchFilter).toList();
     if (_folder != null) {
@@ -561,27 +647,22 @@ class _FilesScreenState extends State<FilesScreen> {
     } else if (_sort == 'Eski') {
       list.sort((a, b) => a.modified.compareTo(b.modified));
     }
-    final showFolders = _folder == null && q.isEmpty && (_filter == 'Tümü');
+    final showFolders = _folder == null && q.isEmpty && _filter == 'Tümü';
+    final showTiles = _folder == null && q.isEmpty;
+    final shownFolders = _allFolders ? _folders : _folders.take(4).toList();
+    var thumbs = 0;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: _blue,
-        foregroundColor: Colors.white,
-        elevation: 3,
-        shape: const CircleBorder(),
-        onPressed: _import,
-        child: const Icon(Icons.add_rounded, size: 30),
-      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
           children: [
             if (_sel)
               Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(color: const Color(0xFF1B2740), borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(18)),
                 child: Row(
                   children: [
                     IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _selSet.clear())),
@@ -606,18 +687,46 @@ class _FilesScreenState extends State<FilesScreen> {
                     _folder ?? 'Dosyalar',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: txt),
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: txt),
                   ),
                 ),
-                InkWell(
-                  onTap: () => _focus.requestFocus(),
-                  child: Icon(Icons.search_rounded, color: txt, size: 27),
+                IconButton(
+                  icon: Icon(Icons.search_rounded, color: txt, size: 26),
+                  onPressed: () => _focus.requestFocus(),
                 ),
-                const SizedBox(width: 18),
                 PopupMenuButton<String>(
                   padding: EdgeInsets.zero,
+                  icon: Icon(Icons.more_horiz_rounded, color: txt, size: 26),
+                  onSelected: (v) {
+                    if (v == 'folder') {
+                      _newFolder();
+                    } else if (v == 'import') {
+                      _import();
+                    } else {
+                      _load();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'folder', child: Text('Yeni Klasör')),
+                    PopupMenuItem(value: 'import', child: Text('İçe Aktar')),
+                    PopupMenuItem(value: 'refresh', child: Text('Yenile')),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _qc,
+              focusNode: _focus,
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                hintText: 'Dosya ara...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                suffixIcon: PopupMenuButton<String>(
                   tooltip: 'Sırala',
-                  icon: Icon(Icons.sort_rounded, color: txt, size: 27),
+                  icon: Icon(Icons.tune_rounded, color: AppTheme.sub(context)),
                   onSelected: (v) => setState(() => _sort = v),
                   itemBuilder: (_) => [
                     for (final o in const ['Yeni', 'Eski', 'Ad', 'Boyut'])
@@ -628,26 +737,9 @@ class _FilesScreenState extends State<FilesScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(width: 18),
-                InkWell(
-                  onTap: _newFolder,
-                  child: Icon(Icons.create_new_folder_outlined, color: txt, size: 27),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            TextField(
-              controller: _qc,
-              focusNode: _focus,
-              onChanged: (v) => setState(() => _q = v),
-              decoration: const InputDecoration(
-                hintText: 'Dosya ara...',
-                prefixIcon: Icon(Icons.search_rounded),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(vertical: 14),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -658,17 +750,17 @@ class _FilesScreenState extends State<FilesScreen> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.only(right: 9),
-                      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 11),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                       decoration: BoxDecoration(
-                        color: sel ? _blue : chipBg,
-                        borderRadius: BorderRadius.circular(24),
+                        color: sel ? AppTheme.segment(context) : AppTheme.fill(context),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Text(
                         f,
                         style: TextStyle(
-                          color: sel ? Colors.white : txt,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
+                          color: sel ? AppTheme.onAccent(context) : txt,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
                         ),
                       ),
                     ),
@@ -676,52 +768,81 @@ class _FilesScreenState extends State<FilesScreen> {
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 22),
+            if (showTiles) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _tile(Icons.create_new_folder_outlined, 'Yeni Klasör', _newFolder),
+                  const SizedBox(width: 12),
+                  _tile(Icons.note_add_outlined, 'Yeni Belge', () async {
+                    await CreateHub.show(context);
+                    await _load();
+                  }),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  _tile(Icons.document_scanner_outlined, 'Tarama Yap', () async {
+                    await CreateHub.scan(context);
+                    await _load();
+                  }),
+                  const SizedBox(width: 12),
+                  _tile(Icons.file_download_outlined, 'İçe Aktar', _import),
+                ],
+              ),
+            ],
             if (_loading)
               const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: CircularProgressIndicator()))
             else ...[
-              if (showFolders)
-                for (final f in _folders)
-                  FolderRow(
-                    name: f,
-                    count: '${_docs.where((d) => d.folder == f).length} öğe',
-                    onTap: () => setState(() => _folder = f),
-                    onMenu: (v) {
-                      if (v == 'open') {
-                        setState(() => _folder = f);
-                      } else {
-                        _renameFolder(f);
-                      }
-                    },
-                  ),
-              if (showFolders) const SizedBox(height: 8),
+              if (showFolders && _folders.isNotEmpty) ...[
+                _sectionTitle(
+                  'Klasörler',
+                  action: _folders.length > 4 ? (_allFolders ? 'Daha az' : 'Tümünü Gör') : null,
+                  onAction: () => setState(() => _allFolders = !_allFolders),
+                ),
+                for (final f in shownFolders)
+                  Builder(builder: (_) {
+                    final inF = _docs.where((d) => d.folder == f).toList();
+                    final bytes = inF.fold<int>(0, (a, b) => a + b.size);
+                    return FolderRow(
+                      name: f,
+                      count: '${inF.length} dosya  •  ${fmtSize(bytes)}',
+                      onTap: () => setState(() => _folder = f),
+                      onMenu: (v) {
+                        if (v == 'open') {
+                          setState(() => _folder = f);
+                        } else {
+                          _renameFolder(f);
+                        }
+                      },
+                    );
+                  }),
+              ],
+              if (list.isNotEmpty) _sectionTitle(q.isNotEmpty ? 'Sonuçlar' : 'Belgeler'),
               for (final d in list)
                 _selWrap(
                   d,
                   DocumentRow(
-                  name: d.name,
-                  details: '${fmtSize(d.size)}  •  ${_dateTr(d.modified)}',
-                  fav: _isFav(d),
-                  onTap: () => _sel ? _toggleSel(d) : _open(d),
-                  onMenu: (v) => _menu(d, v),
-                  menuItems: () => [
-                    const PopupMenuItem(value: 'open', child: Text('Aç')),
-                    PopupMenuItem(value: 'fav', child: Text(_isFav(d) ? 'Favorilerden çıkar' : 'Favorilere ekle')),
-                    const PopupMenuItem(value: 'share', child: Text('Paylaş')),
-                    const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
-                    const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
-                  ],
+                    name: d.name,
+                    details: '${_when(d.modified)}  •  ${fmtSize(d.size)}',
+                    thumb: d.name.toLowerCase().endsWith('.pdf') && thumbs++ < 30 ? d.file : null,
+                    fav: _isFav(d),
+                    onTap: () => _sel ? _toggleSel(d) : _open(d),
+                    onMenu: (v) => _menu(d, v),
+                    menuItems: () => [
+                      const PopupMenuItem(value: 'open', child: Text('Aç')),
+                      PopupMenuItem(value: 'fav', child: Text(_isFav(d) ? 'Favorilerden çıkar' : 'Favorilere ekle')),
+                      const PopupMenuItem(value: 'share', child: Text('Paylaş')),
+                      const PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+                      const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
+                    ],
                   ),
                 ),
-              if (list.isEmpty && !showFolders)
+              if (list.isEmpty && !(showFolders && _folders.isNotEmpty))
                 Padding(
                   padding: const EdgeInsets.only(top: 40),
                   child: Center(child: Text('Dosya yok', style: TextStyle(color: AppTheme.sub(context)))),
-                )
-              else if (list.isEmpty && _folders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 40),
-                  child: Center(child: Text('Dosya eklemek için + düğmesine dokun.', style: TextStyle(color: AppTheme.sub(context)))),
                 ),
             ],
           ],
