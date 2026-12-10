@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'app_theme.dart';
 import 'img_pdf.dart';
 import 'main.dart' show PdfService;
 import 'new_docs_ui.dart';
@@ -20,6 +21,10 @@ import 'recent_store.dart';
 
 // Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano), Word/Excel olustur ve ac/ice aktar.
 class CreateHub {
+  // Ana sayfadaki "Hızlı Not" ve "Tara" kısayolları için.
+  static Future<void> quickNote(BuildContext context) => _text(context, '');
+  static Future<void> scan(BuildContext context) => _camera(context);
+
   static Future<void> show(BuildContext context) async {
     final items = <(String, String, IconData)>[
       ('paper', 'Boş Defter', Icons.menu_book_outlined),
@@ -41,8 +46,6 @@ class CreateHub {
 sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF16181F),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           child: Padding(
@@ -51,7 +54,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Oluştur', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                Text('Oluştur', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
                 const SizedBox(height: 12),
                 GridView.count(
                   crossAxisCount: 4,
@@ -68,16 +71,16 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: it.$1 == 'open' || it.$1 == 'doc' ? 0.04 : 0.08),
-                            border: Border.all(color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.12)),
+                            color: AppTheme.fill(ctx),
+                            border: Border.all(color: AppTheme.line(ctx)),
                           ),
                           padding: const EdgeInsets.all(6),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(it.$3, size: 26, color: Theme.of(ctx).colorScheme.primary),
+                              Icon(it.$3, size: 26, color: AppTheme.accent(ctx)),
                               const SizedBox(height: 6),
-                              Text(it.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
+                              Text(it.$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: AppTheme.text(ctx))),
                             ],
                           ),
                         ),
