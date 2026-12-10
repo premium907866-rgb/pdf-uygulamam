@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'quick_store.dart';
 import 'tool_registry.dart';
 
 class _Cat {
@@ -45,7 +46,7 @@ String _catOf(String label) {
   return 'other';
 }
 
-const List<String> _quick = ['Not ekle', 'PDF Birleştir', 'Hızlı Tara (Kamera)', "Resimden PDF'ye"];
+const List<String> _quickDefault = ['Not ekle', 'PDF Birleştir', 'Hızlı Tara (Kamera)', "Resimden PDF'ye"];
 const List<String> _tabs = ['Tümü', 'PDF', 'Not', 'Düzenleme'];
 
 // Araçlar ekranı (Paperline): başlık, arama, sekmeler, hızlı işlemler, gruplu kartlar.
@@ -61,6 +62,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
   bool _searching = false;
   int _tab = 0;
+  List<String> _qids = List<String>.of(_quickDefault);
 
   @override
   void initState() {
@@ -71,6 +73,25 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted) setState(() {});
     });
+    _loadQuick();
+  }
+
+  Future<void> _loadQuick() async {
+    final s = await QuickStore.load('tools');
+    if (s != null && s.length == 4 && mounted) setState(() => _qids = s);
+  }
+
+  Future<void> _editQuick(int i) async {
+    final all = _all()..sort((a, b) => _lc(a.label).compareTo(_lc(b.label)));
+    final opts = <QuickOption>[for (final t in all) (t.label, t.icon, t.label)];
+    final pick = await pickQuick(context, opts, _qids[i]);
+    if (pick == null || !mounted) return;
+    final next = List<String>.of(_qids);
+    final dup = next.indexOf(pick);
+    if (dup >= 0) next[dup] = next[i];
+    next[i] = pick;
+    setState(() => _qids = next);
+    await QuickStore.save('tools', next);
   }
 
   List<RegTool> _all() {
@@ -132,7 +153,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     );
   }
 
-  Widget _quickPanel(List<RegTool> items) {
+  Widget _quickPanel() {
     return Container(
       margin: const EdgeInsets.only(top: 18),
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
@@ -140,42 +161,55 @@ class _ToolsHubViewState extends State<ToolsHubView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Hızlı İşlemler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+          Row(
+            children: [
+              Text('Hızlı İşlemler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('değiştirmek için basılı tut', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final t in items)
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: t.onTap,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 50,
-                            height: 50,
-                            decoration: BoxDecoration(color: AppTheme.card(context), borderRadius: BorderRadius.circular(16)),
-                            child: Icon(t.icon, color: AppTheme.accent(context), size: 25),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            t.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11, height: 1.2, color: AppTheme.text(context)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              for (var i = 0; i < _qids.length; i++) _quickTile(i),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _quickTile(int i) {
+    final t = ToolRegistry.items[_qids[i]];
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: t?.onTap,
+        onLongPress: () => _editQuick(i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+          child: Column(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: AppTheme.card(context), borderRadius: BorderRadius.circular(16)),
+                child: Icon(t?.icon ?? Icons.apps_rounded, color: AppTheme.accent(context), size: 25),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                t?.label ?? _qids[i],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, height: 1.2, color: AppTheme.text(context)),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -250,11 +284,6 @@ class _ToolsHubViewState extends State<ToolsHubView> {
       if (!_inTab(t)) continue;
       byCat.putIfAbsent(_catOf(t.label), () => []).add(t);
     }
-    final quick = <RegTool>[];
-    for (final l in _quick) {
-      final t = ToolRegistry.items[l];
-      if (t != null) quick.add(t);
-    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
       children: [
@@ -285,7 +314,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
         ],
         const SizedBox(height: 12),
         _segments(),
-        if (quick.isNotEmpty && _tab == 0 && q.isEmpty) _quickPanel(quick),
+        if (_tab == 0 && q.isEmpty && all.isNotEmpty) _quickPanel(),
         if (byCat.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 40),
