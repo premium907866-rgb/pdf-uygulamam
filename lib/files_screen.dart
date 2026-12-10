@@ -40,11 +40,16 @@ String _when(DateTime d) {
   return _dateTr(d);
 }
 
+bool _isNb(String name) => name.startsWith('Defter_') || name.startsWith('Defter ');
+
 Widget _kindBox(BuildContext context, String name, {double w = 52, double h = 56}) {
   final l = name.toLowerCase();
   IconData ic = Icons.insert_drive_file_rounded;
   Color fg = AppTheme.sub(context);
-  if (l.endsWith('.pdf')) {
+  if (_isNb(name)) {
+    ic = Icons.menu_book_rounded;
+    fg = AppTheme.purple;
+  } else if (l.endsWith('.pdf')) {
     ic = Icons.picture_as_pdf_rounded;
     fg = AppTheme.red;
   } else if (l.endsWith('.doc') || l.endsWith('.docx')) {
@@ -181,11 +186,12 @@ class _FolderRowState extends State<FolderRow> {
             PopupMenuButton<String>(
               key: _mk,
               padding: EdgeInsets.zero,
-              icon: Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 26),
+              icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
               onSelected: (v) => widget.onMenu?.call(v),
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'open', child: Text('Aç')),
                 PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+                PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
               ],
             ),
           ],
@@ -447,6 +453,40 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  Future<void> _deleteFolder(String f) async {
+    final inF = _docs.where((d) => d.folder == f).toList();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Klasör silinsin mi?'),
+        content: Text(inF.isEmpty ? '"$f" klasörü silinecek.' : '"$f" klasörü ve içindeki ${inF.length} dosya silinecek.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok != true || _root == null) return;
+    for (final d in inF) {
+      try {
+        if (d.name.toLowerCase().endsWith('.pdf')) {
+          await PdfService.deleteSavedPdf(d.file);
+        } else {
+          await d.file.delete();
+        }
+      } catch (_) {}
+    }
+    try {
+      final dir = Directory('${_root!.path}/$f');
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (e) {
+      if (mounted) _snack('Silinemedi: $e');
+    }
+    if (_folder == f) _folder = null;
+    await _load();
+    if (mounted) _snack('Klasör silindi.');
+  }
+
   Future<void> _renameFolder(String f) async {
     final n = await _ask('Klasörü yeniden adlandır', f);
     if (n == null || n.trim().isEmpty || _root == null) return;
@@ -702,14 +742,18 @@ class _FilesScreenState extends State<FilesScreen> {
                       _newFolder();
                     } else if (v == 'import') {
                       _import();
+                    } else if (v == 'delfolder') {
+                      if (_folder != null) _deleteFolder(_folder!);
                     } else {
                       _load();
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'folder', child: Text('Yeni Klasör')),
-                    PopupMenuItem(value: 'import', child: Text('İçe Aktar')),
-                    PopupMenuItem(value: 'refresh', child: Text('Yenile')),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'folder', child: Text('Yeni Klasör')),
+                    const PopupMenuItem(value: 'import', child: Text('İçe Aktar')),
+                    const PopupMenuItem(value: 'refresh', child: Text('Yenile')),
+                    if (_folder != null)
+                      const PopupMenuItem(value: 'delfolder', child: Text('Bu klasörü sil', style: TextStyle(color: Colors.red))),
                   ],
                 ),
               ],
@@ -812,6 +856,8 @@ class _FilesScreenState extends State<FilesScreen> {
                       onMenu: (v) {
                         if (v == 'open') {
                           setState(() => _folder = f);
+                        } else if (v == 'delete') {
+                          _deleteFolder(f);
                         } else {
                           _renameFolder(f);
                         }
