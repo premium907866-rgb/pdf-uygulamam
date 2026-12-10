@@ -6,17 +6,19 @@ import 'tool_registry.dart';
 class _Cat {
   final String id;
   final String title;
-  const _Cat(this.id, this.title);
+  final IconData icon;
+  final Color color;
+  const _Cat(this.id, this.title, this.icon, this.color);
 }
 
 const List<_Cat> _cats = [
-  _Cat('edit', 'Düzenleme Araçları'),
-  _Cat('org', 'Sayfa İşlemleri'),
-  _Cat('conv', 'Dönüştürme Araçları'),
-  _Cat('scan', 'Tarama Araçları'),
-  _Cat('sec', 'Güvenlik Araçları'),
-  _Cat('file', 'Dosya Araçları'),
-  _Cat('other', 'Diğer Araçlar'),
+  _Cat('edit', 'Düzenleme Araçları', Icons.edit_note_rounded, AppTheme.blue),
+  _Cat('org', 'PDF Araçları', Icons.picture_as_pdf_rounded, AppTheme.red),
+  _Cat('conv', 'Dönüştürme Araçları', Icons.swap_horiz_rounded, AppTheme.purple),
+  _Cat('scan', 'Tarama Araçları', Icons.document_scanner_rounded, Color(0xFF1E8E4E)),
+  _Cat('sec', 'Güvenlik Araçları', Icons.lock_rounded, Color(0xFFE0652B)),
+  _Cat('file', 'Dosya Araçları', Icons.folder_rounded, AppTheme.amber),
+  _Cat('other', 'Diğer Araçlar', Icons.apps_rounded, AppTheme.blue),
 ];
 
 String _lc(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
@@ -43,7 +45,11 @@ String _catOf(String label) {
   return 'other';
 }
 
-// Araçlar ekranı: başlık, arama, gruplu satır kartları. Araçlar ToolRegistry'den okunur.
+const List<String> _quick = ['Not ekle', 'PDF Birleştir', 'Hızlı Tara (Kamera)', "Resimden PDF'ye"];
+const List<String> _tabs = ['Tümü', 'PDF', 'Not', 'Düzenleme'];
+
+// Araçlar ekranı (Paperline): başlık, arama, sekmeler, hızlı işlemler, gruplu kartlar.
+// Araçlar ToolRegistry'den okunur.
 class ToolsHubView extends StatefulWidget {
   const ToolsHubView({super.key});
 
@@ -53,6 +59,8 @@ class ToolsHubView extends StatefulWidget {
 
 class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
+  bool _searching = false;
+  int _tab = 0;
 
   @override
   void initState() {
@@ -74,27 +82,130 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     return out;
   }
 
-  Widget _row(RegTool t, bool last) {
+  bool _inTab(RegTool t) {
+    final cat = _catOf(t.label);
+    final l = _lc(t.label);
+    switch (_tab) {
+      case 1:
+        return cat != 'edit';
+      case 2:
+        return l.contains('not') || l.contains('defter') || l.contains('vurgu');
+      case 3:
+        return cat == 'edit';
+      default:
+        return true;
+    }
+  }
+
+  Widget _segments() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(18)),
+      child: Row(
+        children: [
+          for (var i = 0; i < _tabs.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _tab = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  decoration: BoxDecoration(
+                    color: _tab == i ? AppTheme.segment(context) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _tabs[i],
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: _tab == i ? AppTheme.onAccent(context) : AppTheme.text(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickPanel(List<RegTool> items) {
+    return Container(
+      margin: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Hızlı İşlemler', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final t in items)
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: t.onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(color: AppTheme.card(context), borderRadius: BorderRadius.circular(16)),
+                            child: Icon(t.icon, color: AppTheme.accent(context), size: 25),
+                          ),
+                          const SizedBox(height: 7),
+                          Text(
+                            t.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, height: 1.2, color: AppTheme.text(context)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(_Cat c, RegTool t, bool last) {
     return InkWell(
       onTap: t.onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
           border: last ? null : Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
         ),
         child: Row(
           children: [
-            SizedBox(width: 34, child: Icon(t.icon, color: t.color, size: 27)),
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: c.color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(13)),
+              child: Icon(t.icon, color: c.color, size: 23),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
                 t.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 16, color: AppTheme.text(context)),
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: AppTheme.text(context), size: 24),
+            Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 24),
           ],
         ),
       ),
@@ -102,25 +213,30 @@ class _ToolsHubViewState extends State<ToolsHubView> {
   }
 
   Widget _group(_Cat c, List<RegTool> tools) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 18, 0, 10),
-          child: Text(c.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: AppTheme.card(context),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.line(context)),
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppTheme.line(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                Icon(c.icon, color: c.color, size: 24),
+                const SizedBox(width: 10),
+                Text(c.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+              ],
+            ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [for (var i = 0; i < tools.length; i++) _row(tools[i], i == tools.length - 1)],
-          ),
-        ),
-      ],
+          for (var i = 0; i < tools.length; i++) _row(c, tools[i], i == tools.length - 1),
+        ],
+      ),
     );
   }
 
@@ -131,27 +247,45 @@ class _ToolsHubViewState extends State<ToolsHubView> {
     final byCat = <String, List<RegTool>>{};
     for (final t in all) {
       if (q.isNotEmpty && !_lc(t.label).contains(q)) continue;
+      if (!_inTab(t)) continue;
       byCat.putIfAbsent(_catOf(t.label), () => []).add(t);
     }
+    final quick = <RegTool>[];
+    for (final l in _quick) {
+      final t = ToolRegistry.items[l];
+      if (t != null) quick.add(t);
+    }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
       children: [
-        Text('Araçlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
-        const SizedBox(height: 18),
-        TextField(
-          onChanged: (v) => setState(() => _q = v),
-          decoration: InputDecoration(
-            hintText: 'Araç ara...',
-            prefixIcon: const Icon(Icons.search_rounded),
-            filled: true,
-            fillColor: const Color(0xFF16181F),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(vertical: 15),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Araçlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppTheme.text(context))),
+            ),
+            IconButton(
+              icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded, color: AppTheme.text(context)),
+              onPressed: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) _q = '';
+              }),
+            ),
+          ],
         ),
+        if (_searching) ...[
+          const SizedBox(height: 6),
+          TextField(
+            autofocus: true,
+            onChanged: (v) => setState(() => _q = v),
+            decoration: const InputDecoration(
+              hintText: 'Araç ara...',
+              prefixIcon: Icon(Icons.search_rounded),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        _segments(),
+        if (quick.isNotEmpty && _tab == 0 && q.isEmpty) _quickPanel(quick),
         if (byCat.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 40),

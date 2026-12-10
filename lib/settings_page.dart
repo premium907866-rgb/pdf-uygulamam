@@ -18,9 +18,8 @@ class _SRow {
   final IconData icon;
   final String title;
   final String? value;
-  final Color? color;
   final VoidCallback onTap;
-  const _SRow(this.icon, this.title, this.onTap, {this.value, this.color});
+  const _SRow(this.icon, this.title, this.onTap, {this.value});
 }
 
 class _SettingsPageState extends State<SettingsPage> {
@@ -30,6 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
     'Ne çok kayar ne çok durur.',
     'Uzun süzülür, hızlı gezinmek için.',
   ];
+  static const _themes = ['Açık', 'Koyu', 'Sistem'];
 
   bool _searching = false;
   String _q = '';
@@ -80,7 +80,7 @@ class _SettingsPageState extends State<SettingsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Depolama Yönetimi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text('Depolama Yönetimi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 14),
               Text('Kütüphane: $count dosya, ${_sz(bytes)}'),
               const SizedBox(height: 16),
@@ -120,7 +120,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Kaydırma Hissi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text('Kaydırma Hissi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
                   Wrap(spacing: 8, children: [
                     for (var i = 0; i < 3; i++)
@@ -160,8 +160,51 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _head(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(2, 22, 0, 10),
-        child: Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
+        child: Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
       );
+
+  Widget _themeCard() {
+    return ValueListenableBuilder<int>(
+      valueListenable: AppSettings.themeMode,
+      builder: (context, mode, _) {
+        return Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(18)),
+          child: Row(
+            children: [
+              for (var i = 0; i < _themes.length; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      AppSettings.themeMode.value = i;
+                      AppSettings.save();
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: mode == i ? AppTheme.segment(context) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        _themes[i],
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: mode == i ? AppTheme.onAccent(context) : AppTheme.text(context),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   Widget _card(List<_SRow> rows) {
     final q = _lc(_q.trim());
@@ -170,7 +213,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.card(context),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppTheme.line(context)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -180,18 +223,23 @@ class _SettingsPageState extends State<SettingsPage> {
             InkWell(
               onTap: list[i].onTap,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   border: i == list.length - 1 ? null : Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
                 ),
                 child: Row(
                   children: [
-                    SizedBox(width: 34, child: Icon(list[i].icon, color: list[i].color ?? AppTheme.accent(context), size: 26)),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(13)),
+                      child: Icon(list[i].icon, color: AppTheme.accent(context), size: 23),
+                    ),
                     const SizedBox(width: 14),
-                    Expanded(child: Text(list[i].title, style: TextStyle(fontSize: 16, color: AppTheme.text(context)))),
-                    if (list[i].value != null) Text(list[i].value!, style: TextStyle(fontSize: 15, color: AppTheme.sub(context))),
-                    if (list[i].value != null) const SizedBox(width: 6),
-                    Icon(Icons.chevron_right_rounded, color: AppTheme.text(context), size: 24),
+                    Expanded(child: Text(list[i].title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.text(context)))),
+                    if (list[i].value != null) Text(list[i].value!, style: TextStyle(fontSize: 14, color: AppTheme.sub(context))),
+                    if (list[i].value != null) const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 24),
                   ],
                 ),
               ),
@@ -203,23 +251,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final app = <_SRow>[
-      _SRow(Icons.dark_mode_outlined, 'Görünüm', () => _info('Görünüm', 'Uygulama koyu temayla çalışır.'), value: 'Koyu'),
+    final pref = <_SRow>[
       _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
       _SRow(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', _scrollSheet, value: _names[AppSettings.profile]),
-      _SRow(Icons.notifications_none_rounded, 'Bildirimler', () => _info('Bildirimler', 'Uygulama bildirim göndermez.')),
-      _SRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', () => _info('Gizlilik ve Güvenlik', 'Dosyaların cihazında saklanır ve cihazında işlenir. Uygulama hesap veya şifre istemez.')),
-      _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
     ];
-    final acc = <_SRow>[
-      _SRow(Icons.workspace_premium_rounded, 'Premium\'a Yükselt', () => _info('Premium', 'Tüm özellikler şu an açık, yükseltmeye gerek yok.'), color: const Color(0xFFF5B301)),
-      _SRow(Icons.help_outline_rounded, 'Yardım ve Destek', () => _info('Yardım ve Destek', 'PDF’i açmak için Ana Sayfa’da “Dosya Aç”’a bas. Çizim için PDF’in üstündeki fırça düğmesini kullan. Tüm işlemler Araçlar sekmesinde.')),
+    final docs = <_SRow>[
+      _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
+      _SRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', () => _info('Gizlilik ve Güvenlik', 'Dosyaların cihazında saklanır ve cihazında işlenir. Uygulama hesap veya şifre istemez.')),
+    ];
+    final help = <_SRow>[
+      _SRow(Icons.help_outline_rounded, 'Yardım Merkezi', () => _info('Yardım Merkezi', 'Belge açmak için Ana Sayfa’da “PDF Yükle”ye bas. Yeni belge için alttaki + düğmesini kullan. Tüm işlemler Araçlar sekmesinde.')),
       _SRow(Icons.info_outline_rounded, 'Hakkında', () {
         showAboutDialog(
           context: context,
-          applicationName: 'PDF Master',
+          applicationName: 'Paperline',
           applicationVersion: '1.0.0',
-          applicationLegalese: 'Tüm PDF işlemleri tek uygulamada.',
+          applicationLegalese: 'PDF, not ve belge işlemleri tek uygulamada.',
         );
       }),
     ];
@@ -227,97 +274,41 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
         children: [
           Row(
             children: [
-              Expanded(child: Text('Ayarlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.text(context)))),
-              InkWell(
-                onTap: () => setState(() {
+              Expanded(child: Text('Ayarlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppTheme.text(context)))),
+              IconButton(
+                icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded, color: AppTheme.text(context)),
+                onPressed: () => setState(() {
                   _searching = !_searching;
                   if (!_searching) _q = '';
                 }),
-                child: Icon(_searching ? Icons.close_rounded : Icons.search_rounded, color: AppTheme.text(context), size: 27),
               ),
             ],
           ),
           if (_searching) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             TextField(
               autofocus: true,
               onChanged: (v) => setState(() => _q = v),
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 hintText: 'Ayar ara...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                filled: true,
-                fillColor: const Color(0xFF16181F),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
+                prefixIcon: Icon(Icons.search_rounded),
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          if (q.isEmpty)
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => _info('PDF Master', 'Sürüm 1.0.0\nHesap gerekmez, tüm özellikler açık.'),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppTheme.card(context),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.line(context)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 62,
-                      height: 62,
-                      decoration: const BoxDecoration(color: Color(0xFF1B2740), shape: BoxShape.circle),
-                      child: const Icon(Icons.person_rounded, size: 36, color: Color(0xFF2F7BFF)),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Premium Kullanıcı 👑', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.text(context))),
-                          const SizedBox(height: 4),
-                          Text('PDF Master  •  Sürüm 1.0.0', style: TextStyle(fontSize: 13, color: AppTheme.sub(context))),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: AppTheme.text(context)),
-                  ],
-                ),
-              ),
-            ),
-          if (q.isEmpty) _head('Uygulama Ayarları') else const SizedBox(height: 4),
-          _card(app),
-          if (q.isEmpty) _head('Hesap ve Destek') else const SizedBox(height: 14),
-          _card(acc),
-          if (q.isEmpty) ...[
-            const SizedBox(height: 22),
-            InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => _snack('Giriş yapılmış bir hesap yok.'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(color: const Color(0xFF2A1518), borderRadius: BorderRadius.circular(18)),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.logout_rounded, color: Color(0xFFE5383B)),
-                    SizedBox(width: 10),
-                    Text('Çıkış Yap', style: TextStyle(color: Color(0xFFE5383B), fontSize: 16, fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
+          if (q.isEmpty || _lc('tema açık koyu sistem görünüm').contains(q)) ...[
+            _head('Tema'),
+            _themeCard(),
           ],
+          if (q.isEmpty) _head('Tercihler') else const SizedBox(height: 14),
+          _card(pref),
+          if (q.isEmpty) _head('Belgeler') else const SizedBox(height: 14),
+          _card(docs),
+          if (q.isEmpty) _head('Destek') else const SizedBox(height: 14),
+          _card(help),
         ],
       ),
     );
