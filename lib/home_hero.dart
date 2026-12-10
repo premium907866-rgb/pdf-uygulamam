@@ -29,6 +29,36 @@ String _ext(String name) {
   return i < 0 ? '' : name.substring(i + 1).toLowerCase();
 }
 
+// Defter olarak oluşturulan dosyalar "Defter_..." adıyla kaydedilir.
+bool _isNb(String name) => name.startsWith('Defter_') || name.startsWith('Defter ');
+
+// Defter görünümü: sol kenarda spiral cilt.
+class _Spine extends StatelessWidget {
+  final double width;
+  const _Spine({this.width = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final n = width < 12 ? 6 : 8;
+    return Container(
+      width: width,
+      color: AppTheme.purple,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (var i = 0; i < n; i++)
+            Container(
+              width: width * 0.42,
+              height: width * 0.42,
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 // Ana sayfa (Paperline): başlık, arama, son açılanlar, hızlı işlemler, kütüphane.
 class HomeDash extends StatefulWidget {
   final VoidCallback onTools;
@@ -208,7 +238,7 @@ class _HomeDashState extends State<HomeDash> {
 
   Future<void> _showCol(_Col c) async {
     await showModalBottomSheet<void>(
-sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
+      sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -246,6 +276,25 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _leadThumb(RecentEntry r) {
+    if (_ext(r.name) != 'pdf') return _kindBox(r.name, 40, 54);
+    final th = PdfThumb(File(r.path), width: 40, height: 54, radius: 8);
+    if (!_isNb(r.name)) return th;
+    return SizedBox(
+      width: 40,
+      height: 54,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Stack(
+          children: [
+            Positioned.fill(child: th),
+            const Positioned(left: 0, top: 0, bottom: 0, child: _Spine(width: 10)),
+          ],
         ),
       ),
     );
@@ -309,9 +358,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                           itemBuilder: (_, i) {
                             final r = list[i];
                             return ListTile(
-                              leading: _ext(r.name) == 'pdf'
-                                  ? PdfThumb(File(r.path), width: 40, height: 54, radius: 8)
-                                  : _kindBox(r.name, 40, 54),
+                              leading: _leadThumb(r),
                               title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                               subtitle: Text(_recentDetails(r)),
                               trailing: IconButton(
@@ -339,6 +386,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   Color _kindColor(String name) {
+    if (_isNb(name)) return AppTheme.purple;
     switch (_ext(name)) {
       case 'pdf':
         return AppTheme.red;
@@ -356,6 +404,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   IconData _kindIcon(String name) {
+    if (_isNb(name)) return Icons.menu_book_rounded;
     switch (_ext(name)) {
       case 'pdf':
         return Icons.picture_as_pdf_rounded;
@@ -408,8 +457,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
 
   Widget _recentCard(RecentEntry r) {
     final isPdf = _ext(r.name) == 'pdf';
-    final label = _ext(r.name).toUpperCase();
+    final nb = _isNb(r.name);
+    final label = nb ? 'DEFTER' : _ext(r.name).toUpperCase();
     final badge = _kindColor(r.name);
+    final shownName = nb && r.name.toLowerCase().endsWith('.pdf') ? r.name.substring(0, r.name.length - 4) : r.name;
     return SizedBox(
       width: 132,
       child: Column(
@@ -421,7 +472,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               height: 142,
               decoration: BoxDecoration(
                 color: AppTheme.card(context),
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(nb ? 12 : 15),
                 border: Border.all(color: AppTheme.line(context)),
                 boxShadow: AppTheme.isDark(context) ? null : const [BoxShadow(color: Color(0x0F17254A), blurRadius: 10, offset: Offset(0, 3))],
               ),
@@ -433,9 +484,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                         ? PdfThumb(File(r.path), radius: 0)
                         : Center(child: Icon(_kindIcon(r.name), color: badge, size: 46)),
                   ),
+                  if (nb) const Positioned(left: 0, top: 0, bottom: 0, child: _Spine(width: 18)),
                   if (label.isNotEmpty)
                     Positioned(
-                      left: 8,
+                      left: nb ? 24 : 8,
                       top: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -470,7 +522,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             ),
           ),
           const SizedBox(height: 7),
-          Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+          Text(shownName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
           const SizedBox(height: 2),
           Text(fmtAgo(DateTime.fromMillisecondsSinceEpoch(r.ms)), style: TextStyle(fontSize: 11.5, color: AppTheme.sub(context))),
         ],
