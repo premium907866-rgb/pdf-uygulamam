@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'app_theme.dart';
+import 'create_hub.dart';
 import 'files_screen.dart';
 import 'main.dart' show pdfMessengerKey, pdfNavKey;
 import 'home_hero.dart';
@@ -10,26 +11,50 @@ import 'open_handler.dart';
 import 'settings_page.dart';
 import 'tools_screen.dart';
 
-// Alt menü: Ana Sayfa - Dosyalar - Araçlar - Ayarlar.
+// Alt menü: Ana Sayfa - Dosyalar - (+) - Araçlar - Ayarlar.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const PdfMasterShellApp());
 }
 
-class PdfMasterShellApp extends StatelessWidget {
+class PdfMasterShellApp extends StatefulWidget {
   const PdfMasterShellApp({super.key});
 
   @override
+  State<PdfMasterShellApp> createState() => _PdfMasterShellAppState();
+}
+
+class _PdfMasterShellAppState extends State<PdfMasterShellApp> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.load().whenComplete(() {
+      if (mounted) setState(() => _ready = true);
+    });
+  }
+
+  ThemeMode _mode(int v) => v == 1 ? ThemeMode.dark : (v == 2 ? ThemeMode.system : ThemeMode.light);
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PDF Master',
-      debugShowCheckedModeBanner: false,
-      scrollBehavior: const IosScrollBehavior(),
-      scaffoldMessengerKey: pdfMessengerKey,
-      navigatorKey: pdfNavKey,
-      theme: AppTheme.data(Brightness.dark),
-      themeMode: ThemeMode.dark,
-      home: const AppShell(),
+    if (!_ready) {
+      return const ColoredBox(color: Color(0xFFF6F7FC));
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: AppSettings.themeMode,
+      builder: (_, mode, __) => MaterialApp(
+        title: 'Paperline',
+        debugShowCheckedModeBanner: false,
+        scrollBehavior: const IosScrollBehavior(),
+        scaffoldMessengerKey: pdfMessengerKey,
+        navigatorKey: pdfNavKey,
+        theme: AppTheme.data(Brightness.light),
+        darkTheme: AppTheme.data(Brightness.dark),
+        themeMode: _mode(mode),
+        home: const AppShell(),
+      ),
     );
   }
 }
@@ -47,11 +72,11 @@ class _TabFade extends StatefulWidget {
 class _TabFadeState extends State<_TabFade> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 300),
     value: widget.active ? 1.0 : 0.0,
   );
   late final Animation<double> _fade = CurvedAnimation(parent: _c, curve: Curves.easeOut);
-  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero)
+  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.025), end: Offset.zero)
       .animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
 
   @override
@@ -87,50 +112,86 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    AppSettings.load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) OpenHandler.start(context);
     });
   }
 
+  void _go(int tab) {
+    if (_index == tab) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _version++;
+      _index = tab;
+    });
+  }
+
+  Future<void> _create() async {
+    HapticFeedback.mediumImpact();
+    await CreateHub.show(context);
+    if (mounted) setState(() => _version++);
+  }
+
   Widget _navItem(IconData icon, IconData sel, String label, int tab) {
     final on = _index == tab;
+    final accent = AppTheme.accent(context);
+    final off = AppTheme.sub(context);
     return Expanded(
-      flex: on ? 2 : 1,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (_index == tab) return;
-          HapticFeedback.selectionClick();
-          setState(() {
-            _version++;
-            _index = tab;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: on ? AppTheme.accent(context) : Colors.transparent,
-            borderRadius: BorderRadius.circular(26),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(on ? sel : icon, color: on ? Colors.white : const Color(0xFF9AA0AB), size: 24),
-              if (on) ...[
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+        onTap: () => _go(tab),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: on ? AppTheme.accentSoft(context) : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(on ? sel : icon, color: on ? accent : off, size: 26),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    color: on ? accent : off,
                   ),
                 ),
               ],
-            ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _plusButton() {
+    return SizedBox(
+      width: 76,
+      child: Center(
+        child: Transform.translate(
+          offset: const Offset(0, -16),
+          child: GestureDetector(
+            onTap: _create,
+            child: Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                color: AppTheme.blue,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(color: AppTheme.blue.withValues(alpha: 0.38), blurRadius: 16, offset: const Offset(0, 6)),
+                ],
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
+            ),
           ),
         ),
       ),
@@ -138,25 +199,22 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _bottomBar() {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Container(
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        border: Border(top: BorderSide(color: AppTheme.line(context))),
+        boxShadow: AppTheme.isDark(context) ? null : const [BoxShadow(color: Color(0x1017254A), blurRadius: 20, offset: Offset(0, -4))],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
           height: 66,
-          decoration: BoxDecoration(
-            color: AppTheme.card(context),
-            border: Border.all(color: AppTheme.line(context)),
-            borderRadius: BorderRadius.circular(33),
-            boxShadow: const [
-              BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 10)),
-            ],
-          ),
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
-              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _plusButton(),
+              _navItem(Icons.build_outlined, Icons.build_rounded, 'Araçlar', 2),
               _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
@@ -167,8 +225,9 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = AppTheme.isDark(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: PopScope(
         canPop: _index == 0,
         onPopInvokedWithResult: (didPop, _) {
@@ -185,9 +244,9 @@ class _AppShellState extends State<AppShell> {
                   active: _index == 0,
                   child: HomeDash(
                     key: ValueKey('h$_version'),
-                    onTools: () => setState(() => _index = 2),
-                    onFiles: () => setState(() => _index = 1),
-                    onSettings: () => setState(() => _index = 3),
+                    onTools: () => _go(2),
+                    onFiles: () => _go(1),
+                    onSettings: () => _go(3),
                     onDone: () {
                       if (mounted) setState(() => _version++);
                     },
