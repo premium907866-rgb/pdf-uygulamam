@@ -1,3 +1,4 @@
+import 'pen_more_sheet.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'package:flutter/gestures.dart' show VelocityTracker;
@@ -3741,90 +3742,20 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _penMore() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) {
-          final acts = _penActs();
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
-                    child: Row(
-                      children: [
-                        const Expanded(child: Text('Diğer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-                        TextButton(
-                          onPressed: _pins.isEmpty
-                              ? null
-                              : () {
-                                  set(() => _pins = []);
-                                  setState(() {});
-                                  _savePins();
-                                },
-                          child: const Text('Çubuğu sıfırla'),
-                        ),
-                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                      ],
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 0, 20, 6),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Raptiyeye basarak bir özelliği üst çubuğa taşıyabilirsin.', style: TextStyle(fontSize: 12.5, color: Colors.black54)),
-                    ),
-                  ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final a in acts)
-                          ListTile(
-                            dense: true,
-                            leading: Icon(a.$2),
-                            title: Text(a.$3),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              a.$4();
-                            },
-                            trailing: IconButton(
-                              tooltip: _pins.contains(a.$1) ? 'Çubuktan kaldır' : 'Çubuğa ekle',
-                              icon: Icon(
-                                _pins.contains(a.$1) ? Icons.push_pin : Icons.push_pin_outlined,
-                                color: _pins.contains(a.$1) ? const Color(0xFF16181F) : null,
-                              ),
-                              onPressed: () {
-                                set(() {
-                                  if (!_pins.remove(a.$1)) _pins.add(a.$1);
-                                });
-                                setState(() {});
-                                _savePins();
-                              },
-                            ),
-                          ),
-                        ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.close),
-                          title: const Text('Çizimi kapat'),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            _setTool(_Tool.off);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    if (!_pinsLoaded) _loadPins();
+    showPenMoreSheet(
+      context,
+      acts: _penActs(),
+      pins: _pins,
+      onPinsChanged: () {
+        setState(() {});
+        _savePins();
+      },
+      onReset: () {
+        setState(() => _pins.clear());
+        _savePins();
+      },
+      onCloseDrawing: () => _setTool(_Tool.off),
     );
   }
 
