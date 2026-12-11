@@ -815,6 +815,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   bool _tape = false;
   bool _stylusOnly = false;
+  bool _zoomOn = false;
+  double _zx = 0.0;
+  double _zy = 0.03;
+  double _zoomZ = 3.0;
 
   VelocityTracker? _vt;
   int _fb = 1;
@@ -3741,6 +3745,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('crop', Icons.crop_rounded, 'Sayfaları Kırp', () => _menu('crop')),
         ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
         ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
+        ('zoomwin', Icons.zoom_in_rounded, _zoomOn ? 'Yakınlaştırma Penceresini Kapat' : 'Yakınlaştırma Penceresi', () {
+          if (_tool == _Tool.off) _setTool(_Tool.pen);
+          setState(() => _zoomOn = !_zoomOn);
+        }),
         ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
         ('stylusonly', Icons.draw_outlined, _stylusOnly ? 'Parmakla da çiz' : 'Sadece kalemle çiz', () {
           setState(() => _stylusOnly = !_stylusOnly);
@@ -3862,6 +3870,131 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       default:
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n yakında.')));
     }
+  }
+
+  Widget _zoomWindow(BuildContext context) {
+    return Positioned(
+      left: 12,
+      right: 12,
+      bottom: 12 + MediaQuery.of(context).padding.bottom,
+      child: ValueListenableBuilder<int>(
+        valueListenable: _page,
+        builder: (context, pn, _) {
+          final sz = _pageSz[pn] ?? const Size(595, 842);
+          final winW = MediaQuery.of(context).size.width - 24;
+          const winH = 150.0;
+          final wz = winW * _zoomZ;
+          final hz = wz * sz.height / sz.width;
+          final maxX = math.max(0.0, wz - winW);
+          final maxY = math.max(0.0, hz - winH);
+          final dx = (_zx * wz).clamp(0.0, maxX).toDouble();
+          final dy = (_zy * hz).clamp(0.0, maxY).toDouble();
+          final pageSize = Size(wz, hz);
+          void move(double ax, double ay) {
+            setState(() {
+              _zx = (_zx + ax / wz).clamp(0.0, 1.0).toDouble();
+              _zy = (_zy + ay / hz).clamp(0.0, 1.0).toDouble();
+            });
+          }
+          Widget btn(IconData ic, VoidCallback f) => InkResponse(
+                onTap: f,
+                radius: 20,
+                child: SizedBox(width: 36, height: 36, child: Icon(ic, size: 20, color: Colors.white)),
+              );
+          return Material(
+            color: Colors.white,
+            elevation: 10,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 36,
+                  color: const Color(0xFF1A2347),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    children: [
+                      btn(Icons.chevron_left_rounded, () => move(-winW * 0.4, 0)),
+                      btn(Icons.chevron_right_rounded, () => move(winW * 0.4, 0)),
+                      btn(Icons.keyboard_return_rounded, () {
+                        setState(() {
+                          _zx = 0;
+                          _zy = (_zy + (winH * 0.7) / hz).clamp(0.0, 1.0).toDouble();
+                        });
+                      }),
+                      btn(Icons.keyboard_arrow_up_rounded, () => move(0, -winH * 0.7)),
+                      btn(Icons.keyboard_arrow_down_rounded, () => move(0, winH * 0.7)),
+                      const Spacer(),
+                      btn(Icons.remove_rounded, () => setState(() => _zoomZ = (_zoomZ - 0.5).clamp(1.5, 6.0).toDouble())),
+                      Text('${_zoomZ.toStringAsFixed(1)}x', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      btn(Icons.add_rounded, () => setState(() => _zoomZ = (_zoomZ + 0.5).clamp(1.5, 6.0).toDouble())),
+                      btn(Icons.close_rounded, () => setState(() => _zoomOn = false)),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: winW,
+                  height: winH,
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Positioned(
+                        left: -dx,
+                        top: -dy,
+                        width: wz,
+                        height: hz,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const ColoredBox(color: Colors.white),
+                            IgnorePointer(
+                              child: PdfDocumentViewBuilder.file(
+                                _view.path,
+                                builder: (c2, document) {
+                                  if (document == null) return const SizedBox.shrink();
+                                  return PdfPageView(document: document, pageNumber: pn, alignment: Alignment.center);
+                                },
+                              ),
+                            ),
+                            ValueListenableBuilder<int>(
+                              valueListenable: _tick,
+                              builder: (c3, _, __) {
+                                final items = _items[pn] ?? const <_Item>[];
+                                return Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPointerDown: (e) => _pDown(e, pn, pageSize),
+                                  onPointerMove: (e) => _pMove(e, pageSize),
+                                  onPointerUp: (e) => _pUp(e),
+                                  onPointerCancel: _pCancel,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      RepaintBoundary(child: CustomPaint(painter: _BInkPainter(items, _ver))),
+                                      CustomPaint(
+                                        painter: _BLivePainter(
+                                          () => _livePage == pn ? _live : null,
+                                          () => _livePage == pn ? _liveRect : null,
+                                          _tick,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _penTop(BuildContext context) {
@@ -4212,6 +4345,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
               ),
             ),
+            if (_zoomOn && _tool != _Tool.off) _zoomWindow(context),
             if (_busy)
               Positioned.fill(
                 child: Container(
