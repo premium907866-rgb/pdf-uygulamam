@@ -1,4 +1,5 @@
 import 'pen_more_sheet.dart';
+import 'pdf_tabs.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'page_add.dart';
@@ -839,6 +840,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
     RecentStore.add(widget.file.path, widget.title);
+    PdfTabs.register(widget.file.path, widget.title);
+    _tabsL = () {
+      if (mounted) setState(() {});
+    };
+    PdfTabs.tabs.addListener(_tabsL!);
     _controller = PdfViewerController();
     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
@@ -851,6 +857,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   @override
   void dispose() {
     ResumeStore.saveFrom(widget.file.path, _controller);
+    if (_tabsL != null) PdfTabs.tabs.removeListener(_tabsL!);
+    if (!_tabSwitching) PdfTabs.removeLater(widget.file.path);
     _controller.removeListener(_syncPage);
     _searcher.removeListener(_onSearch);
     _searcher.dispose();
@@ -4214,6 +4222,52 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     );
   }
 
+  bool _tabSwitching = false;
+  VoidCallback? _tabsL;
+
+  void _tabGo(TabEntry t) {
+    _tabSwitching = true;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => BigPdfViewerScreen(file: File(t.path), title: t.title)),
+    );
+  }
+
+  Future<void> _switchTab(TabEntry t) async {
+    if (t.path == widget.file.path) return;
+    if (_dirty) {
+      await _saveInk();
+      if (!mounted || _dirty) return;
+    }
+    _tabGo(t);
+  }
+
+  Future<void> _closeTab(TabEntry t) async {
+    final list = PdfTabs.tabs.value;
+    if (t.path != widget.file.path) {
+      PdfTabs.remove(t.path);
+      return;
+    }
+    if (_dirty) {
+      await _saveInk();
+      if (!mounted || _dirty) return;
+    }
+    final i = list.indexWhere((e) => e.path == t.path);
+    final rest = list.where((e) => e.path != t.path).toList();
+    if (rest.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    final nx = rest[math.min(i < 0 ? 0 : i, rest.length - 1)];
+    PdfTabs.remove(t.path);
+    _tabGo(nx);
+  }
+
+  Future<void> _addTab() async {
+    final r = await PdfTabs.pickRecent(context);
+    if (r == null || !mounted) return;
+    await _switchTab(r);
+  }
+
   Future<void> _confirmLeave() async {
     final leave = await showDialog<bool>(
       context: context,
@@ -4254,6 +4308,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         }
       },
       child: Scaffold(
+        appBar: PdfTabs.bar(context, widget.file.path, _switchTab, _closeTab, _addTab),
         body: Stack(
           children: [
             Positioned.fill(
