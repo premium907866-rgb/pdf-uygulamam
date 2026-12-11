@@ -42,52 +42,88 @@ class QuickStore {
 
 typedef QuickOption = (String id, IconData icon, String label);
 
-// Alttan açılan seçim listesi: seçilen kimliği döndürür.
+String _fold(String s) => s
+    .toLowerCase()
+    .replaceAll('ı', 'i')
+    .replaceAll('̇', '')
+    .replaceAll('ç', 'c')
+    .replaceAll('ş', 's')
+    .replaceAll('ğ', 'g')
+    .replaceAll('ö', 'o')
+    .replaceAll('ü', 'u');
+
+// Alttan açılan seçim listesi (aramalı): seçilen kimliği döndürür.
 Future<String?> pickQuick(
   BuildContext context,
   List<QuickOption> options,
   String current,
 ) {
+  var q = '';
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => SizedBox(
-      height: MediaQuery.of(ctx).size.height * 0.75,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
-            child: Row(
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) {
+        final f = _fold(q.trim());
+        final list = f.isEmpty ? options : options.where((o) => _fold(o.$3).contains(f)).toList();
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.75,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text('Hızlı işlemi değiştir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
-                ),
-                IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(ctx)),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              children: [
-                for (final o in options)
-                  ListTile(
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(color: AppTheme.accentSoft(ctx), borderRadius: BorderRadius.circular(12)),
-                      child: Icon(o.$2, color: AppTheme.accent(ctx), size: 22),
-                    ),
-                    title: Text(o.$3, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    trailing: o.$1 == current ? Icon(Icons.check_circle_rounded, color: AppTheme.accent(ctx)) : null,
-                    onTap: () => Navigator.pop(ctx, o.$1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('Hızlı işlemi değiştir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                      ),
+                      IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(ctx)),
+                    ],
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    onChanged: (v) => set(() => q = v),
+                    decoration: InputDecoration(
+                      hintText: 'Araç ara',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      isDense: true,
+                      filled: true,
+                      fillColor: AppTheme.fill(ctx),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: list.isEmpty
+                      ? Center(child: Text('Sonuç yok.', style: TextStyle(color: AppTheme.sub(ctx))))
+                      : ListView(
+                          children: [
+                            for (final o in list)
+                              ListTile(
+                                leading: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(color: AppTheme.accentSoft(ctx), borderRadius: BorderRadius.circular(12)),
+                                  child: Icon(o.$2, color: AppTheme.accent(ctx), size: 22),
+                                ),
+                                title: Text(o.$3, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                trailing: o.$1 == current ? Icon(Icons.check_circle_rounded, color: AppTheme.accent(ctx)) : null,
+                                onTap: () => Navigator.pop(ctx, o.$1),
+                              ),
+                          ],
+                        ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }
