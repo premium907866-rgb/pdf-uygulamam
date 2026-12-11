@@ -1,6 +1,7 @@
 import 'pen_more_sheet.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
+import 'page_add.dart';
 import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
@@ -813,6 +814,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _holdT = 0;
 
   bool _tape = false;
+  bool _stylusOnly = false;
 
   VelocityTracker? _vt;
   int _fb = 1;
@@ -2140,6 +2142,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _auxDown(e, pn, size);
       return;
     }
+    if (_stylusOnly && e.kind == PointerDeviceKind.touch) return;
     if (!_drawing || size.width <= 0 || size.height <= 0 || _ptr != null) {
       // Ikinci parmak: islemi iptal et.
       _cancelLive();
@@ -3274,6 +3277,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         case 'rotate':
           final out2 = await ProViewerOps.rotatePage(base, pIdx, null);
           await _applyBytes(out2, 'Sayfa döndürüldü.');
+        case 'addpage':
+          if (!mounted) return;
+          final opt = await PageAdd.ask(context);
+          if (opt == null) return;
+          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind);
+          if (!opt.atEnd) {
+            for (final q in _postits.notes) {
+              if (q.page > pIdx + 1) q.page++;
+            }
+            _postits.changed();
+          }
+          await _applyBytes(out5, 'Sayfa eklendi.');
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           await _applyBytes(out3, 'Sayfa silindi.');
