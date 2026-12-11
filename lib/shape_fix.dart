@@ -19,20 +19,33 @@ class ShapeFix {
     List<Offset> norm(List<Offset> l) =>
         l.map((o) => Offset(o.dx / sz.width, o.dy / sz.height)).toList();
 
-    // 1) duz cizgi
+    // 1) duz cizgi (yatay/dikeye yakinsa tam yatay/dikey yapilir)
     if (chord > 30) {
       var maxDev = 0.0;
       for (final q in p) {
         final d = _dist(q, first, last);
         if (d > maxDev) maxDev = d;
       }
-      if (maxDev < 0.07 * chord) {
-        return norm([first, last]);
+      if (maxDev < 0.09 * chord) {
+        var a = first;
+        var b = last;
+        final dx = (b.dx - a.dx).abs();
+        final dy = (b.dy - a.dy).abs();
+        if (dy < dx * 0.10) {
+          final y = (a.dy + b.dy) / 2;
+          a = Offset(a.dx, y);
+          b = Offset(b.dx, y);
+        } else if (dx < dy * 0.10) {
+          final x = (a.dx + b.dx) / 2;
+          a = Offset(x, a.dy);
+          b = Offset(x, b.dy);
+        }
+        return norm([a, b]);
       }
     }
 
     // kapali sekil mi?
-    if (chord > 0.3 * len) return null;
+    if (chord > 0.35 * len) return null;
 
     var l = p.first.dx, r = p.first.dx, t = p.first.dy, b = p.first.dy;
     for (final q in p) {
@@ -62,10 +75,10 @@ class ShapeFix {
       varSum += (v - mean) * (v - mean);
     }
     final sd = math.sqrt(varSum / rs.length);
-    if (sd < 0.08 && mean > 0.85 && mean < 1.15) {
+    if (sd < 0.10 && mean > 0.82 && mean < 1.18) {
       var ra = a;
       var rb = bb;
-      if ((a - bb).abs() / math.max(a, bb) < 0.15) {
+      if ((a - bb).abs() / math.max(a, bb) < 0.18) {
         ra = (a + bb) / 2;
         rb = ra;
       }
@@ -78,7 +91,7 @@ class ShapeFix {
     }
 
     // 3) ucgen / dortgen (Douglas-Peucker ile kose sayisi)
-    final s = _rdp(p, 0.035 * len);
+    final s = _rdp(p, 0.04 * len);
     var v = s.length;
     if (v >= 2 && (s.last - s.first).distance < 0.3 * len) v -= 1;
     if (v == 3 || v == 4) {
@@ -87,10 +100,10 @@ class ShapeFix {
         // eksenlere yakin ise tam dikdortgen yap
         final xs = out.map((o) => o.dx).toList()..sort();
         final ys = out.map((o) => o.dy).toList()..sort();
-        final aligned = (xs[1] - xs[0]).abs() < 0.2 * w &&
-            (xs[3] - xs[2]).abs() < 0.2 * w &&
-            (ys[1] - ys[0]).abs() < 0.2 * h &&
-            (ys[3] - ys[2]).abs() < 0.2 * h;
+        final aligned = (xs[1] - xs[0]).abs() < 0.3 * w &&
+            (xs[3] - xs[2]).abs() < 0.3 * w &&
+            (ys[1] - ys[0]).abs() < 0.3 * h &&
+            (ys[3] - ys[2]).abs() < 0.3 * h;
         if (aligned) {
           return norm([
             Offset(l, t),
