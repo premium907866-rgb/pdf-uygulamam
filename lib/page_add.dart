@@ -1,0 +1,128 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+
+import 'app_theme.dart';
+
+// Seçilen şablon ve konum.
+class PageAddOpt {
+  final int kind;
+  final bool atEnd;
+  const PageAddOpt(this.kind, this.atEnd);
+}
+
+// PDF'e (ve defterlere) şablonlu yeni sayfa ekler. Mevcut içerik korunur.
+class PageAdd {
+  static const kinds = ['Boş', 'Çizgili', 'Kareli', 'Noktalı', 'Cornell'];
+
+  static Future<PageAddOpt?> ask(BuildContext context) {
+    var kind = 1;
+    var atEnd = false;
+    return showModalBottomSheet<PageAddOpt>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sayfa Ekle', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                const SizedBox(height: 14),
+                Text('Şablon', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (var i = 0; i < kinds.length; i++)
+                      ChoiceChip(label: Text(kinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text('Konum', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(label: const Text('Bu sayfadan sonra'), selected: !atEnd, onSelected: (_) => set(() => atEnd = false)),
+                    ChoiceChip(label: const Text('Sona'), selected: atEnd, onSelected: (_) => set(() => atEnd = true)),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: const StadiumBorder()),
+                  onPressed: () => Navigator.pop(ctx, PageAddOpt(kind, atEnd)),
+                  icon: const Icon(Icons.note_add_rounded),
+                  label: const Text('Ekle'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // afterIdx: bu sayfadan sonra eklenir; -1 ise sona.
+  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind) {
+    return Isolate.run(() async {
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        doc.fileStructure.incrementalUpdate = false;
+        final n = doc.pages.count;
+        final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
+        final size = doc.pages[ref].size;
+        final at = afterIdx < 0 ? n : ref + 1;
+        final page = doc.pages.insert(at, size);
+        _paper(page, size.width, size.height, kind);
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+  }
+
+  static void _paper(sf.PdfPage page, double w, double h, int kind) {
+    final g = page.graphics;
+    final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
+    final dark = sf.PdfPen(sf.PdfColor(120, 135, 160), width: 0.9);
+    final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
+    switch (kind) {
+      case 1:
+        for (var y = 60.0; y < h - 20; y += 24) {
+          g.drawLine(pen, Offset(24, y), Offset(w - 24, y));
+        }
+      case 2:
+        for (var y = 24.0; y < h - 10; y += 18) {
+          g.drawLine(pen, Offset(18, y), Offset(w - 18, y));
+        }
+        for (var x = 18.0; x < w - 10; x += 18) {
+          g.drawLine(pen, Offset(x, 24), Offset(x, h - 24));
+        }
+      case 3:
+        for (var y = 30.0; y < h - 20; y += 20) {
+          for (var x = 30.0; x < w - 20; x += 20) {
+            g.drawEllipse(Rect.fromLTWH(x - 0.8, y - 0.8, 1.6, 1.6), brush: dot);
+          }
+        }
+      case 4:
+        g.drawLine(dark, const Offset(24, 70), Offset(w - 24, 70));
+        final cx = w * 0.30;
+        final sy = h - 130;
+        g.drawLine(dark, Offset(cx, 70), Offset(cx, sy));
+        g.drawLine(dark, Offset(24, sy), Offset(w - 24, sy));
+        for (var y = 94.0; y < sy - 8; y += 24) {
+          g.drawLine(pen, Offset(cx + 6, y), Offset(w - 24, y));
+        }
+        for (var y = sy + 24; y < h - 24; y += 24) {
+          g.drawLine(pen, Offset(24, y), Offset(w - 24, y));
+        }
+      default:
+        break;
+    }
+  }
+}
