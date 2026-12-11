@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'main.dart' show PdfService;
+import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
 
@@ -21,7 +22,7 @@ class PaperTool {
     if (!context.mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(initialBytes: out.bytes, title: out.name, sourceFile: saved, displayFile: saved)),
+      MaterialPageRoute(builder: (_) => BigPdfViewerScreen(file: saved!, title: out.name)),
     );
   }
 }
@@ -45,7 +46,7 @@ class _PaperScreenState extends State<_PaperScreen> {
   bool _landscape = false;
   int _pages = 5;
   bool _busy = false;
-  bool _cover = false;
+  bool _cover = true;
   int _coverColor = 0;
   final TextEditingController _coverTitle = TextEditingController(text: 'Defterim');
 
@@ -221,9 +222,11 @@ class _PaperScreenState extends State<_PaperScreen> {
         final bytes = Uint8List.fromList(await doc.save());
         if (!mounted) return;
         final stamp = DateTime.now();
-        final name = 'Defter_${_fold(_kinds[_kind]).replaceAll(' ', '')}_${stamp.day}-${stamp.month}_${stamp.hour}${stamp.minute}.pdf'
-            .replaceAll('(', '')
-            .replaceAll(')', '');
+        const mons = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+        final ct = _coverTitle.text.trim();
+        final nm = (_cover && ct.isNotEmpty && ct != 'Defterim') ? ct : _kinds[_kind].split(' (').first;
+        final hm = '${stamp.hour.toString().padLeft(2, '0')}.${stamp.minute.toString().padLeft(2, '0')}';
+        final name = 'Defter ${nm.replaceAll(RegExp(r'[/:*?"<>|]'), '_')} ${stamp.day} ${mons[stamp.month - 1]} $hm.pdf';
         Navigator.pop(context, _PaperResult(bytes, name));
       } finally {
         doc.dispose();

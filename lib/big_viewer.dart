@@ -825,6 +825,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   void initState() {
     super.initState();
     _view = widget.file;
+    if (widget.title.startsWith('Defter ') || widget.title.startsWith('Defter_')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tool == _Tool.off) _setTool(_Tool.pen);
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
     RecentStore.add(widget.file.path, widget.title);
     _controller = PdfViewerController();

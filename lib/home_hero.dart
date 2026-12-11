@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_theme.dart';
 import 'create_hub.dart';
 import 'main.dart' show PdfService;
+import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'open_handler.dart';
 import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -86,6 +87,7 @@ class _HomeDashState extends State<HomeDash> {
   List<_Col> _cols = [];
   int _pdfCount = 0;
   int _trashCount = 0;
+  List<File> _nbFiles = [];
   List<String> _quick = List<String>.of(_quickDefault);
 
   @override
@@ -181,11 +183,13 @@ class _HomeDashState extends State<HomeDash> {
       final favFiles = <File>[];
       final cols = <_Col>[];
       var pdfs = 0;
+      final nbs = <File>[];
       await for (final e in root.list()) {
         final base = _base(e.path);
         if (e is File && e.path.toLowerCase().endsWith('.pdf')) {
           pdfs++;
           if (favNames.contains(e.path) || favNames.contains(base)) favFiles.add(e);
+          if (_isNb(base)) nbs.add(e);
         } else if (e is Directory && !base.startsWith('.')) {
           final fs = <File>[];
           await for (final f in e.list()) {
@@ -193,6 +197,7 @@ class _HomeDashState extends State<HomeDash> {
               fs.add(f);
               pdfs++;
               if (favNames.contains(f.path) || favNames.contains(_base(f.path))) favFiles.add(f);
+              if (_isNb(_base(f.path))) nbs.add(f);
             }
           }
           cols.add(_Col(base, false, fs));
@@ -212,6 +217,7 @@ class _HomeDashState extends State<HomeDash> {
           _cols = cols;
           _pdfCount = pdfs;
           _trashCount = trash;
+          _nbFiles = nbs;
         });
       }
     } catch (_) {}
@@ -260,7 +266,7 @@ class _HomeDashState extends State<HomeDash> {
     if (_ext(r.name) == 'pdf') {
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: r.name, sourceFile: f, displayFile: f)),
+        MaterialPageRoute(builder: (_) => _isNb(r.name) ? BigPdfViewerScreen(file: f, title: r.name) : ProPdfViewerScreen(title: r.name, sourceFile: f, displayFile: f)),
       );
     } else {
       await OpenHandler.open(context, f.path, r.name);
@@ -276,7 +282,7 @@ class _HomeDashState extends State<HomeDash> {
     if (!mounted) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: name, sourceFile: f, displayFile: f)),
+      MaterialPageRoute(builder: (_) => _isNb(name) ? BigPdfViewerScreen(file: f, title: name) : ProPdfViewerScreen(title: name, sourceFile: f, displayFile: f)),
     );
     widget.onDone();
   }
@@ -767,6 +773,13 @@ class _HomeDashState extends State<HomeDash> {
               children: [
                 _libRow('Klasörler', '$folderCount klasör', Icons.folder_rounded, AppTheme.accent(context), widget.onFiles),
                 _libRow('PDF Belgeleri', '$_pdfCount belge', Icons.picture_as_pdf_rounded, AppTheme.red, widget.onFiles),
+                _libRow('Defterler', '${_nbFiles.length} defter', Icons.menu_book_rounded, AppTheme.purple, () {
+                  if (_nbFiles.isEmpty) {
+                    _msg('Henüz defter yok.');
+                  } else {
+                    _showCol(_Col('Defterler', false, _nbFiles));
+                  }
+                }),
                 _libRow('Favoriler', '$favCount belge', Icons.star_rounded, AppTheme.amber, () {
                   if (_cols.isNotEmpty && _cols.first.fav) {
                     _showCol(_cols.first);
