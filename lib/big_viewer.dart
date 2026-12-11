@@ -3741,6 +3741,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('crop', Icons.crop_rounded, 'Sayfaları Kırp', () => _menu('crop')),
         ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
         ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
+        ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
+        ('stylusonly', Icons.draw_outlined, _stylusOnly ? 'Parmakla da çiz' : 'Sadece kalemle çiz', () {
+          setState(() => _stylusOnly = !_stylusOnly);
+          _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
+        }),
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
         ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
         ('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => _menu('word')),
