@@ -815,6 +815,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   bool _tape = false;
   bool _stylusOnly = false;
+  int _smoothPasses = 2;
   bool _zoomOn = false;
   double _zx = 0.0;
   double _zy = 0.03;
@@ -2308,7 +2309,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             var pts = fin.pts;
             var wf = fin.widthFrac;
             if (_smoothOn && pts.length >= 5) {
-              for (var k = 0; k < 2; k++) {
+              for (var k = 0; k < _smoothPasses; k++) {
                 final sp = <Offset>[pts.first];
                 for (var i = 1; i < pts.length - 1; i++) {
                   sp.add((pts[i - 1] + pts[i] * 2.0 + pts[i + 1]) / 4.0);
@@ -3940,7 +3941,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _setTool(_Tool.off);
         break;
       default:
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n yakında.')));
+        if (n.startsWith('SilgiBoyut:')) {
+          setState(() => _eraseMul = double.tryParse(n.substring(11)) ?? 1.0);
+        } else if (n.startsWith('SilgiMod:')) {
+          setState(() => _eraseMode = n.endsWith('1') ? 1 : 0);
+        } else if (n.startsWith('SadeceKalem:')) {
+          setState(() => _stylusOnly = n.endsWith('1'));
+        } else if (n.startsWith('Yumusatma:')) {
+          setState(() => _smoothPasses = int.tryParse(n.substring(10)) ?? 2);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n yakında.')));
+        }
     }
   }
 
@@ -4097,6 +4108,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             onToolChanged: _penEvent,
             onPressureChanged: (v) => _pressOn = v,
             onSmoothingChanged: (v) => _smoothOn = v,
+            stylusOnly: _stylusOnly,
+            eraseMode: _eraseMode,
             onColorChanged: _penColor,
             onWidthChanged: (v) => setState(() => _wMul = (v / 3.0).clamp(0.2, 4.0).toDouble()),
             onOpacityChanged: (v) => setState(() {
