@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_theme.dart';
 import 'create_hub.dart';
 import 'main.dart' show PdfService;
+import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'open_handler.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
@@ -529,7 +530,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: d.name, sourceFile: d.file, displayFile: d.file)),
+      MaterialPageRoute(builder: (_) => _isNb(d.name) ? BigPdfViewerScreen(file: d.file, title: d.name) : ProPdfViewerScreen(title: d.name, sourceFile: d.file, displayFile: d.file)),
     );
     await _load();
   }
