@@ -2077,7 +2077,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   Future<void> _doubleTapZoom(Offset p) async {
     try {
       final dynamic c = _controller;
-      await c.zoomUp(loop: true, zoomCenter: p);
+      Offset center = p;
+      try {
+        final inv = Matrix4.copy(_controller.value)..invert();
+        center = MatrixUtils.transformPoint(inv, p);
+      } catch (_) {}
+      await c.zoomUp(loop: true, zoomCenter: center);
     } catch (_) {}
   }
 
