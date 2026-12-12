@@ -12,6 +12,7 @@ import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'open_handler.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
+import 'trash_screen.dart';
 
 class _Doc {
   final File file;
@@ -369,9 +370,9 @@ class _FilesScreenState extends State<FilesScreen> {
     for (final d in _docs.where((d) => _selSet.contains(d.file.path)).toList()) {
       try {
         if (d.name.toLowerCase().endsWith('.pdf')) {
-          await PdfService.deleteSavedPdf(d.file);
+          await Trash.move(d.file);
         } else {
-          await d.file.delete();
+          await Trash.move(d.file);
         }
       } catch (_) {}
     }
@@ -471,9 +472,9 @@ class _FilesScreenState extends State<FilesScreen> {
     for (final d in inF) {
       try {
         if (d.name.toLowerCase().endsWith('.pdf')) {
-          await PdfService.deleteSavedPdf(d.file);
+          await Trash.move(d.file);
         } else {
-          await d.file.delete();
+          await Trash.move(d.file);
         }
       } catch (_) {}
     }
@@ -579,10 +580,10 @@ class _FilesScreenState extends State<FilesScreen> {
       await _rename(d);
     } else if (v == 'delete') {
       if (d.name.toLowerCase().endsWith('.pdf')) {
-        await PdfService.deleteSavedPdf(d.file);
+        await Trash.move(d.file);
       } else {
         try {
-          await d.file.delete();
+          await Trash.move(d.file);
         } catch (_) {}
       }
       await _load();
@@ -743,6 +744,8 @@ class _FilesScreenState extends State<FilesScreen> {
                       _newFolder();
                     } else if (v == 'import') {
                       _import();
+                    } else if (v == 'trash') {
+                      Trash.open(context).then((_) => _load());
                     } else if (v == 'delfolder') {
                       if (_folder != null) _deleteFolder(_folder!);
                     } else {
@@ -752,6 +755,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'folder', child: Text('Yeni Klasör')),
                     const PopupMenuItem(value: 'import', child: Text('İçe Aktar')),
+                    const PopupMenuItem(value: 'trash', child: Text('\u00c7\u00f6p Kutusu')),
                     const PopupMenuItem(value: 'refresh', child: Text('Yenile')),
                     if (_folder != null)
                       const PopupMenuItem(value: 'delfolder', child: Text('Bu klasörü sil', style: TextStyle(color: Colors.red))),
