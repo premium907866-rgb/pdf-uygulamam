@@ -1,6 +1,20 @@
 #!/bin/bash
 set -e
 
+# ---- Eski artifact dosyalarini sil (GitHub depolama kotasi dolmasin) ----
+(
+  H="$(git config --get http.https://github.com/.extraheader || true)"
+  TOKEN="$(echo "${H#AUTHORIZATION: basic }" | base64 -d 2>/dev/null | cut -d: -f2 || true)"
+  REPO="$(git config --get remote.origin.url | sed 's#.*github.com/##;s#\.git$##' || true)"
+  if [ -n "$TOKEN" ] && [ -n "$REPO" ]; then
+    IDS="$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" | python3 -c "import sys,json;print(' '.join(str(a['id']) for a in json.load(sys.stdin).get('artifacts',[])))" || true)"
+    for id in $IDS; do
+      curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/actions/artifacts/$id" > /dev/null || true
+    done
+    echo "Eski artifact dosyalari temizlendi: $IDS"
+  fi
+) || true
+
 # ---- Tek seferlik: yamalari kaynak koda isle (android_patch/BAKE varsa) ----
 # Repoya yazilamazsa her sey geri alinir ve eski yontemle (yamalarla) derlenir.
 if [ -f android_patch/BAKE ]; then
