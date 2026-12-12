@@ -1,5 +1,6 @@
 import 'pen_more_sheet.dart';
 import 'pdf_tabs.dart';
+import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
 import 'pdf_info.dart';
 import 'pdf_to_images.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -819,6 +820,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _tape = false;
   bool _stylusOnly = false;
   int _smoothPasses = 2;
+  _Tool? _tmpTool;
+  int? _tmpPtr;
+  int _tapStart = 0;
+  int _tapMax = 0;
+  double _tapMove = 0;
   bool _zoomOn = false;
   double _zx = 0.0;
   double _zy = 0.03;
@@ -1366,6 +1372,21 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _ver++;
     });
     _tick.value++;
+  }
+
+  Future<void> _confirmClearPage() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bu sayfadaki \u00e7izimler silinsin mi?'),
+        content: const Text('Hen\u00fcz kaydedilmemi\u015f \u00e7izimler silinir. Geri al ile d\u00f6nd\u00fcrebilirsin.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazge\u00e7')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (ok == true) _clearPage();
   }
 
   void _clearPage() {
@@ -2158,6 +2179,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   void _pDown(PointerDownEvent e, int pn, Size size) {
     _holdP = null;
+    if (_tmpTool == null && _drawing && _ptr == null && _tool != _Tool.eraser && _tool != _Tool.off && (e.kind == PointerDeviceKind.invertedStylus || (e.kind == PointerDeviceKind.stylus && (e.buttons & kSecondaryStylusButton) != 0))) {
+      _tmpTool = _tool;
+      _tmpPtr = e.pointer;
+      _tool = _Tool.eraser;
+    }
     if (_aux == 1 && _selPinchDown(e, pn, size)) return;
     if (_aux != 0 && _drawing && size.width > 0 && size.height > 0 && _ptr == null) {
       _auxDown(e, pn, size);
@@ -2291,6 +2317,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Future<void> _pUp(PointerUpEvent e) async {
+    await _pUp0(e);
+    final back = _tmpTool;
+    if (back != null && e.pointer == _tmpPtr) {
+      _tmpTool = null;
+      _tmpPtr = null;
+      if (mounted) setState(() => _tool = back);
+    }
+  }
+
+  Future<void> _pUp0(PointerUpEvent e) async {
     if (_sp.containsKey(e.pointer)) {
       _sp.remove(e.pointer);
       if (e.pointer != _ptr) return;
@@ -2310,6 +2346,20 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _live = null;
         if (s != null) {
           var fin = s;
+          if (s.kind == 1 && s.pts.length > 2) {
+            var y0 = s.pts.first.dy;
+            var y1 = y0;
+            var sy = 0.0;
+            for (final o in s.pts) {
+              y0 = math.min(y0, o.dy);
+              y1 = math.max(y1, o.dy);
+              sy += o.dy;
+            }
+            if (y1 - y0 < 0.008 && (s.pts.last.dx - s.pts.first.dx).abs() > 0.03) {
+              final ay = sy / s.pts.length;
+              fin = _BStroke([Offset(s.pts.first.dx, ay), Offset(s.pts.last.dx, ay)], s.color, s.widthFrac, 1);
+            }
+          }
           if (s.kind == 0 && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {
             final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
             if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
@@ -2392,6 +2442,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   void _pCancel(PointerCancelEvent e) {
     _sp.remove(e.pointer);
+    final back = _tmpTool;
+    if (back != null && e.pointer == _tmpPtr) {
+      _tmpTool = null;
+      _tmpPtr = null;
+      _tool = back;
+    }
     if (e.pointer != _ptr) return;
     _cancelLive();
   }
@@ -3521,7 +3577,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     };
     const groups = <(String, List<String>)>[
       ('Belge', ['search', 'jump', 'marks', 'notes', 'form', 'editink', 'pdfinfo']),
-      ('Sayfa', ['addpage', 'studio', 'crop', 'imgplace', 'rotate', 'delete']),
+      ('Sayfa', ['addpage', 'clearpage', 'studio', 'crop', 'imgplace', 'rotate', 'delete']),
       ('Çıktı', ['share', 'print', 'saveas', 'word', 'toimg', 'compress']),
     ];
     showModalBottomSheet<void>(
@@ -3854,6 +3910,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
         }),
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
+        ('clearpage', Icons.layers_clear_outlined, 'Bu sayfadaki \u00e7izimleri sil', _confirmClearPage),
         ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
         ('toimg', Icons.image_outlined, 'Sayfalar\u0131 Resim Yap', () => _menu('toimg')),
         ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
@@ -4335,6 +4392,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
+                  _tapMove += e.delta.distance;
                   final vt = _vt;
                   if (vt == null || _drawing) return;
                   vt.addPosition(e.timeStamp, e.position);
@@ -4360,12 +4418,30 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   _vt = VelocityTracker.withKind(e.kind);
                   _vt!.addPosition(e.timeStamp, e.position);
                   _pointers++;
+                  if (_pointers == 1) {
+                    _tapStart = e.timeStamp.inMilliseconds;
+                    _tapMax = 1;
+                    _tapMove = 0;
+                  } else if (_pointers > _tapMax) {
+                    _tapMax = _pointers;
+                  }
                   _down = _pointers == 1 ? e.position : null;
                   _downMs = e.timeStamp.inMilliseconds;
                 },
                 onPointerUp: (e) {
                   final d = _down;
                   _pointers = _pointers > 0 ? _pointers - 1 : 0;
+                  if (_pointers == 0) {
+                    if (_tapMax >= 2 && _tapMax <= 3 && _tool != _Tool.off && e.kind == PointerDeviceKind.touch && e.timeStamp.inMilliseconds - _tapStart < 300 && _tapMove < 16) {
+                      HapticFeedback.selectionClick();
+                      if (_tapMax == 2) {
+                        _undo();
+                      } else {
+                        _redoAct();
+                      }
+                    }
+                    _tapMax = 0;
+                  }
                   final selHit = _selHit;
                   _selHit = false;
                   if (!_drawing &&
