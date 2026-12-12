@@ -1,11 +1,14 @@
 #!/bin/bash
 set -e
 
+# ---- GitHub erisim bilgisi (checkout'tan) ----
+H="$(git config --get http.https://github.com/.extraheader || true)"
+TOKEN="$(echo "${H#AUTHORIZATION: basic }" | base64 -d 2>/dev/null | cut -d: -f2 || true)"
+REPO="$(git config --get remote.origin.url | sed 's#.*github.com/##;s#\.git$##' || true)"
+ROOT="$(pwd)"
+
 # ---- Eski artifact dosyalarini sil (GitHub depolama kotasi dolmasin) ----
 (
-  H="$(git config --get http.https://github.com/.extraheader || true)"
-  TOKEN="$(echo "${H#AUTHORIZATION: basic }" | base64 -d 2>/dev/null | cut -d: -f2 || true)"
-  REPO="$(git config --get remote.origin.url | sed 's#.*github.com/##;s#\.git$##' || true)"
   if [ -n "$TOKEN" ] && [ -n "$REPO" ]; then
     IDS="$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/actions/artifacts?per_page=100" | python3 -c "import sys,json;print(' '.join(str(a['id']) for a in json.load(sys.stdin).get('artifacts',[])))" || true)"
     for id in $IDS; do
@@ -109,3 +112,26 @@ flutter pub get
 dart run flutter_launcher_icons
 find android/app/src/main/res -name "ic_launcher*.webp" -delete || true
 flutter build apk --release
+
+# ---- APK'yi Releases sayfasina yukle (artifact kotasi dolu olsa da calisir) ----
+cd "$ROOT"
+APK="build_proj/build/app/outputs/flutter-apk/app-release.apk"
+(
+  [ -n "$TOKEN" ] && [ -n "$REPO" ] && [ -f "$APK" ] || exit 1
+  AUTH="Authorization: Bearer $TOKEN"
+  API="https://api.github.com/repos/$REPO"
+  TAG="apk-son"
+  OLD="$(curl -s -H "$AUTH" "$API/releases/tags/$TAG" | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))" || true)"
+  if [ -n "$OLD" ]; then
+    curl -s -X DELETE -H "$AUTH" "$API/releases/$OLD" > /dev/null || true
+  fi
+  curl -s -X DELETE -H "$AUTH" "$API/git/refs/tags/$TAG" > /dev/null || true
+  SHA="$(git rev-parse HEAD)"
+  RESP="$(curl -s -X POST -H "$AUTH" "$API/releases" -d "{\"tag_name\":\"$TAG\",\"target_commitish\":\"$SHA\",\"name\":\"Son APK\",\"body\":\"En son derleme. Telefona indirip kur.\"}")"
+  UP="$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin).get('upload_url',''))")"
+  [ -n "$UP" ] || { echo "Release olusturulamadi: $RESP"; exit 1; }
+  UP="${UP%%\{*}"
+  OUT="$(curl -s -X POST -H "$AUTH" -H "Content-Type: application/vnd.android.package-archive" --data-binary @"$APK" "$UP?name=PDF-Master.apk")"
+  echo "$OUT" | grep -q browser_download_url || { echo "APK yuklenemedi: $OUT"; exit 1; }
+  echo "APK Releases sayfasina yuklendi."
+) && rm -f "$APK" || echo "Release yuklemesi basarisiz; artifact yoluna dusuluyor."
