@@ -3903,7 +3903,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('kaydir', _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, _nav ? 'Çizime dön' : 'Kaydır', _toggleNav),
         ('postit', Icons.sticky_note_2_outlined, 'Post-it Ekle', _penPostIt),
         ('postitburn', Icons.layers_outlined, 'Post-itleri sayfaya işle', () => _menu('stickyburn')),
-        ('sticker', Icons.emoji_emotions_outlined, 'Çıkartma ve Damga', () => _setAux(2)),
+        ('sticker', Icons.emoji_emotions_outlined, '\u00c7\u0131kartma', () => _setAux(2)),
         ('laser', Icons.touch_app_outlined, 'Lazer İşaretçi', () => _setAux(3)),
         ('underline', Icons.format_underlined, 'Alt Çizgi', () => _setTool(_Tool.line)),
         ('tape', Icons.border_color_outlined, 'Bant Fosforlu', () {

@@ -8,6 +8,12 @@ import 'app_theme.dart';
 
 typedef PenAct = (String, IconData, String, VoidCallback);
 
+// Belge/sayfa/disa aktarma islemleri 3 nokta menusunde; burada yalnizca isaretleme araclari gorunur.
+const Set<String> _hidden = {
+  'studio', 'imgplace', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
+  'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
+};
+
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
 const List<String> _pref = [
   'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'tape', 'erasemode',
@@ -227,7 +233,7 @@ class _MoreSheetState extends State<_MoreSheet> {
                 Icon(Icons.grid_view_rounded, color: txt, size: 26),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Diğer Araçlar', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: txt)),
+                  child: Text('\u0130\u015faretleme Ara\u00e7lar\u0131', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: txt)),
                 ),
                 TextButton(
                   onPressed: () => setState(() => _edit = !_edit),
@@ -264,7 +270,8 @@ class _MoreSheetState extends State<_MoreSheet> {
               childAspectRatio: 0.68,
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
               children: [
-                for (final k in _order) _cell(k),
+                for (final k in _order)
+                  if (!_hidden.contains(k)) _cell(k),
                 if (!_edit)
                   InkWell(
                     borderRadius: BorderRadius.circular(18),
