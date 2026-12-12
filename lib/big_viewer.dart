@@ -1446,7 +1446,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   String _sticker = '⭐';
   Color _stickerColor = Colors.black;
   int _stCat = 0;
-  static const List<String> _stCatNames = ['İşaret', 'Ok', 'Yüz', 'Nesne', 'Damga'];
+  static const List<String> _stCatNames = ['İşaret', 'Ok', 'Yüz', 'Nesne'];
   static const List<List<String>> _stEmoji = [
     ['⭐', '✅', '❌', '⚠️', '❓', '❗', '✔️', '➕', '➖', '🔴', '🟢', '🟡', '🔵', '💯'],
     ['➡️', '⬅️', '⬆️', '⬇️', '↗️', '↘️', '↩️', '🔄', '🔁', '⤴️'],
