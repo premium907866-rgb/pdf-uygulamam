@@ -26,88 +26,74 @@ class CreateHub {
   static Future<void> scan(BuildContext context) => _camera(context);
 
   static Future<void> show(BuildContext context) async {
-    const primary = <(String, String, IconData)>[
-      ('paper', 'Defter', Icons.menu_book_outlined),
-      ('camera', 'Tara', Icons.photo_camera_outlined),
-      ('gallery', 'Galeriden PDF', Icons.photo_library_outlined),
-      ('text', 'Metin / Not', Icons.text_snippet_outlined),
-      ('newword', 'Word', Icons.description),
-      ('newxlsx', 'Excel', Icons.grid_on),
-      ('slides', 'Slayt', Icons.slideshow),
-      ('doc', 'Dosya Aç', Icons.folder_open),
-    ];
-    const more = <(String, String, IconData)>[
-      ('files', 'Dosyadan Resim', Icons.image_outlined),
-      ('clip', 'Panodan', Icons.content_paste),
-      ('wdoc', 'Belge Yaz', Icons.article_outlined),
-      ('drafts', 'Taslaklarım', Icons.folder_special_outlined),
-      ('ocr', 'Metin Tara (OCR)', Icons.document_scanner_outlined),
-    ];
-    var showMore = false;
+    var level = 'root';
     final choice = await showModalBottomSheet<String>(
       sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
-          Widget grid(List<(String, String, IconData)> l) => GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.88,
-                children: [
-                  for (final it in l)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.pop(ctx, it.$1),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          color: AppTheme.fill(ctx),
-                          border: Border.all(color: AppTheme.line(ctx)),
-                        ),
-                        padding: const EdgeInsets.all(6),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(it.$3, size: 26, color: AppTheme.accent(ctx)),
-                            const SizedBox(height: 6),
-                            Text(it.$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: AppTheme.text(ctx))),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+          Widget row(String key, String title, IconData ic, {String? sub, bool next = false}) => ListTile(
+                minVerticalPadding: 0,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+                leading: Icon(ic, color: AppTheme.accent(ctx)),
+                title: Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
+                subtitle: sub == null ? null : Text(sub, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+                trailing: next ? Icon(Icons.chevron_right_rounded, color: AppTheme.sub(ctx)) : null,
+                onTap: () {
+                  if (key == '_import' || key == '_new') {
+                    set(() => level = key);
+                  } else if (key == '_back') {
+                    set(() => level = 'root');
+                  } else {
+                    Navigator.pop(ctx, key);
+                  }
+                },
               );
+          final title = level == '_import' ? 'İçe aktar' : (level == '_new' ? 'Yeni belge' : 'Oluştur');
+          final List<Widget> rows;
+          if (level == '_import') {
+            rows = [
+              row('_back', 'Geri', Icons.arrow_back_rounded),
+              row('doc', 'Dosya aç', Icons.folder_open, sub: 'PDF, Word, Excel, Slayt, metin'),
+              row('gallery', 'Fotoğraflardan PDF', Icons.photo_library_outlined, sub: 'Galeriden resim seç'),
+              row('files', 'Dosyalardan resimle PDF', Icons.image_outlined, sub: 'Dosya yöneticisinden resim seç'),
+              row('clip', 'Panodan', Icons.content_paste, sub: 'Kopyalanan metinden PDF'),
+              row('ocr', 'Metin tara (OCR)', Icons.document_scanner_outlined, sub: 'Resimdeki yazıyı metne çevir'),
+            ];
+          } else if (level == '_new') {
+            rows = [
+              row('_back', 'Geri', Icons.arrow_back_rounded),
+              row('newword', 'Word belgesi', Icons.description),
+              row('newxlsx', 'Excel tablosu', Icons.grid_on),
+              row('slides', 'Slayt sunusu', Icons.slideshow),
+              row('wdoc', 'Belge yaz', Icons.article_outlined, sub: 'Biçimli yazı belgesi'),
+            ];
+          } else {
+            rows = [
+              row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Ad, kapak ve kâğıt seç'),
+              row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Yaz, PDF olarak kaydet'),
+              row('camera', 'Belge tara', Icons.photo_camera_outlined, sub: 'Kamera ile çek, PDF yap'),
+              row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
+              const Divider(height: 8),
+              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Word, Excel, Slayt, Belge yaz', next: true),
+              row('drafts', 'Taslaklarım', Icons.folder_special_outlined),
+            ];
+          }
           return SafeArea(
             child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Oluştur', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
-                    const SizedBox(height: 12),
-                    grid(primary),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => set(() => showMore = !showMore),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            Text('Daha fazla', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent(ctx))),
-                            Icon(showMore ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppTheme.accent(ctx)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (showMore) grid(more),
-                  ],
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                    child: Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                  ),
+                  ...rows,
+                  const SizedBox(height: 8),
+                ],
               ),
             ),
           );
