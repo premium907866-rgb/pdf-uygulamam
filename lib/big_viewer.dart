@@ -3581,7 +3581,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       for (final a in _penActs()) a.$1: a,
     };
     const groups = <(String, List<String>)>[
-      ('Belge', ['search', 'jump', 'marks', 'notes', 'form', 'editink', 'pdfinfo']),
+      ('Belge', ['search', 'jump', 'marks', 'notes', 'form', 'editink', 'pdfinfo', 'newtab']),
       ('Sayfa', ['addpage', 'clearpage', 'studio', 'crop', 'imgplace', 'rotate', 'delete']),
       ('Çıktı', ['share', 'print', 'saveas', 'word', 'toimg', 'compress']),
     ];
@@ -3936,6 +3936,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
         ('clearpage', Icons.layers_clear_outlined, 'Bu sayfadaki \u00e7izimleri sil', _confirmClearPage),
         ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
+        ('newtab', Icons.tab_rounded, 'Yeni sekmede a\u00e7', () => _addTab()),
         ('toimg', Icons.image_outlined, 'Sayfalar\u0131 Resim Yap', () => _menu('toimg')),
         ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
         ('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => _menu('word')),
