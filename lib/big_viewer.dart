@@ -866,7 +866,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   void dispose() {
     ResumeStore.saveFrom(widget.file.path, _controller);
     if (_tabsL != null) PdfTabs.tabs.removeListener(_tabsL!);
-    if (!_tabSwitching) PdfTabs.removeLater(widget.file.path);
+    // Sekme, kullanici kapatana kadar acik kalir.
     _controller.removeListener(_syncPage);
     _searcher.removeListener(_onSearch);
     _searcher.dispose();
@@ -4360,6 +4360,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     final i = list.indexWhere((e) => e.path == t.path);
     final rest = list.where((e) => e.path != t.path).toList();
     if (rest.isEmpty) {
+      PdfTabs.remove(t.path);
       Navigator.pop(context);
       return;
     }
