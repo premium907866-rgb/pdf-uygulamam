@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'recent_store.dart' show RecentStore;
@@ -113,7 +115,26 @@ class PdfTabs {
     );
   }
 
-  // Son açılan PDF'lerden (zaten açık olmayan) birini seçtirir.
+  // Cihazdan PDF seçtirir; dosya kütüphaneye alınıp sekme girdisi döner.
+  static Future<TabEntry?> _pickDevice() async {
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+      );
+      if (picked == null) return null;
+      final bytes = await picked.readAsBytes();
+      final dir = await getTemporaryDirectory();
+      final tmp = File('${dir.path}/tab_${DateTime.now().millisecondsSinceEpoch}.pdf');
+      await tmp.writeAsBytes(bytes, flush: true);
+      final adopted = await RecentStore.adopt(tmp, picked.name);
+      return TabEntry(adopted.path, clean(picked.name));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Son açılan PDF'lerden (zaten açık olmayan) birini ya da cihazdan bir dosyayı seçtirir.
   static Future<TabEntry?> pickRecent(BuildContext context) async {
     final all = await RecentStore.load();
     final open = tabs.value.map((e) => e.path).toSet();
@@ -139,9 +160,22 @@ class PdfTabs {
                 ],
               ),
             ),
+            ListTile(
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: AppTheme.accentSoft(ctx), borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.folder_open_rounded, color: AppTheme.accent(ctx), size: 22),
+              ),
+              title: const Text('Cihazdan dosya seç', style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () async {
+                final r = await _pickDevice();
+                if (ctx.mounted) Navigator.pop(ctx, r);
+              },
+            ),
             Expanded(
               child: list.isEmpty
-                  ? Center(child: Text('Başka açılacak PDF yok.\nAna sayfadan PDF açınca burada listelenir.', textAlign: TextAlign.center, style: TextStyle(color: AppTheme.sub(ctx))))
+                  ? Center(child: Text('Son açılan başka PDF yok.', textAlign: TextAlign.center, style: TextStyle(color: AppTheme.sub(ctx))))
                   : ListView(
                       children: [
                         for (final e in list)
