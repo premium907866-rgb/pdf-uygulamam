@@ -1,5 +1,7 @@
 import 'pen_more_sheet.dart';
 import 'pdf_tabs.dart';
+import 'pdf_info.dart';
+import 'pdf_to_images.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'page_add.dart';
@@ -1461,6 +1463,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     ('İNCELENDİ', 0xFF2E7D32),
     ('KOPYA', 0xFF6A1B9A),
     ('İMZALANDI', 0xFF1565C0),
+    ('REDDED\u0130LD\u0130', 0xFFC62828),
+    ('\u00d6DEND\u0130', 0xFF2E7D32),
+    ('\u00d6DENMED\u0130', 0xFFC62828),
+    ('BEKLEMEDE', 0xFFEF6C00),
+    ('KONTROL ED\u0130LD\u0130', 0xFF1565C0),
+    ('ASLI G\u0130B\u0130D\u0130R', 0xFF6A1B9A),
   ];
 
   void _setAux(int a) {
@@ -3207,7 +3215,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (v == 'notes') {
-      await NotesList.showFile(context, widget.file, widget.title);
+      await NotesList.showFile(context, widget.file, widget.title, onGo: (p) => _controller.goToPage(pageNumber: p));
       return;
     }
     if (v == 'sticky') {
@@ -3310,6 +3318,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               if (q.page > pIdx + 1) q.page--;
             }
             _postits.changed();
+        case 'pdfinfo':
+          if (!mounted) return;
+          final outInfo = await Navigator.push<Uint8List?>(
+            context,
+            MaterialPageRoute(builder: (_) => PdfInfoScreen(bytes: base, name: widget.title)),
+          );
+          if (outInfo != null) await _applyBytes(outInfo, 'PDF bilgileri g\u00fcncellendi.');
+        case 'toimg':
+          if (!mounted) return;
+          await PdfToImages.run(context, base, widget.title, pIdx, _total.value);
         case 'compress':
           final out4 = await ProViewerOps.compress(base, null);
           await _applyBytes(
@@ -3502,9 +3520,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       for (final a in _penActs()) a.$1: a,
     };
     const groups = <(String, List<String>)>[
-      ('Belge', ['search', 'jump', 'marks', 'notes', 'form', 'editink']),
+      ('Belge', ['search', 'jump', 'marks', 'notes', 'form', 'editink', 'pdfinfo']),
       ('Sayfa', ['addpage', 'studio', 'crop', 'imgplace', 'rotate', 'delete']),
-      ('Çıktı', ['share', 'print', 'saveas', 'word', 'compress']),
+      ('Çıktı', ['share', 'print', 'saveas', 'word', 'toimg', 'compress']),
     ];
     showModalBottomSheet<void>(
       context: context,
@@ -3836,6 +3854,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
         }),
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
+        ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
+        ('toimg', Icons.image_outlined, 'Sayfalar\u0131 Resim Yap', () => _menu('toimg')),
         ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
         ('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => _menu('word')),
         ('print', Icons.print_outlined, 'Yazdır', () => _menu('print')),

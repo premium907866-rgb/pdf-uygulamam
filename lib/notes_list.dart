@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback;
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
@@ -21,16 +22,16 @@ class NotesList {
     await show(context, bytes, picked.name);
   }
 
-  static Future<void> showFile(BuildContext context, File f, String title) async {
+  static Future<void> showFile(BuildContext context, File f, String title, {void Function(int)? onGo}) async {
     final bytes = await f.readAsBytes();
     if (!context.mounted) return;
-    await show(context, bytes, title);
+    await show(context, bytes, title, onGo: onGo);
   }
 
-  static Future<void> show(BuildContext context, Uint8List bytes, String title) {
+  static Future<void> show(BuildContext context, Uint8List bytes, String title, {void Function(int)? onGo}) {
     return Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => _NotesScreen(bytes: bytes, title: title)),
+      MaterialPageRoute(builder: (_) => _NotesScreen(bytes: bytes, title: title, onGo: onGo)),
     );
   }
 }
@@ -45,7 +46,8 @@ class _Note {
 class _NotesScreen extends StatefulWidget {
   final Uint8List bytes;
   final String title;
-  const _NotesScreen({required this.bytes, required this.title});
+  final void Function(int)? onGo;
+  const _NotesScreen({required this.bytes, required this.title, this.onGo});
 
   @override
   State<_NotesScreen> createState() => _NotesScreenState();
@@ -247,7 +249,23 @@ class _NotesScreenState extends State<_NotesScreen> {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
+            onLongPress: widget.onGo == null
+                ? null
+                : () async {
+                    HapticFeedback.selectionClick();
+                    await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Kopyalandı.')),
+                    );
+                  },
             onTap: () async {
+              if (widget.onGo != null) {
+                HapticFeedback.selectionClick();
+                Navigator.pop(context);
+                widget.onGo!(e.page);
+                return;
+              }
               HapticFeedback.selectionClick();
               await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
               if (!context.mounted) return;
@@ -332,6 +350,12 @@ class _NotesScreenState extends State<_NotesScreen> {
         scrolledUnderElevation: 0,
         title: const Text('Vurgu ve Notlar', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
+          if (_items.isNotEmpty)
+            IconButton(
+              tooltip: 'Paylaş',
+              icon: const Icon(Icons.share_rounded),
+              onPressed: () => SharePlus.instance.share(ShareParams(text: _all, subject: widget.title)),
+            ),
           if (_items.isNotEmpty)
             IconButton(
               tooltip: 'Hepsini kopyala',
