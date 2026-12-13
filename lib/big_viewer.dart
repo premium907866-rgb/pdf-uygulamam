@@ -3508,33 +3508,36 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Widget _readBar(BuildContext context) {
     final accent = AppTheme.accent(context);
-    final txt = AppTheme.text(context);
+    final mut = AppTheme.sub(context);
     Widget item(IconData ic, String label, VoidCallback tap, {bool on = false}) => Expanded(
           child: InkWell(
             onTap: tap,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(ic, size: 22, color: on ? accent : txt),
-                const SizedBox(height: 2),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: on ? accent : txt)),
+                Icon(ic, size: 22, color: on ? accent : mut),
+                const SizedBox(height: 5),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: on ? accent : mut)),
               ],
             ),
           ),
         );
-    return Material(
-      color: AppTheme.card(context).withValues(alpha: 0.97),
-      elevation: 6,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.bg(context),
+        border: Border(top: BorderSide(color: AppTheme.line(context))),
+      ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 56,
+          height: 62,
           child: Row(
             children: [
               item(Icons.bookmark_border_rounded, 'İçindekiler', () => _menu('marks')),
-              item(Icons.comment_outlined, 'Notlar', () => _menu('notes')),
+              item(Icons.chat_bubble_outline_rounded, 'Notlar', () => _menu('notes')),
+              item(Icons.edit_outlined, 'Kalem', () => _setTool(_Tool.pen), on: true),
               item(Icons.search, 'Ara', _openSearch),
-              item(_showStrip ? Icons.view_carousel : Icons.view_carousel_outlined, 'Sayfalar', () => setState(() => _showStrip = !_showStrip), on: _showStrip),
+              item(Icons.grid_view_rounded, 'Sayfalar', () => setState(() => _showStrip = !_showStrip), on: _showStrip),
             ],
           ),
         ),
@@ -3686,69 +3689,116 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final all = <String, (String, IconData, String, VoidCallback)>{
       for (final a in _penActs()) a.$1: a,
     };
-    const groups = <(String, List<String>, bool)>[
-      ('Belgede', ['search', 'jump', 'marks', 'notes'], false),
-      ('Sayfaları düzenle', ['studio', 'addpage', 'crop', 'rotate', 'split', 'delete'], false),
-      ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'word', 'toimg', 'compress'], false),
-      ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], true),
-      ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], true),
+    const groups = <(String, List<String>, IconData)>[
+      ('Belgede gezin', ['search', 'jump', 'marks', 'notes'], Icons.menu_book_outlined),
+      ('Sayfaları düzenle', ['studio', 'addpage', 'crop', 'rotate', 'split', 'delete'], Icons.dashboard_outlined),
+      ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'word', 'toimg', 'compress'], Icons.ios_share_rounded),
+      ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], Icons.tune_rounded),
+      ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], Icons.visibility_outlined),
     ];
+    const swatch = [Color(0xFF3864EF), Color(0xFF8952D8), Color(0xFFDF414E), Color(0xFF009E87), Color(0xFFD17C0C)];
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) {
-        Widget row(String k) {
+        Widget row(String k, Color sw) {
           final a = all[k]!;
           final danger = k == 'delete';
-          return ListTile(
-            minVerticalPadding: 0,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-            leading: Icon(a.$2, color: danger ? Colors.red : AppTheme.accent(ctx)),
-            title: Text(a.$3, style: TextStyle(fontSize: 15, color: danger ? Colors.red : AppTheme.text(ctx))),
-            onTap: () {
-              Navigator.pop(ctx);
-              a.$4();
-            },
+          final c = danger ? const Color(0xFFE44A59) : sw;
+          return Column(
+            children: [
+              Divider(height: 1, color: AppTheme.line(ctx)),
+              InkWell(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  a.$4();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Icon(a.$2, color: c, size: 21),
+                      const SizedBox(width: 14),
+                      Expanded(child: Text(a.$3, style: TextStyle(fontSize: 13.5, color: danger ? c : AppTheme.text(ctx)))),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           );
         }
 
         final kids = <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-            child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+            padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
+                ),
+                InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.pop(ctx),
+                  child: Container(
+                    width: 29,
+                    height: 29,
+                    decoration: BoxDecoration(color: AppTheme.fill(ctx), shape: BoxShape.circle),
+                    child: Icon(Icons.close_rounded, size: 17, color: AppTheme.text(ctx)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ];
+        var n = 0;
         for (final g in groups) {
           final ks = g.$2.where((k) => all[k] != null).toList();
           if (ks.isEmpty) continue;
-          if (g.$3) {
-            kids.add(
-              ExpansionTile(
-                tilePadding: const EdgeInsets.symmetric(horizontal: 24),
-                shape: const Border(),
-                collapsedShape: const Border(),
-                title: Text(g.$1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.sub(ctx))),
-                children: [for (final k in ks) row(k)],
+          final sw = swatch[n % swatch.length];
+          kids.add(
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppTheme.line(ctx)),
+                borderRadius: BorderRadius.circular(15),
               ),
-            );
-          } else {
-            kids.add(
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 14, 24, 2),
-                child: Text(g.$1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.sub(ctx))),
+              clipBehavior: Clip.antiAlias,
+              child: Theme(
+                data: Theme.of(ctx).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  initiallyExpanded: n == 0,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 13),
+                  childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 6),
+                  leading: Icon(g.$3, color: sw, size: 21),
+                  title: Text(g.$1, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(color: AppTheme.fill(ctx), borderRadius: BorderRadius.circular(10)),
+                        child: Text('${ks.length}', style: TextStyle(fontSize: 11, color: AppTheme.sub(ctx))),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.expand_more_rounded, size: 20, color: AppTheme.sub(ctx)),
+                    ],
+                  ),
+                  children: [for (final k in ks) row(k, sw)],
+                ),
               ),
-            );
-            for (final k in ks) {
-              kids.add(row(k));
-            }
-          }
+            ),
+          );
+          n++;
         }
         return SafeArea(
           child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 19),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: kids,
             ),
           ),
@@ -3757,77 +3807,107 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
-  Widget _header(BuildContext context) {
-    return Material(
-      color: AppTheme.card(context).withValues(alpha: 0.97),
-      elevation: 6,
-      shadowColor: const Color(0x55402E96),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+  Widget _pageSub(BuildContext context) {
+    final st = TextStyle(fontSize: 11, color: AppTheme.sub(context), fontFeatures: const [FontFeature.tabularFigures()]);
+    return ValueListenableBuilder<int>(
+      valueListenable: _page,
+      builder: (context, page, _) => ValueListenableBuilder<int>(
+        valueListenable: _total,
+        builder: (context, total, _) => Text(total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page', style: st),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: 56,
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => Navigator.maybePop(context),
-              ),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                    ValueListenableBuilder<int>(
-                      valueListenable: _page,
-                      builder: (context, page, _) =>
-                          ValueListenableBuilder<int>(
-                        valueListenable: _total,
-                        builder: (context, total, _) => Text(
-                          total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _hb(Icons.search, 'PDF içinde ara', _openSearch),
-              _hb(
-                Icons.brush_outlined,
-                'Çizim araçları',
-                () => _setTool(_tool == _Tool.off ? _Tool.pen : _Tool.off),
-                active: _tool != _Tool.off,
-              ),
-              ValueListenableBuilder<List<OpenDoc>>(
-                valueListenable: OpenDocs.list,
-                builder: (_, docs, __) => IconButton(
-                  tooltip: 'A\u00e7\u0131k belgeler',
-                  icon: Badge(
-                    isLabelVisible: docs.length > 1,
-                    label: Text('${docs.length}'),
-                    child: const Icon(Icons.layers_outlined),
-                  ),
-                  onPressed: _openDocs,
-                ),
-              ),
-              _hb(Icons.more_vert_rounded, 'Diğer', _docMenu),
-              const SizedBox.shrink(),
-              const SizedBox(width: 2),
-            ],
+    );
+  }
+
+  Widget _pill(String t, bool solid, VoidCallback tap) {
+    final accent = AppTheme.accent(context);
+    return GestureDetector(
+      onTap: tap,
+      child: Container(
+        height: 33,
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: solid ? accent : AppTheme.fill(context), borderRadius: BorderRadius.circular(11)),
+        child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: solid ? AppTheme.onAccent(context) : accent)),
+      ),
+    );
+  }
+
+  Widget _editBar(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(2, top + 5, 8, 5),
+      decoration: BoxDecoration(
+        color: AppTheme.bg(context),
+        border: Border(bottom: BorderSide(color: AppTheme.line(context))),
+      ),
+      child: Row(
+        children: [
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.chevron_left_rounded, size: 30), onPressed: () => Navigator.maybePop(context)),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context))),
+                _pageSub(context),
+              ],
+            ),
           ),
-        ),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.undo_rounded, size: 21), onPressed: _hist.isEmpty ? null : _undo),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.redo_rounded, size: 21), onPressed: _redo.isEmpty ? null : _redoAct),
+          const SizedBox(width: 2),
+          _pill(_dirty ? 'Kaydet' : 'Bitti', false, () {
+            if (_dirty) {
+              _saveInk();
+            } else {
+              _setTool(_Tool.off);
+            }
+          }),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.more_vert_rounded, size: 22), onPressed: _docMenu),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(2, top + 5, 8, 5),
+      decoration: BoxDecoration(
+        color: AppTheme.bg(context),
+        border: Border(bottom: BorderSide(color: AppTheme.line(context))),
+      ),
+      child: Row(
+        children: [
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.chevron_left_rounded, size: 30), onPressed: () => Navigator.maybePop(context)),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context))),
+                _pageSub(context),
+              ],
+            ),
+          ),
+          ValueListenableBuilder<List<OpenDoc>>(
+            valueListenable: OpenDocs.list,
+            builder: (_, docs, __) => IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Açık belgeler',
+              icon: Badge(
+                isLabelVisible: docs.length > 1,
+                label: Text('${docs.length}'),
+                child: const Icon(Icons.layers_outlined, size: 22),
+              ),
+              onPressed: _openDocs,
+            ),
+          ),
+          _pill('Düzenle', true, () => _setTool(_Tool.pen)),
+          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.more_vert_rounded, size: 22), onPressed: _docMenu),
+        ],
       ),
     );
   }
@@ -4315,14 +4395,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 : (_tool == _Tool.text ? 'Metin' : (_shapeFix ? 'Şekiller' : 'Kalem'))));
     return Material(
       type: MaterialType.transparency,
-      child: SafeArea(
-        bottom: false,
+      child: Padding(
+        padding: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          padding: EdgeInsets.zero,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+          _editBar(context),
           PdfPenToolbar(
             activeName: active,
             extras: _pinExtras(),
@@ -4648,7 +4729,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             ),
             if (showBar || _showStrip)
               Positioned(
-                bottom: (_tool == _Tool.off && !_searchOpen) ? 56.0 + MediaQuery.of(context).padding.bottom : 0,
+                bottom: (_tool == _Tool.off && !_searchOpen) ? 62.0 + MediaQuery.of(context).padding.bottom : 0,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(

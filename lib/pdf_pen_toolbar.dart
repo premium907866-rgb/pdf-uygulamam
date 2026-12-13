@@ -422,8 +422,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         children: [
           _toolbar(),
           if (settingsOpen) ...[
-            const SizedBox(height: 10),
-            _settingsPanel(),
+            const SizedBox(height: 8),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: _settingsPanel()),
           ],
         ],
       ),
@@ -469,51 +469,165 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _toolbar() {
-    final items = <Widget Function(double)>[
-      (w) => _btn(w, Icons.undo_rounded, 'Geri Al', enabled: widget.canUndo, active: false),
-      (w) => _btn(w, Icons.redo_rounded, 'Yinele', enabled: widget.canRedo, active: false),
-      (w) => _penButton(w),
-      (w) => _btn(w, Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
-      (w) => _btn(w, Icons.border_color, 'Fosforlu', tint: const Color(0xFFFFD84D), panel: true),
-      (w) => _btn(w, Icons.category_outlined, 'Şekiller'),
-      (w) => _btn(w, Icons.text_fields_rounded, 'Metin'),
-      (w) => _btn(w, null, 'Seçim'),
-      for (final e in widget.extras)
-        (w) => _plain(w, e.icon, e.label, e.onTap),
-      (w) => _plain(w, Icons.unfold_less_rounded, 'Küçült', () => setState(() {
-            collapsed = true;
-            settingsOpen = false;
-          })),
-      (w) => _btn(w, Icons.more_horiz_rounded, 'Diğer', active: false),
-      (w) => _plain(w, Icons.close_rounded, 'Çizimi kapat', () => widget.onToolChanged?.call('Çizimi kapat')),
-      if (widget.dirty)
-        (w) => _plain(w, Icons.check_circle_rounded, 'Kaydet', widget.onSave ?? () {}, color: const Color(0xFF7FB0FF)),
-    ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: AppTheme.line(context)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 18, offset: const Offset(0, 6)),
-        ],
+  Widget _dockTab(IconData? icon, String label, {String? call, bool panel = false, bool? active}) {
+    final on = active ?? widget.activeName == label;
+    final accent = AppTheme.accent(context);
+    final c = on ? accent : AppTheme.sub(context);
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (panel && on) {
+            setState(() => settingsOpen = !settingsOpen);
+          } else {
+            widget.onToolChanged?.call(call ?? label);
+            if (settingsOpen) setState(() => settingsOpen = false);
+          }
+        },
+        child: Container(
+          height: 54,
+          decoration: BoxDecoration(
+            color: on ? Color.alphaBlend(accent.withValues(alpha: 0.10), AppTheme.bg(context)) : Colors.transparent,
+            border: on ? Border(bottom: BorderSide(color: accent, width: 2)) : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              icon == null ? CustomPaint(size: const Size(22, 22), painter: _Dashed(c)) : Icon(icon, size: 22, color: c),
+              const SizedBox(height: 3),
+              Text(label, maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: c)),
+            ],
+          ),
+        ),
       ),
-      child: LayoutBuilder(builder: (ctx, c) {
-        final w = (c.maxWidth / items.length).clamp(34.0, 48.0).toDouble();
-        final total = math.max(c.maxWidth, w * items.length);
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: total,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [for (final b in items) b(w)],
+    );
+  }
+
+  Widget _qDot(Color c, bool picked, VoidCallback tap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: tap,
+      child: Container(
+        width: 31,
+        height: 30,
+        alignment: Alignment.center,
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: picked ? Border.all(color: AppTheme.accent(context), width: 1.6) : null),
+          child: Container(
+            width: 17,
+            height: 17,
+            decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: AppTheme.line(context))),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _qSep() => Container(width: 1, height: 19, margin: const EdgeInsets.symmetric(horizontal: 7), color: AppTheme.line(context));
+
+  Widget _quickBar() {
+    final accent = AppTheme.accent(context);
+    final tool = widget.activeName;
+    final colorTool = tool == 'Kalem' || tool == 'Fosforlu';
+    final left = <Widget>[];
+    if (colorTool) {
+      final pal = _pal;
+      for (var i = 0; i < pal.length && i < 5; i++) {
+        left.add(_qDot(pal[i], selectedColor == i, () => _pickColor(pal[i], index: i)));
+      }
+      left.add(_qSep());
+      for (var i = 0; i < _presets.length; i++) {
+        final w = _presets[i];
+        final sel = (strokeWidth - w).abs() < 0.01;
+        left.add(GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _setWidth(w),
+          child: Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: sel ? AppTheme.accentSoft(context) : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+            child: Container(
+              width: 4.0 + i * 4,
+              height: 4.0 + i * 4,
+              decoration: BoxDecoration(color: sel ? accent : AppTheme.text2(context), shape: BoxShape.circle),
             ),
           ),
-        );
-      }),
+        ));
+      }
+    } else if (tool == 'Silgi') {
+      left.add(TextButton(
+        onPressed: () {
+          _em = widget.eraseMode == 0 ? 1 : 0;
+          widget.onToolChanged?.call('SilgiMod:$_em');
+          _persist();
+        },
+        child: Text(widget.eraseMode == 0 ? 'Çizginin tamamı' : 'Bölgesel silgi', style: const TextStyle(fontSize: 12)),
+      ));
+    } else {
+      left.add(Text(tool == 'Seçim' ? 'Çizimin çevresini işaretle' : (tool == 'Metin' ? 'Sayfaya dokunarak yerleştir' : 'Şekil çiz'), style: TextStyle(fontSize: 12, color: AppTheme.sub(context))));
+    }
+    for (final e in widget.extras) {
+      left.add(GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: e.onTap,
+        child: SizedBox(width: 34, height: 30, child: Icon(e.icon, size: 20, color: AppTheme.text(context))),
+      ));
+    }
+    return Container(
+      height: 43,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      color: AppTheme.bg(context),
+      child: Row(
+        children: [
+          Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: left))),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              collapsed = true;
+              settingsOpen = false;
+            }),
+            child: SizedBox(width: 34, height: 30, child: Icon(Icons.unfold_less_rounded, size: 20, color: AppTheme.sub(context))),
+          ),
+          if (tool == 'Kalem' || tool == 'Fosforlu' || tool == 'Silgi')
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => settingsOpen = !settingsOpen),
+              child: SizedBox(width: 34, height: 30, child: Icon(Icons.tune_rounded, size: 20, color: settingsOpen ? accent : AppTheme.text(context))),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.bg(context),
+        border: Border(bottom: BorderSide(color: AppTheme.line(context))),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                _dockTab(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
+                _dockTab(Icons.border_color, 'Fosforlu', panel: true),
+                _dockTab(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
+                _dockTab(Icons.category_outlined, 'Şekiller'),
+                _dockTab(null, 'Seçim'),
+                _dockTab(Icons.text_fields_rounded, 'Metin'),
+                _dockTab(Icons.more_horiz_rounded, 'Diğer', active: false),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: AppTheme.line(context)),
+          _quickBar(),
+        ],
+      ),
     );
   }
 
@@ -605,7 +719,31 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 24, offset: const Offset(0, 10)),
         ],
       ),
-      child: _k == 'er' ? _eraserPanel() : _penPanelBody(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(_k == 'er' ? 'Silgi' : (_k == 'hl' ? 'Fosforlu kalem' : 'Kalem'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+              ),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => settingsOpen = false),
+                child: Container(
+                  width: 27,
+                  height: 27,
+                  decoration: BoxDecoration(color: AppTheme.fill(context), shape: BoxShape.circle),
+                  child: Icon(Icons.close_rounded, size: 16, color: AppTheme.text2(context)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _k == 'er' ? _eraserPanel() : _penPanelBody(),
+        ],
+      ),
     );
   }
 
@@ -739,6 +877,15 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ),
           const SizedBox(height: 10),
         ],
+        Container(
+          height: 49,
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(10)),
+          child: CustomPaint(
+            size: const Size(double.infinity, 49),
+            painter: _Wave(strokeWidth, _cur.withValues(alpha: opacity)),
+          ),
+        ),
         _label('Kalınlık'),
         Row(
           children: [
