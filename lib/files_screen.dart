@@ -221,7 +221,7 @@ class _FilesScreenState extends State<FilesScreen> {
   String _filter = 'Tümü';
   String? _folder;
   int _view = 0; // 0 Klasörler, 1 Tüm PDF'ler
-  bool _grid = false;
+  bool _grid = true;
   bool _loading = true;
   final FocusNode _focus = FocusNode();
 
@@ -230,7 +230,7 @@ class _FilesScreenState extends State<FilesScreen> {
   static String _sSort = 'Yeni';
   static String _sQ = '';
   static int _sView = 0;
-  static bool _sGrid = false;
+  static bool _sGrid = true;
   String _sort = 'Yeni';
   final Set<String> _selSet = {};
   bool get _sel => _selSet.isNotEmpty;

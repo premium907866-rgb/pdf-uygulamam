@@ -474,11 +474,11 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       (w) => _btn(w, Icons.undo_rounded, 'Geri Al', enabled: widget.canUndo, active: false),
       (w) => _btn(w, Icons.redo_rounded, 'Yinele', enabled: widget.canRedo, active: false),
       (w) => _penButton(w),
-      (w) => _btn(w, Icons.border_color, 'Fosforlu', tint: const Color(0xFFFFD84D), panel: true),
       (w) => _btn(w, Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
-      (w) => _btn(w, null, 'Seçim'),
+      (w) => _btn(w, Icons.border_color, 'Fosforlu', tint: const Color(0xFFFFD84D), panel: true),
       (w) => _btn(w, Icons.category_outlined, 'Şekiller'),
       (w) => _btn(w, Icons.text_fields_rounded, 'Metin'),
+      (w) => _btn(w, null, 'Seçim'),
       for (final e in widget.extras)
         (w) => _plain(w, e.icon, e.label, e.onTap),
       (w) => _btn(w, Icons.more_horiz_rounded, 'Diğer', active: false),
@@ -489,9 +489,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
-        color: _bar,
+        color: AppTheme.card(context),
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: const Color(0xFF2E3A66)),
+        border: Border.all(color: AppTheme.line(context)),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 18, offset: const Offset(0, 6)),
         ],
@@ -513,14 +513,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _plain(double w, IconData icon, String tip, VoidCallback onTap, {Color color = Colors.white}) {
+  Widget _plain(double w, IconData icon, String tip, VoidCallback onTap, {Color? color}) {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
         width: w,
         height: 44,
-        child: Icon(icon, size: 24, color: color),
+        child: Icon(icon, size: 24, color: color ?? AppTheme.text(context)),
       ),
     );
   }
@@ -543,7 +543,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           color: on ? _hi : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Icon(penIcons[selectedPen], size: 24, color: Colors.white),
+        child: Icon(penIcons[selectedPen], size: 24, color: on ? Colors.white : AppTheme.text(context)),
       ),
     );
   }
@@ -551,7 +551,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   // panel: true ise araç zaten seçiliyken ikinci dokunuş ayar panelini açar.
   Widget _btn(double w, IconData? icon, String name, {bool enabled = true, bool? active, Color? tint, bool panel = false}) {
     final on = active ?? widget.activeName == name;
-    final c = !enabled ? const Color(0xFF5A6384) : (on ? Colors.white : (tint ?? Colors.white));
+    final c = !enabled ? const Color(0xFF9AA3BD) : (on ? Colors.white : (tint ?? AppTheme.text(context)));
     return GestureDetector(
       onTap: enabled
           ? () {

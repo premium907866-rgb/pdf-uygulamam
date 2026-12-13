@@ -807,7 +807,7 @@ class _HomeDashState extends State<HomeDash> {
           children: [
             Row(
               children: [
-                Text('Sizin için araçlar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: txt)),
+                Text('Araçlar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: txt)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('değiştirmek için basılı tut', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
@@ -832,26 +832,49 @@ class _HomeDashState extends State<HomeDash> {
   }
 
   List<Widget> _sectionRecent() {
-    final recents = _recent.length > 8 ? _recent.sublist(0, 8) : _recent;
+    final recents = _recent.length > 6 ? _recent.sublist(0, 6) : _recent;
     return [
       _heading('Son dosyalar', action: 'Tümünü gör', onAction: _showRecentAll),
-      const SizedBox(height: 10),
+      const SizedBox(height: 6),
       if (recents.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Text('Henüz dosya açmadın.', style: TextStyle(color: AppTheme.sub(context))),
         )
       else
-        SizedBox(
-          height: 218,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: recents.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _recentCard(recents[i]),
+        for (final r in recents)
+          InkWell(
+            onTap: () => _openRecent(r),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
+              child: Row(
+                children: [
+                  _leadThumb(r),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+                        const SizedBox(height: 3),
+                        Text(_recentDetails(r), style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
+                    onSelected: (v) async {
+                      await RecentStore.remove(r.path);
+                      await _loadRecent();
+                    },
+                    itemBuilder: (_) => const [PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır'))],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
     ];
   }
 

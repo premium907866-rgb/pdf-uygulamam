@@ -220,7 +220,6 @@ class _AppShellState extends State<AppShell> {
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
-              _plusButton(),
               _navItem(Icons.build_outlined, Icons.build_rounded, 'Araçlar', 2),
             ],
           ),
@@ -263,6 +262,18 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
           ),
+          floatingActionButton: _index <= 1
+              ? GestureDetector(
+                  onLongPress: _createImport,
+                  child: FloatingActionButton(
+                    onPressed: _create,
+                    backgroundColor: AppTheme.blue,
+                    foregroundColor: Colors.white,
+                    shape: const CircleBorder(),
+                    child: const Icon(Icons.add_rounded, size: 32),
+                  ),
+                )
+              : null,
           bottomNavigationBar: _bottomBar(),
         ),
       ),
