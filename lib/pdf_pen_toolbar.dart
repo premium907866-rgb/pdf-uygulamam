@@ -376,8 +376,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   }
 
   Future<void> _addFav() async {
-    if (_favs.length >= 8) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('En fazla 8 favori kalem.')));
+    if (_favs.length >= 3) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('En fazla 3 kayıtlı kalem.')));
       return;
     }
     final f = FavPen(selectedPen == 4 ? 1 : 0, _cur.toARGB32(), 1, strokeWidth / 3.0);
@@ -481,6 +481,10 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       (w) => _btn(w, null, 'Seçim'),
       for (final e in widget.extras)
         (w) => _plain(w, e.icon, e.label, e.onTap),
+      (w) => _plain(w, Icons.unfold_less_rounded, 'Küçült', () => setState(() {
+            collapsed = true;
+            settingsOpen = false;
+          })),
       (w) => _btn(w, Icons.more_horiz_rounded, 'Diğer', active: false),
       (w) => _plain(w, Icons.close_rounded, 'Çizimi kapat', () => widget.onToolChanged?.call('Çizimi kapat')),
       if (widget.dirty)
@@ -631,236 +635,162 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(t, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
+      );
+
   Widget _eraserPanel() {
-    final txt = AppTheme.text(context);
+    const sizes = [0.6, 1.2, 2.4];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _label('Silgi boyutu'),
         Row(
           children: [
-            _toggle(Icons.horizontal_rule_rounded, 'Çizgi sil', widget.eraseMode == 0, () {
-              _em = 0;
-              widget.onToolChanged?.call('SilgiMod:0');
-              _persist();
-            }),
-            const SizedBox(width: 8),
-            _toggle(Icons.circle_outlined, 'Alan sil', widget.eraseMode == 1, () {
-              _em = 1;
-              widget.onToolChanged?.call('SilgiMod:1');
-              _persist();
-            }),
-            const SizedBox(width: 8),
-            _toggle(Icons.border_color, 'Sadece fosforlu', widget.eraseMode == 2, () {
-              _em = 2;
-              widget.onToolChanged?.call('SilgiMod:2');
-              _persist();
-            }),
-          ],
-        ),
-        _hDivider(),
-        Row(
-          children: [
-            SizedBox(width: 50, child: Text('Boyut', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)))),
-            Expanded(
-              child: Slider(
-                value: eraseSize,
-                min: 0.5,
-                max: 3.0,
-                divisions: 10,
-                onChanged: (v) {
-                  setState(() => eraseSize = v);
-                  widget.onToolChanged?.call('SilgiBoyut:${v.toStringAsFixed(2)}');
-                },
-                onChangeEnd: (_) => _persist(),
+            for (var i = 0; i < 3; i++)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() => eraseSize = sizes[i]);
+                    widget.onToolChanged?.call('SilgiBoyut:${sizes[i].toStringAsFixed(2)}');
+                    _persist();
+                  },
+                  child: Container(
+                    height: 44,
+                    margin: EdgeInsets.only(right: i == 2 ? 0 : 8),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: (eraseSize - sizes[i]).abs() < 0.3 ? AppTheme.accentSoft(context) : AppTheme.fill(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: (eraseSize - sizes[i]).abs() < 0.3 ? Border.all(color: AppTheme.accent(context)) : null,
+                    ),
+                    child: Container(
+                      width: 10.0 + i * 8.0,
+                      height: 10.0 + i * 8.0,
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppTheme.text(context), width: 1.6)),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            SizedBox(width: 40, child: Text('${eraseSize.toStringAsFixed(1)}x', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: txt))),
           ],
         ),
-        _hDivider(),
-        _barRow(),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _toggle(Icons.horizontal_rule_rounded, 'Tüm çizgiyi sil', widget.eraseMode == 0, () {
+              _em = widget.eraseMode == 0 ? 1 : 0;
+              widget.onToolChanged?.call('SilgiMod:$_em');
+              _persist();
+            }),
+            const SizedBox(width: 8),
+            _toggle(Icons.border_color, 'Sadece fosforluyu sil', widget.eraseMode == 2, () {
+              _em = widget.eraseMode == 2 ? 0 : 2;
+              widget.onToolChanged?.call('SilgiMod:$_em');
+              _persist();
+            }),
+          ],
+        ),
       ],
     );
   }
 
   Widget _penPanelBody() {
-    final txt = AppTheme.text(context);
     final isPen = _vk == 'pen';
+    const types = [0, 2, 3];
+    const tn = {0: 'Dolma', 2: 'Tükenmez', 3: 'Fırça'};
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            if (isPen)
-              Expanded(child: _penTypes())
-            else
-              Expanded(child: Text('Fosforlu', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: txt))),
-            _vDivider(),
-            SizedBox(
-              width: 78,
-              height: 30,
-              child: CustomPaint(painter: _Wave(strokeWidth, _cur.withValues(alpha: opacity))),
-            ),
-          ],
-        ),
-        _hDivider(),
+        if (isPen) ...[
+          _label('Kalem türü'),
+          Row(
+            children: [
+              for (final i in types)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      setState(() => selectedPen = i);
+                      widget.onToolChanged?.call(penNames[i]);
+                      _persist();
+                    },
+                    child: Container(
+                      height: 52,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: selectedPen == i ? AppTheme.accentSoft(context) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(penIcons[i], size: 22, color: selectedPen == i ? AppTheme.accent(context) : AppTheme.text2(context)),
+                          const SizedBox(height: 2),
+                          Text(tn[i] ?? '', style: TextStyle(fontSize: 11, color: selectedPen == i ? AppTheme.accent(context) : AppTheme.text2(context))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+        _label('Kalınlık'),
         Row(
           children: [
             for (final p in _presets) _presetLine(p),
-            _vDivider(),
-            _stepBtn(Icons.remove, () => _setWidth(strokeWidth - 0.5)),
-            GestureDetector(
-              onTap: () => setState(() => fine = !fine),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 52),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text('${strokeWidth.toStringAsFixed(1)} pt', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: txt)),
-              ),
-            ),
-            _stepBtn(Icons.add, () => _setWidth(strokeWidth + 0.5)),
-            _vDivider(),
-            GestureDetector(
-              onTap: () => setState(() => fine = !fine),
-              behavior: HitTestBehavior.opaque,
-              child: Row(
-                children: [
-                  SizedBox(width: 24, height: 24, child: CustomPaint(painter: _Checker())),
-                  const SizedBox(width: 6),
-                  Text('${(opacity * 100).round()}%', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: txt)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (fine) ...[
-          const SizedBox(height: 4),
-          _sliderRow('Kalınlık', strokeWidth, 0.5, 20, _setWidth),
-          _sliderRow('Saydamlık', opacity, 0.05, 1, _setOpacity),
-        ],
-        _hDivider(),
-        _colorRow(),
-        _hDivider(),
-        Row(
-          children: [
-            Text('Son kullanılanlar', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
-            const SizedBox(width: 10),
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final c in _recent)
-                      GestureDetector(
-                        onTap: () => _pickColor(c),
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          margin: const EdgeInsets.only(right: 9),
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppTheme.line(context)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              child: Slider(
+                value: strokeWidth.clamp(0.5, 20.0).toDouble(),
+                min: 0.5,
+                max: 20,
+                onChanged: (v) {
+                  setState(() => strokeWidth = v);
+                  widget.onWidthChanged?.call(v);
+                },
+                onChangeEnd: (_) => _persist(),
               ),
             ),
-            if (isPen)
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: _addFav,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.star_rounded, size: 20, color: AppTheme.accent(context)),
-                      const SizedBox(width: 4),
-                      Text('Favorilere Ekle', style: TextStyle(fontSize: 12.5, color: txt)),
-                    ],
-                  ),
-                ),
-              ),
           ],
         ),
-        if (isPen && _favs.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final f in _favs)
-                  GestureDetector(
-                    onTap: () => _applyFav(f),
-                    onLongPress: () => _removeFav(f),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.fill(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(f.tool == 1 ? Icons.border_color : Icons.edit, size: 18, color: Color(f.color)),
-                    ),
+        const SizedBox(height: 4),
+        _label('Renk'),
+        _colorRow(),
+        if (isPen) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text('Kayıtlı kalemler', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
+              const SizedBox(width: 10),
+              for (final f in _favs)
+                GestureDetector(
+                  onTap: () => _applyFav(f),
+                  onLongPress: () => _removeFav(f),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(color: AppTheme.fill(context), shape: BoxShape.circle),
+                    child: Icon(f.tool == 1 ? Icons.border_color : Icons.edit, size: 18, color: Color(f.color)),
                   ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text('Silmek için basılı tut', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
                 ),
-              ],
-            ),
-          ),
-        ],
-        _hDivider(),
-        if (isPen)
-          Row(
-            children: [
-              _toggle(Icons.gesture, 'Basınç', pressure, () {
-                setState(() => pressure = !pressure);
-                widget.onPressureChanged?.call(pressure);
-                _persist();
-              }),
-              const SizedBox(width: 8),
-              _toggle(Icons.waves, 'Yumuşatma', smoothing, () {
-                setState(() => smoothing = !smoothing);
-                widget.onSmoothingChanged?.call(smoothing);
-                _persist();
-              }),
-              const SizedBox(width: 8),
-              _toggle(Icons.straighten, 'Cetvel', ruler, () {
-                setState(() => ruler = !ruler);
-                widget.onToolChanged?.call('Cetvel');
-              }),
-            ],
-          ),
-        if (isPen && smoothing)
-          Row(
-            children: [
-              SizedBox(width: 78, child: Text('Düzgünlük', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)))),
-              Expanded(
-                child: Slider(
-                  value: smoothLevel.toDouble(),
-                  min: 1,
-                  max: 4,
-                  divisions: 3,
-                  label: '$smoothLevel',
-                  onChanged: (v) {
-                    setState(() => smoothLevel = v.round());
-                    widget.onToolChanged?.call('Yumusatma:$smoothLevel');
-                  },
-                  onChangeEnd: (_) => _persist(),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _addFav,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: AppTheme.accentSoft(context), shape: BoxShape.circle),
+                  child: Icon(Icons.add, size: 20, color: AppTheme.accent(context)),
                 ),
               ),
             ],
           ),
-        if (isPen) _hDivider(),
-        _barRow(),
+        ],
       ],
     );
   }
