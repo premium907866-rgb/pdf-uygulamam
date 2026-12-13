@@ -253,7 +253,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     leftHand = m['left'] == true;
     eraseSize = ((m['erase'] as num?) ?? 1.0).toDouble().clamp(0.5, 3.0).toDouble();
     _sty = m['stylus'] == true;
-    _em = ((m['emode'] as num?) ?? 0).toInt() == 1 ? 1 : 0;
+    _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
     final v = m['v'];
     if (v is Map) {
       for (final k in const ['pen', 'hl']) {
@@ -648,6 +648,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             _toggle(Icons.circle_outlined, 'Alan sil', widget.eraseMode == 1, () {
               _em = 1;
               widget.onToolChanged?.call('SilgiMod:1');
+              _persist();
+            }),
+            const SizedBox(width: 8),
+            _toggle(Icons.border_color, 'Sadece fosforlu', widget.eraseMode == 2, () {
+              _em = 2;
+              widget.onToolChanged?.call('SilgiMod:2');
               _persist();
             }),
           ],

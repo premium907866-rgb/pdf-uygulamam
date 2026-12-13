@@ -1,5 +1,4 @@
 import 'pen_more_sheet.dart';
-import 'pdf_tabs.dart';
 import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
 import 'pdf_info.dart';
 import 'pdf_to_images.dart';
@@ -22,6 +21,7 @@ import 'postit.dart';
 import 'sticky_note.dart';
 import 'notes_list.dart';
 import 'resume_store.dart';
+import 'pdf_tabs.dart';
 import 'viewer_extras.dart';
 import 'dart:async';
 import 'dart:io';
@@ -848,11 +848,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
     RecentStore.add(widget.file.path, widget.title);
-    PdfTabs.register(widget.file.path, widget.title);
-    _tabsL = () {
-      if (mounted) setState(() {});
-    };
-    PdfTabs.tabs.addListener(_tabsL!);
+    OpenDocs.register(widget.file.path, widget.title);
     _controller = PdfViewerController();
     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
@@ -865,8 +861,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   @override
   void dispose() {
     ResumeStore.saveFrom(widget.file.path, _controller);
-    if (_tabsL != null) PdfTabs.tabs.removeListener(_tabsL!);
-    // Sekme, kullanici kapatana kadar acik kalir.
     _controller.removeListener(_syncPage);
     _searcher.removeListener(_onSearch);
     _searcher.dispose();
@@ -2610,6 +2604,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final out = <_Item>[];
     var changed = false;
     for (final it in list) {
+      if (_eraseMode == 2 && !(it is _BStroke && it.kind == 1)) {
+        out.add(it);
+        continue;
+      }
       if (it is _BText) {
         final r = Rect.fromLTRB(
           it.rect.left * size.width,
@@ -2639,7 +2637,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           out.add(it);
           continue;
         }
-        if (_eraseMode == 0 || it.kind == 2) {
+        if (_eraseMode != 1 || it.kind == 2) {
           changed = true;
           continue;
         }
@@ -3396,12 +3394,84 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             'Sıkıştırıldı: ${(base.length / 1048576).toStringAsFixed(1)} MB → '
             '${(out4.length / 1048576).toStringAsFixed(1)} MB',
           );
+        case 'flatten':
+          final outF = await ProViewerOps.flatten(base, null);
+          await _applyBytes(outF, 'PDF düzleştirildi.');
+        case 'watermark':
+          final wm = await _askLine('Filigran ekle', 'Örnek: GİZLİ');
+          if (wm == null || wm.trim().isEmpty) return;
+          Uint8List? fb;
+          try {
+            fb = (await rootBundle.load('assets/fonts/Roboto-Regular.ttf')).buffer.asUint8List();
+          } catch (_) {}
+          final outW = await ProViewerOps.watermark(base, wm.trim(), fb, null);
+          await _applyBytes(outW, 'Filigran eklendi.');
+        case 'split':
+          final rg = await _askLine('Sayfa aralığı (1-${_total.value})', 'Örnek: 3-7');
+          final mm = RegExp(r'^\s*(\d+)\s*-\s*(\d+)\s*$').firstMatch(rg ?? '');
+          if (mm == null) {
+            _snack('Geçerli bir aralık yazın. Örnek: 3-7');
+            return;
+          }
+          final ra = int.parse(mm.group(1)!);
+          final rb = int.parse(mm.group(2)!);
+          if (ra < 1 || rb < ra || rb > _total.value) {
+            _snack('Aralık 1 ile ${_total.value} arasında olmalı.');
+            return;
+          }
+          final outS = await ProViewerOps.split(base, ra, rb, null);
+          final nmS = '${widget.title.replaceAll('.pdf', '')}_s$ra-$rb.pdf';
+          await PdfService.saveBytesToLibrary(outS, nmS);
+          _snack('Kaydedildi: $nmS');
+        case 'exttext':
+          final tx = await ProViewerOps.extractText(base, null);
+          if (!mounted) return;
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Çıkarılan metin'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 320,
+                child: SingleChildScrollView(
+                  child: SelectableText(tx.trim().isEmpty ? 'Metin bulunamadı.' : tx),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: tx));
+                    Navigator.pop(ctx);
+                    _snack('Kopyalandı.');
+                  },
+                  child: const Text('Kopyala'),
+                ),
+                FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Kapat')),
+              ],
+            ),
+          );
         case 'print':
           await PdfService.printPdf(base, widget.title);
         case 'saveas':
           await PdfService.saveAsToDevice(base, widget.title);
       }
     });
+  }
+
+  Future<String?> _askLine(String title, String hint) async {
+    final c = TextEditingController();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Tamam')),
+        ],
+      ),
+    );
+    return r;
   }
 
   Future<void> _jumpDialog() async {
@@ -3434,6 +3504,42 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
     final n = int.tryParse((value ?? '').trim());
     if (n != null) await _go(n);
+  }
+
+  Widget _readBar(BuildContext context) {
+    final accent = AppTheme.accent(context);
+    final txt = AppTheme.text(context);
+    Widget item(IconData ic, String label, VoidCallback tap, {bool on = false}) => Expanded(
+          child: InkWell(
+            onTap: tap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(ic, size: 22, color: on ? accent : txt),
+                const SizedBox(height: 2),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: on ? accent : txt)),
+              ],
+            ),
+          ),
+        );
+    return Material(
+      color: AppTheme.card(context).withValues(alpha: 0.97),
+      elevation: 6,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              item(Icons.bookmark_border_rounded, 'İçindekiler', () => _menu('marks')),
+              item(Icons.comment_outlined, 'Notlar', () => _menu('notes')),
+              item(Icons.search, 'Ara', _openSearch),
+              item(_showStrip ? Icons.view_carousel : Icons.view_carousel_outlined, 'Sayfalar', () => setState(() => _showStrip = !_showStrip), on: _showStrip),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _thumbStrip() {
@@ -3581,10 +3687,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       for (final a in _penActs()) a.$1: a,
     };
     const groups = <(String, List<String>, bool)>[
-      ('Belgede', ['search', 'jump', 'marks', 'notes', 'newtab'], false),
-      ('Sayfaları düzenle', ['studio', 'addpage', 'crop', 'rotate', 'delete'], false),
+      ('Belgede', ['search', 'jump', 'marks', 'notes'], false),
+      ('Sayfaları düzenle', ['studio', 'addpage', 'crop', 'rotate', 'split', 'delete'], false),
       ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'word', 'toimg', 'compress'], false),
-      ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'pdfinfo'], true),
+      ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], true),
       ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], true),
     ];
     showModalBottomSheet<void>(
@@ -3704,10 +3810,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 () => _setTool(_tool == _Tool.off ? _Tool.pen : _Tool.off),
                 active: _tool != _Tool.off,
               ),
-              _hb(
-                _showStrip ? Icons.view_carousel : Icons.view_carousel_outlined,
-                'Önizlemeler',
-                () => setState(() => _showStrip = !_showStrip),
+              ValueListenableBuilder<List<OpenDoc>>(
+                valueListenable: OpenDocs.list,
+                builder: (_, docs, __) => IconButton(
+                  tooltip: 'A\u00e7\u0131k belgeler',
+                  icon: Badge(
+                    isLabelVisible: docs.length > 1,
+                    label: Text('${docs.length}'),
+                    child: const Icon(Icons.layers_outlined),
+                  ),
+                  onPressed: _openDocs,
+                ),
               ),
               _hb(Icons.more_vert_rounded, 'Diğer', _docMenu),
               const SizedBox.shrink(),
@@ -3910,11 +4023,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _setTool(_Tool.hl);
           setState(() => _tape = true);
         }),
-        ('erasemode', Icons.auto_fix_normal_outlined, 'Silgi Modu', () {
-          setState(() => _eraseMode = _eraseMode == 0 ? 1 : 0);
-          _snack(_eraseMode == 0 ? 'Silgi: dokunduğun çizgi tamamen silinir.' : 'Silgi: sadece sürttüğün yer silinir.');
-          _setTool(_Tool.eraser);
-        }),
         ('fixtext', Icons.spellcheck, 'Metni Düzelt', () => _setTool(_Tool.fix)),
         ('redact', Icons.visibility_off_outlined, 'Karartma', () => _setTool(_Tool.redact)),
         ('search', Icons.search, 'PDF içinde ara', _openSearch),
@@ -3940,7 +4048,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
         ('clearpage', Icons.layers_clear_outlined, 'Bu sayfadaki \u00e7izimleri sil', _confirmClearPage),
         ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
-        ('newtab', Icons.tab_rounded, 'Yeni sekmede a\u00e7', () => _addTab()),
+        ('flatten', Icons.layers_clear_outlined, 'PDF\u2019i d\u00fczle\u015ftir', () => _menu('flatten')),
+        ('watermark', Icons.branding_watermark_outlined, 'Filigran ekle', () => _menu('watermark')),
+        ('split', Icons.content_cut, 'Sayfa aral\u0131\u011f\u0131n\u0131 ay\u0131r', () => _menu('split')),
+        ('exttext', Icons.text_snippet_outlined, 'Metni \u00e7\u0131kar', () => _menu('exttext')),
         ('toimg', Icons.image_outlined, 'Sayfalar\u0131 Resim Yap', () => _menu('toimg')),
         ('compress', Icons.compress_rounded, 'Sıkıştır', () => _menu('compress')),
         ('word', Icons.description_outlined, 'Word\'e Dönüştür (.docx)', () => _menu('word')),
@@ -4058,7 +4169,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         if (n.startsWith('SilgiBoyut:')) {
           setState(() => _eraseMul = double.tryParse(n.substring(11)) ?? 1.0);
         } else if (n.startsWith('SilgiMod:')) {
-          setState(() => _eraseMode = n.endsWith('1') ? 1 : 0);
+          setState(() => _eraseMode = n.endsWith('2') ? 2 : (n.endsWith('1') ? 1 : 0));
         } else if (n.startsWith('SadeceKalem:')) {
           setState(() => _stylusOnly = n.endsWith('1'));
         } else if (n.startsWith('Yumusatma:')) {
@@ -4328,51 +4439,41 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     );
   }
 
-  bool _tabSwitching = false;
-  VoidCallback? _tabsL;
-
-  void _tabGo(TabEntry t) {
-    _tabSwitching = true;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => BigPdfViewerScreen(file: File(t.path), title: t.title)),
-    );
-  }
-
-  Future<void> _switchTab(TabEntry t) async {
-    if (t.path == widget.file.path) return;
-    if (_dirty) {
-      await _saveInk();
-      if (!mounted || _dirty) return;
-    }
-    _tabGo(t);
-  }
-
-  Future<void> _closeTab(TabEntry t) async {
-    final list = PdfTabs.tabs.value;
-    if (t.path != widget.file.path) {
-      PdfTabs.remove(t.path);
-      return;
-    }
-    if (_dirty) {
-      await _saveInk();
-      if (!mounted || _dirty) return;
-    }
-    final i = list.indexWhere((e) => e.path == t.path);
-    final rest = list.where((e) => e.path != t.path).toList();
-    if (rest.isEmpty) {
-      PdfTabs.remove(t.path);
-      Navigator.pop(context);
-      return;
-    }
-    final nx = rest[math.min(i < 0 ? 0 : i, rest.length - 1)];
-    PdfTabs.remove(t.path);
-    _tabGo(nx);
-  }
-
-  Future<void> _addTab() async {
-    final r = await PdfTabs.pickRecent(context);
+  Future<void> _openDocs() async {
+    final r = await OpenDocs.sheet(context, widget.file.path);
     if (r == null || !mounted) return;
-    await _switchTab(r);
+    if (r.$1 == 'go' && r.$2 != null) {
+      await _goDoc(r.$2!);
+    } else if (r.$1 == 'close') {
+      if (_dirty) {
+        await _saveInk();
+        if (!mounted || _dirty) return;
+      }
+      final cur = widget.file.path;
+      final rest = OpenDocs.list.value.where((e) => e.path != cur).toList();
+      OpenDocs.remove(cur);
+      if (rest.isEmpty) {
+        Navigator.pop(context);
+      } else {
+        await _goDoc(rest.first);
+      }
+    }
+  }
+
+  Future<void> _goDoc(OpenDoc d) async {
+    if (!await File(d.path).exists()) {
+      OpenDocs.remove(d.path);
+      _snack('Dosya bulunamad\u0131.');
+      return;
+    }
+    if (_dirty) {
+      await _saveInk();
+      if (!mounted || _dirty) return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => BigPdfViewerScreen(file: File(d.path), title: d.title)),
+    );
   }
 
   Future<void> _confirmLeave() async {
@@ -4415,7 +4516,6 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         }
       },
       child: Scaffold(
-        appBar: PdfTabs.bar(context, widget.file.path, _switchTab, _closeTab, _addTab),
         body: Stack(
           children: [
             Positioned.fill(
@@ -4548,7 +4648,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             ),
             if (showBar || _showStrip)
               Positioned(
-                bottom: 0,
+                bottom: (_tool == _Tool.off && !_searchOpen) ? 56.0 + MediaQuery.of(context).padding.bottom : 0,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
@@ -4569,6 +4669,25 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                                   .withValues(alpha: 0.96),
                               child: SafeArea(top: false, child: _thumbStrip()),
                             ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_tool == _Tool.off && !_searchOpen)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: _fs,
+                  child: AnimatedSlide(
+                    offset: _fs ? const Offset(0, 1.3) : Offset.zero,
+                    duration: dur,
+                    curve: curve,
+                    child: AnimatedOpacity(
+                      opacity: _fs ? 0.0 : 1.0,
+                      duration: dur,
+                      child: _readBar(context),
                     ),
                   ),
                 ),

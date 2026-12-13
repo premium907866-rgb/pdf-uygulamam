@@ -132,6 +132,12 @@ class _AppShellState extends State<AppShell> {
     if (mounted) setState(() => _version++);
   }
 
+  Future<void> _createImport() async {
+    HapticFeedback.mediumImpact();
+    await CreateHub.show(context, initial: '_import');
+    if (mounted) setState(() => _version++);
+  }
+
   Widget _navItem(IconData icon, IconData sel, String label, int tab) {
     final on = _index == tab;
     final accent = AppTheme.accent(context);
@@ -180,6 +186,7 @@ class _AppShellState extends State<AppShell> {
           offset: const Offset(0, -16),
           child: GestureDetector(
             onTap: _create,
+            onLongPress: _createImport,
             child: Container(
               width: 62,
               height: 62,
@@ -215,7 +222,6 @@ class _AppShellState extends State<AppShell> {
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
               _plusButton(),
               _navItem(Icons.build_outlined, Icons.build_rounded, 'Araçlar', 2),
-              _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
         ),
@@ -246,7 +252,7 @@ class _AppShellState extends State<AppShell> {
                     key: ValueKey('h$_version'),
                     onTools: () => _go(2),
                     onFiles: () => _go(1),
-                    onSettings: () => _go(3),
+                    onSettings: () {},
                     onDone: () {
                       if (mounted) setState(() => _version++);
                     },
@@ -254,7 +260,6 @@ class _AppShellState extends State<AppShell> {
                 ),
                 _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
                 _TabFade(active: _index == 2, child: const ToolsScreen()),
-                _TabFade(active: _index == 3, child: const SettingsPage()),
               ],
             ),
           ),

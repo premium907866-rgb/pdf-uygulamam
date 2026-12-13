@@ -25,8 +25,8 @@ class CreateHub {
   static Future<void> quickNote(BuildContext context) => _text(context, '');
   static Future<void> scan(BuildContext context) => _camera(context);
 
-  static Future<void> show(BuildContext context) async {
-    var level = 'root';
+  static Future<void> show(BuildContext context, {String initial = 'root'}) async {
+    var level = initial;
     final choice = await showModalBottomSheet<String>(
       sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
       context: context,
