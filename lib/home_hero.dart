@@ -609,7 +609,8 @@ class _HomeDashState extends State<HomeDash> {
     );
   }
 
-  Widget _qa(IconData icon, String label, VoidCallback onTap, VoidCallback onLong) {
+  Widget _qa(IconData icon, String label, VoidCallback onTap, VoidCallback onLong, Color c) {
+    final tint = Color.alphaBlend(c.withValues(alpha: AppTheme.isDark(context) ? 0.22 : 0.11), AppTheme.bg(context));
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -620,13 +621,13 @@ class _HomeDashState extends State<HomeDash> {
           child: Column(
             children: [
               Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(color: AppTheme.card(context), borderRadius: BorderRadius.circular(15)),
-                child: Icon(icon, color: AppTheme.accent(context), size: 24),
+                width: 45,
+                height: 45,
+                decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(14)),
+                child: Icon(icon, color: c, size: 23),
               ),
-              const SizedBox(height: 6),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, color: AppTheme.text(context))),
+              const SizedBox(height: 7),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppTheme.text(context))),
             ],
           ),
         ),
@@ -800,8 +801,8 @@ class _HomeDashState extends State<HomeDash> {
   List<Widget> _sectionTools(Color txt) {
     return [
       Container(
-        padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
-        decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(22)),
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 0),
+        decoration: const BoxDecoration(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -821,7 +822,7 @@ class _HomeDashState extends State<HomeDash> {
                 for (var i = 0; i < _quick.length; i++)
                   Builder(builder: (_) {
                     final o = _resolve(_quick[i]);
-                    return _qa(o.$1, o.$2, o.$3, () => _editSlot(i));
+                    return _qa(o.$1, o.$2, o.$3, () => _editSlot(i), const [Color(0xFF3864EF), Color(0xFF8952D8), Color(0xFFDF414E), Color(0xFF009E87), Color(0xFFD17C0C)][i % 5]);
                   }),
               ],
             ),
@@ -834,6 +835,21 @@ class _HomeDashState extends State<HomeDash> {
   List<Widget> _sectionRecent() {
     final recents = _recent.length > 6 ? _recent.sublist(0, 6) : _recent;
     return [
+      if (recents.isNotEmpty) ...[
+        _heading('Kaldığın yerden', action: 'Tümü', onAction: _showRecentAll),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 200,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: recents.length > 4 ? 4 : recents.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _recentCard(recents[i]),
+          ),
+        ),
+        const SizedBox(height: 22),
+      ],
       _heading('Son dosyalar', action: 'Tümünü gör', onAction: _showRecentAll),
       const SizedBox(height: 6),
       if (recents.isEmpty)
@@ -850,7 +866,7 @@ class _HomeDashState extends State<HomeDash> {
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
               child: Row(
                 children: [
-                  _leadThumb(r),
+                  _kindBox(r.name, 41, 43),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(

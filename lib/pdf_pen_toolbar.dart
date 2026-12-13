@@ -158,7 +158,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   List<FavPen> _favs = [];
 
   static const Color _bar = Color(0xFF1A2347);
-  static const Color _hi = Color(0xFF276CEB);
+  static const Color _hi = Color(0xFF305BEA);
 
   final List<Color> colors = const [
     Colors.black,
@@ -698,8 +698,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _penPanelBody() {
     final isPen = _vk == 'pen';
-    const types = [0, 2, 3];
-    const tn = {0: 'Dolma', 2: 'Tükenmez', 3: 'Fırça'};
+    const types = [0, 1, 2, 3];
+    const tn = {0: 'Dolma', 1: 'Kurşun', 2: 'Tükenmez', 3: 'Fırça'};
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -760,6 +760,34 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         const SizedBox(height: 4),
         _label('Renk'),
         _colorRow(),
+        const SizedBox(height: 8),
+        _label('Opaklık  ${(opacity * 100).round()}%'),
+        Slider(
+          value: opacity.clamp(0.1, 1.0).toDouble(),
+          min: 0.1,
+          max: 1.0,
+          onChanged: (v) {
+            setState(() => opacity = v);
+            widget.onOpacityChanged?.call(v);
+          },
+          onChangeEnd: (_) => _persist(),
+        ),
+        if (isPen)
+          Row(
+            children: [
+              _toggle(Icons.touch_app_outlined, 'Basınç duyarlılığı', pressure, () {
+                setState(() => pressure = !pressure);
+                widget.onPressureChanged?.call(pressure);
+                _persist();
+              }),
+              const SizedBox(width: 8),
+              _toggle(Icons.gesture_rounded, 'Yumuşatma', smoothing, () {
+                setState(() => smoothing = !smoothing);
+                widget.onSmoothingChanged?.call(smoothing);
+                _persist();
+              }),
+            ],
+          ),
         if (isPen) ...[
           const SizedBox(height: 12),
           Row(

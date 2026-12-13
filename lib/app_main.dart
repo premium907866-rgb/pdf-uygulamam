@@ -40,7 +40,7 @@ class _PdfMasterShellAppState extends State<PdfMasterShellApp> {
   @override
   Widget build(BuildContext context) {
     if (!_ready) {
-      return const ColoredBox(color: Color(0xFFF6F7FC));
+      return const ColoredBox(color: Color(0xFFFFFFFF));
     }
     return ValueListenableBuilder<int>(
       valueListenable: AppSettings.themeMode,
@@ -178,6 +178,30 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _addNav() {
+    return Expanded(
+      child: Center(
+        child: Transform.translate(
+          offset: const Offset(0, -6),
+          child: GestureDetector(
+            onTap: _create,
+            onLongPress: _createImport,
+            child: Container(
+              width: 46,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppTheme.blue,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [BoxShadow(color: AppTheme.blue.withValues(alpha: 0.30), blurRadius: 10, offset: const Offset(0, 4))],
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _plusButton() {
     return SizedBox(
       width: 76,
@@ -220,7 +244,9 @@ class _AppShellState extends State<AppShell> {
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
-              _navItem(Icons.build_outlined, Icons.build_rounded, 'Araçlar', 2),
+              _addNav(),
+              _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
+              _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
           ),
         ),
@@ -259,21 +285,10 @@ class _AppShellState extends State<AppShell> {
                 ),
                 _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
                 _TabFade(active: _index == 2, child: const ToolsScreen()),
+                _TabFade(active: _index == 3, child: const SettingsPage()),
               ],
             ),
           ),
-          floatingActionButton: _index <= 1
-              ? GestureDetector(
-                  onLongPress: _createImport,
-                  child: FloatingActionButton(
-                    onPressed: _create,
-                    backgroundColor: AppTheme.blue,
-                    foregroundColor: Colors.white,
-                    shape: const CircleBorder(),
-                    child: const Icon(Icons.add_rounded, size: 32),
-                  ),
-                )
-              : null,
           bottomNavigationBar: _bottomBar(),
         ),
       ),

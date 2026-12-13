@@ -38,8 +38,8 @@ class _Pal {
 // Açık ve koyu şema; seçim Ayarlar > Tema'dan yapılır.
 class AppTheme {
   // Marka renkleri
-  static const Color blue = Color(0xFF276CEB);
-  static const Color navy = Color(0xFF17254A);
+  static const Color blue = Color(0xFF305BEA);
+  static const Color navy = Color(0xFF18233A);
   static const Color purple = Color(0xFF5146B8);
   static const Color gold = Color(0xFFFFC94A);
   static const Color red = Color(0xFFE84F55);
@@ -47,42 +47,42 @@ class AppTheme {
   static const Color danger = Color(0xFFD84B55);
 
   // Eski adlar (diğer dosyalar kullanıyor)
-  static const Color night = Color(0xFF111522);
-  static const Color anthracite = Color(0xFF1B2232);
-  static const Color edge = Color(0xFF39445B);
+  static const Color night = Color(0xFF131722);
+  static const Color anthracite = Color(0xFF1B2130);
+  static const Color edge = Color(0xFF2B3344);
   static const Color electric = blue;
   static const Color ink = navy;
   static const Color violet = blue;
   static const Color lilac = blue;
 
   static const _Pal _light = _Pal(
-    bg: Color(0xFFF6F7FC),
+    bg: Color(0xFFFFFFFF),
     card: Color(0xFFFFFFFF),
-    fill: Color(0xFFEEF0FA),
-    line: Color(0xFFE4E8F2),
+    fill: Color(0xFFF3F5F9),
+    line: Color(0xFFE9EDF4),
     accent: blue,
-    accentSoft: Color(0xFFE6EEFD),
+    accentSoft: Color(0xFFE9EFFF),
     text: navy,
     text2: Color(0xFF3A4668),
-    sub: Color(0xFF707B9B),
+    sub: Color(0xFF69768E),
     onAccent: Colors.white,
     secondary: purple,
     segment: Color(0xFF1B3A8C),
   );
 
   static const _Pal _dark = _Pal(
-    bg: Color(0xFF111522),
-    card: Color(0xFF1B2232),
-    fill: Color(0xFF252E42),
-    line: Color(0xFF39445B),
-    accent: Color(0xFF82AFFF),
-    accentSoft: Color(0xFF22304F),
+    bg: Color(0xFF131722),
+    card: Color(0xFF1B2130),
+    fill: Color(0xFF202737),
+    line: Color(0xFF2B3344),
+    accent: Color(0xFF90AFFF),
+    accentSoft: Color(0xFF314468),
     text: Color(0xFFF2F5FF),
     text2: Color(0xFFD6DCEC),
-    sub: Color(0xFFB8C1D5),
+    sub: Color(0xFFA3AEC4),
     onAccent: Color(0xFF071A3C),
     secondary: Color(0xFFB7B2FF),
-    segment: Color(0xFF82AFFF),
+    segment: Color(0xFF90AFFF),
   );
 
   static _Pal _of(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? _dark : _light;
@@ -110,7 +110,7 @@ class AppTheme {
   static Color glass(BuildContext c) => _of(c).card.withValues(alpha: 0.8);
   static Color glassBorder(BuildContext c) => _of(c).line;
   static List<Color> accentGradient(BuildContext c) => [_of(c).accent, _of(c).accent];
-  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF111522), Color(0xFF111522)] : const [Color(0xFFF6F7FC), Color(0xFFF6F7FC)];
+  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF131722), Color(0xFF131722)] : const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)];
 
   static ThemeData data(Brightness b) {
     final dark = b == Brightness.dark;
