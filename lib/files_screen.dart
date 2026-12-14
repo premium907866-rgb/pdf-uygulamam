@@ -226,6 +226,8 @@ class _FilesScreenState extends State<FilesScreen> {
   String? _folder;
   int _view = 0; // 0 Klasörler, 1 Tüm PDF'ler
   bool _grid = true;
+  static bool _sFavTop = false;
+  bool _favTop = _sFavTop;
   bool _loading = true;
   final FocusNode _focus = FocusNode();
 
@@ -1009,6 +1011,11 @@ class _FilesScreenState extends State<FilesScreen> {
     } else if (_sort == 'Eski') {
       list.sort((a, b) => a.modified.compareTo(b.modified));
     }
+    if (_favTop) {
+      final fv = list.where(_isFav).toList();
+      final rest = list.where((d) => !_isFav(d)).toList();
+      list = [...fv, ...rest];
+    }
     final showFolders = _view == 0 && q.isEmpty && _filter == 'Tümü';
     final subFolders = _folders.where((f) => _parentOf(f) == (_folder ?? '')).toList();
     final selPdfs = _docs.where((d) => _selSet.contains(d.file.path) && d.name.toLowerCase().endsWith('.pdf')).length;
@@ -1098,6 +1105,11 @@ class _FilesScreenState extends State<FilesScreen> {
                       setState(() => _sort = v.substring(5));
                     } else if (v.startsWith('f:')) {
                       setState(() => _filter = v.substring(2));
+                    } else if (v == 'favtop') {
+                      setState(() {
+                        _favTop = !_favTop;
+                        _sFavTop = _favTop;
+                      });
                     } else if (v == 'trash') {
                       Trash.open(context).then((_) => _load());
                     } else if (v == 'delfolder') {
@@ -1118,6 +1130,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     const PopupMenuItem<String>(enabled: false, height: 32, child: Text('Filtre', style: TextStyle(fontWeight: FontWeight.w800))),
                     for (final f in _filters) CheckedPopupMenuItem<String>(value: 'f:$f', checked: _filter == f, child: Text(f)),
                     const PopupMenuDivider(),
+                    CheckedPopupMenuItem<String>(value: 'favtop', checked: _favTop, child: const Text('Favoriler üstte')),
                     const PopupMenuItem(value: 'refresh', child: Text('Yenile')),
                     const PopupMenuItem(value: 'trash', child: Text('Çöp Kutusu')),
                     if (_folder != null) const PopupMenuItem(value: 'delfolder', child: Text('Bu klasörü sil', style: TextStyle(color: Colors.red))),
