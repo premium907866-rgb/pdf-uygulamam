@@ -12,6 +12,7 @@ import 'create_hub.dart';
 import 'main.dart' show PdfService;
 import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'open_handler.dart';
+import 'page_add.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
 import 'trash_screen.dart';
@@ -460,6 +461,22 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     await _moveMeta(f.path, moved.path);
     return moved;
+  }
+
+  Future<void> _quickNote() async {
+    try {
+      final bytes = await PageAdd.quickNote();
+      final n = DateTime.now();
+      String t(int v) => v.toString().padLeft(2, '0');
+      final name = 'Defter Hızlı Not ${n.day}.${n.month} ${t(n.hour)}.${t(n.minute)}.pdf';
+      final saved = await PdfService.saveBytesToLibrary(bytes, name);
+      final f = _folder != null ? await _moveFile(saved, _folder!) : saved;
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => BigPdfViewerScreen(file: f, title: name)));
+      await _load();
+    } catch (e) {
+      if (mounted) _snack('Hızlı not açılamadı: $e');
+    }
   }
 
   Future<void> _import() async {
@@ -1047,7 +1064,9 @@ class _FilesScreenState extends State<FilesScreen> {
                   padding: EdgeInsets.zero,
                   icon: Icon(Icons.add_circle_outline_rounded, color: txt, size: 26),
                   onSelected: (v) async {
-                    if (v == 'folder') {
+                    if (v == 'quick') {
+                      await _quickNote();
+                    } else if (v == 'folder') {
                       await _newFolder();
                     } else if (v == 'doc') {
                       await CreateHub.show(context);
@@ -1063,6 +1082,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'quick', child: Text('Hızlı not')),
                     PopupMenuItem(value: 'folder', child: Text('Yeni klasör')),
                     PopupMenuItem(value: 'doc', child: Text('Yeni belge')),
                     PopupMenuItem(value: 'imgpdf', child: Text('Resimden / belgeden PDF')),

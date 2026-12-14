@@ -89,6 +89,23 @@ class PageAdd {
     });
   }
 
+  // Hizli not: ad, sablon sormadan cizgili bos defter.
+  static Future<Uint8List> quickNote() async {
+    final doc = sf.PdfDocument();
+    try {
+      doc.pageSettings.size = sf.PdfPageSize.a4;
+      doc.pageSettings.margins.all = 0;
+      for (var i = 0; i < 3; i++) {
+        final page = doc.pages.add();
+        final sz = page.getClientSize();
+        _paper(page, sz.width, sz.height, 1);
+      }
+      return Uint8List.fromList(await doc.save());
+    } finally {
+      doc.dispose();
+    }
+  }
+
   static void _paper(sf.PdfPage page, double w, double h, int kind) {
     final g = page.graphics;
     final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);

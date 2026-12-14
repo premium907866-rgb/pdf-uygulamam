@@ -838,6 +838,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _eraseMode = 0; // 0 cizgi sil, 1 alan sil
   bool _eraseBack = false;
   bool _srCase = false;
+  bool _srWord = false;
+  bool _tbBottom = false;
   double _wMul = 1.0; // kalem/fosforlu/cizgi/yazi kalinlik carpani
   double _eraseMul = 1.0; // silgi boyut carpani
   final Map<_Tool, Color> _toolColor = {
@@ -987,8 +989,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _lastQ = q;
     _searched = true;
     // Ilk sayfadan baslayip son sayfaya dogru sonuclar siralanir.
+    final bs = String.fromCharCode(92);
+    final Pattern pat = _srWord
+        ? RegExp(
+            '(?<![${bs}p{L}${bs}p{N}_])${RegExp.escape(q)}(?![${bs}p{L}${bs}p{N}_])',
+            caseSensitive: _srCase,
+            unicode: true,
+          )
+        : q;
     _searcher.startTextSearch(
-      q,
+      pat,
       caseInsensitive: !_srCase,
       goToFirstMatch: true,
       startPageNumber: 1,
@@ -3557,7 +3567,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ),
     );
     final n = int.tryParse((value ?? '').trim());
-    if (n != null) await _go(n);
+    if (n != null) {
+      final prev = _page.value;
+      await _go(n);
+      if (!mounted || prev == _page.value) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Sayfa $prev konumundan geldin'),
+          action: SnackBarAction(label: 'Geri dön', onPressed: () => _go(prev)),
+        ),
+      );
+    }
   }
 
   Widget _readBar(BuildContext context) {
@@ -3729,13 +3750,20 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               ),
               PopupMenuButton<int>(
                 tooltip: 'Arama seçenekleri',
-                icon: Icon(Icons.tune_rounded, size: 21, color: _srCase ? AppTheme.accent(context) : null),
-                onSelected: (_) {
-                  setState(() => _srCase = !_srCase);
+                icon: Icon(Icons.tune_rounded, size: 21, color: (_srCase || _srWord) ? AppTheme.accent(context) : null),
+                onSelected: (v) {
+                  setState(() {
+                    if (v == 1) {
+                      _srWord = !_srWord;
+                    } else {
+                      _srCase = !_srCase;
+                    }
+                  });
                   if (_q.text.trim().isNotEmpty) _runSearch(_q.text);
                 },
                 itemBuilder: (_) => [
                   CheckedPopupMenuItem<int>(value: 0, checked: _srCase, child: const Text('Büyük/küçük harf duyarlı')),
+                  CheckedPopupMenuItem<int>(value: 1, checked: _srWord, child: const Text('Tam kelime')),
                 ],
               ),
               _hb(Icons.keyboard_arrow_up, 'Önceki sonuç',
@@ -4327,6 +4355,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _confirmClearPage();
         } else if (n.startsWith('SadeceKalem:')) {
           setState(() => _stylusOnly = n.endsWith('1'));
+        } else if (n.startsWith('CubukKonum:')) {
+          setState(() => _tbBottom = n.endsWith('1'));
         } else if (n.startsWith('CizgiStil:')) {
           setState(() => _lnStyle = int.tryParse(n.substring(10)) ?? 0);
         } else if (n.startsWith('UcSekli:')) {
@@ -4785,13 +4815,14 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               ),
             ),
             Positioned(
-              top: 0,
+              top: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? null : 0,
+              bottom: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? MediaQuery.of(context).padding.bottom : null,
               left: 0,
               right: 0,
               child: IgnorePointer(
                 ignoring: _fs,
                 child: AnimatedSlide(
-                  offset: _fs ? const Offset(0, -1.3) : Offset.zero,
+                  offset: _fs ? Offset(0, (_tool != _Tool.off && !_searchOpen && _tbBottom) ? 1.3 : -1.3) : Offset.zero,
                   duration: dur,
                   curve: curve,
                   child: AnimatedOpacity(

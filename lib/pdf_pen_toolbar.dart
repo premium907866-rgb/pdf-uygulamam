@@ -139,6 +139,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   double eraseSize = 1.0;
   bool _sty = false;
   bool _eBack = false;
+  bool _bottom = false;
   int _dash = 0;
   int _tip = 0;
   Set<String> _hide = {};
@@ -259,6 +260,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     _sty = m['stylus'] == true;
     _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
     _eBack = m['eback'] == true;
+    _bottom = m['bottom'] == true;
     _dash = ((m['dash'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
     _tip = ((m['tip'] as num?) ?? 0).toInt().clamp(0, 1).toInt();
     final hd = m['hide'];
@@ -305,6 +307,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         'stylus': _sty,
         'emode': _em,
         'eback': _eBack,
+        'bottom': _bottom,
         'dash': _dash,
         'tip': _tip,
         'hide': _hide.toList(),
@@ -327,6 +330,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       t('SilgiGeri:${_eBack ? 1 : 0}');
       t('CizgiStil:$_dash');
       t('UcSekli:$_tip');
+      t('CubukKonum:${_bottom ? 1 : 0}');
       t('SadeceKalem:${_sty ? 1 : 0}');
       if (widget.activeName == 'Kalem') t(penNames[selectedPen]);
     }
@@ -553,6 +557,16 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                     _persist();
                   },
                 ),
+              ListTile(
+                title: const Text('Çubuğu altta göster'),
+                trailing: Icon(_bottom ? Icons.toggle_on_rounded : Icons.toggle_off_rounded, size: 36, color: _bottom ? AppTheme.accent(ctx) : AppTheme.sub(ctx)),
+                onTap: () {
+                  set(() {});
+                  setState(() => _bottom = !_bottom);
+                  widget.onToolChanged?.call('CubukKonum:${_bottom ? 1 : 0}');
+                  _persist();
+                },
+              ),
               const SizedBox(height: 8),
             ],
           ),
