@@ -139,6 +139,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   double eraseSize = 1.0;
   bool _sty = false;
   bool _eBack = false;
+  int _dash = 0;
+  int _tip = 0;
   Set<String> _hide = {};
   int _em = 0;
 
@@ -257,6 +259,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     _sty = m['stylus'] == true;
     _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
     _eBack = m['eback'] == true;
+    _dash = ((m['dash'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
+    _tip = ((m['tip'] as num?) ?? 0).toInt().clamp(0, 1).toInt();
     final hd = m['hide'];
     if (hd is List) _hide = hd.whereType<String>().toSet();
     final v = m['v'];
@@ -301,6 +305,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         'stylus': _sty,
         'emode': _em,
         'eback': _eBack,
+        'dash': _dash,
+        'tip': _tip,
         'hide': _hide.toList(),
         'v': _v,
       };
@@ -319,6 +325,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       t('SilgiBoyut:${eraseSize.toStringAsFixed(2)}');
       t('SilgiMod:$_em');
       t('SilgiGeri:${_eBack ? 1 : 0}');
+      t('CizgiStil:$_dash');
+      t('UcSekli:$_tip');
       t('SadeceKalem:${_sty ? 1 : 0}');
       if (widget.activeName == 'Kalem') t(penNames[selectedPen]);
     }
@@ -953,6 +961,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             painter: _Wave(strokeWidth, _cur.withValues(alpha: opacity)),
           ),
         ),
+        _optRow(isPen),
         _label('Kalınlık'),
         Row(
           children: [
@@ -1034,6 +1043,49 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _optRow(bool isPen) {
+    final names = isPen ? const ['Düz', 'Kesikli', 'Noktalı'] : const ['Kare uç', 'Yuvarlak uç'];
+    final cur = isPen ? _dash : _tip;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          for (var i = 0; i < names.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() {
+                    if (isPen) {
+                      _dash = i;
+                    } else {
+                      _tip = i;
+                    }
+                  });
+                  widget.onToolChanged?.call(isPen ? 'CizgiStil:$i' : 'UcSekli:$i');
+                  _persist();
+                },
+                child: Container(
+                  height: 36,
+                  margin: EdgeInsets.only(right: i == names.length - 1 ? 0 : 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: cur == i ? AppTheme.accentSoft(context) : AppTheme.fill(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: cur == i ? Border.all(color: AppTheme.accent(context)) : null,
+                  ),
+                  child: Text(
+                    names[i],
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cur == i ? AppTheme.accent(context) : AppTheme.text2(context)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
