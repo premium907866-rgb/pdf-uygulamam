@@ -145,8 +145,9 @@ class FolderRow extends StatefulWidget {
   final String count;
   final VoidCallback? onTap;
   final ValueChanged<String>? onMenu;
+  final Color? color;
 
-  const FolderRow({super.key, required this.name, required this.count, this.onTap, this.onMenu});
+  const FolderRow({super.key, required this.name, required this.count, this.onTap, this.onMenu, this.color});
 
   @override
   State<FolderRow> createState() => _FolderRowState();
@@ -168,8 +169,8 @@ class _FolderRowState extends State<FolderRow> {
             Container(
               width: 52,
               height: 52,
-              decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(14)),
-              child: Icon(Icons.folder_rounded, color: AppTheme.accent(context), size: 28),
+              decoration: BoxDecoration(color: widget.color == null ? AppTheme.accentSoft(context) : widget.color!.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.folder_rounded, color: widget.color ?? AppTheme.accent(context), size: 28),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -195,6 +196,7 @@ class _FolderRowState extends State<FolderRow> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'open', child: Text('Aç')),
                 PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+                PopupMenuItem(value: 'color', child: Text('Renk')),
                 PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
               ],
             ),
@@ -216,6 +218,7 @@ class _FilesScreenState extends State<FilesScreen> {
   List<_Doc> _docs = [];
   List<String> _folders = [];
   Set<String> _favs = {};
+  Map<String, int> _fcol = {};
   Directory? _root;
   String _q = '';
   String _filter = 'Tümü';
@@ -245,6 +248,7 @@ class _FilesScreenState extends State<FilesScreen> {
     _sort = _sSort;
     _view = _sView;
     _grid = _sGrid;
+    _loadColors();
     _load();
   }
 
@@ -291,6 +295,67 @@ class _FilesScreenState extends State<FilesScreen> {
       }
     });
     await _saveFavs();
+  }
+
+  Future<File> _colFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/folder_colors.json');
+  }
+
+  Future<void> _loadColors() async {
+    try {
+      final f = await _colFile();
+      if (!await f.exists()) return;
+      final m = jsonDecode(await f.readAsString());
+      if (m is Map && mounted) {
+        setState(() => _fcol = {for (final e in m.entries) if (e.value is num) e.key.toString(): (e.value as num).toInt()});
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveColors() async {
+    try {
+      await (await _colFile()).writeAsString(jsonEncode(_fcol));
+    } catch (_) {}
+  }
+
+  Future<void> _pickFolderColor(String f) async {
+    const cols = [0xFFE53935, 0xFFF57C00, 0xFFFBC02D, 0xFF43A047, 0xFF00897B, 0xFF1E88E5, 0xFF5E35B1, 0xFFD81B60, 0xFF6D4C41, 0xFF546E7A];
+    final r = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Klasör rengi'),
+        content: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final c in cols)
+              GestureDetector(
+                onTap: () => Navigator.pop(ctx, c),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle),
+                  child: _fcol[f] == c ? const Icon(Icons.check_rounded, color: Colors.white) : null,
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Varsayılan')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+        ],
+      ),
+    );
+    if (r == null) return;
+    setState(() {
+      if (r == 0) {
+        _fcol.remove(f);
+      } else {
+        _fcol[f] = r;
+      }
+    });
+    await _saveColors();
   }
 
   Future<void> _load() async {
@@ -661,6 +726,10 @@ class _FilesScreenState extends State<FilesScreen> {
       final oldDir = '${_root!.path}/$f';
       final newDir = '${_root!.path}/$newRel';
       await Directory(oldDir).rename(newDir);
+      if (_fcol.containsKey(f)) {
+        _fcol[newRel] = _fcol.remove(f)!;
+        await _saveColors();
+      }
       for (final d in _docs.where((x) => _inFolder(x, f)).toList()) {
         final np = d.file.path.replaceFirst(oldDir, newDir);
         await _moveMeta(d.file.path, np);
@@ -1073,12 +1142,15 @@ class _FilesScreenState extends State<FilesScreen> {
                     final inF = _docs.where((d) => _inFolder(d, f)).toList();
                     final bytes = inF.fold<int>(0, (a, b) => a + b.size);
                     return FolderRow(
+                      color: _fcol[f] == null ? null : Color(_fcol[f]!),
                       name: _lastOf(f),
                       count: '${inF.length} dosya  •  ${fmtSize(bytes)}',
                       onTap: () => setState(() => _folder = f),
                       onMenu: (v) {
                         if (v == 'open') {
                           setState(() => _folder = f);
+                        } else if (v == 'color') {
+                          _pickFolderColor(f);
                         } else if (v == 'delete') {
                           _deleteFolder(f);
                         } else {
