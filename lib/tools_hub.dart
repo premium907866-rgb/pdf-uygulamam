@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'tool_registry.dart';
@@ -60,10 +64,33 @@ class ToolsHubView extends StatefulWidget {
 class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
   bool _searching = false;
+  List<String> _recent = [];
+
+  Future<File> _rf() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/tools_recent.json');
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final f = await _rf();
+      if (!await f.exists()) return;
+      final j = jsonDecode(await f.readAsString());
+      if (j is List && mounted) setState(() => _recent = j.whereType<String>().toList());
+    } catch (_) {}
+  }
+
+  void _open(RegTool t) {
+    final l = [t.label, ..._recent.where((e) => e != t.label)].take(4).toList();
+    setState(() => _recent = l);
+    _rf().then((f) => f.writeAsString(jsonEncode(l))).catchError((_) => File(''));
+    t.onTap();
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadRecent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -87,7 +114,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: t.onTap,
+        onTap: () => _open(t),
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -179,6 +206,31 @@ class _ToolsHubViewState extends State<ToolsHubView> {
               hintText: 'Araç ara...',
               prefixIcon: Icon(Icons.search_rounded),
             ),
+          ),
+        ],
+        if (q.isEmpty && _recent.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 18, bottom: 10),
+            child: Row(
+              children: [
+                Icon(Icons.history_rounded, color: AppTheme.sub(context), size: 22),
+                const SizedBox(width: 8),
+                Text('Son kullanılanlar', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+              ],
+            ),
+          ),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.82,
+            children: [
+              for (final l in _recent)
+                for (final t in all.where((e) => e.label == l).take(1))
+                  _tile(_cats.firstWhere((c) => c.id == _catOf(t.label)), t),
+            ],
           ),
         ],
         if (byCat.isEmpty)

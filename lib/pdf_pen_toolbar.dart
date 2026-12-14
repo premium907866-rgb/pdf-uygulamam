@@ -138,6 +138,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   int smoothLevel = 2;
   double eraseSize = 1.0;
   bool _sty = false;
+  Set<String> _hide = {};
   int _em = 0;
 
   int selectedPen = 0;
@@ -254,6 +255,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     eraseSize = ((m['erase'] as num?) ?? 1.0).toDouble().clamp(0.5, 3.0).toDouble();
     _sty = m['stylus'] == true;
     _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
+    final hd = m['hide'];
+    if (hd is List) _hide = hd.whereType<String>().toSet();
     final v = m['v'];
     if (v is Map) {
       for (final k in const ['pen', 'hl']) {
@@ -295,6 +298,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         'erase': eraseSize,
         'stylus': _sty,
         'emode': _em,
+        'hide': _hide.toList(),
         'v': _v,
       };
       _mem = m;
@@ -503,6 +507,48 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
+  void _editDock() {
+    const names = ['Fosforlu', 'Silgi', 'Şekiller', 'Seçim', 'Metin'];
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text('Araç çubuğunu düzenle', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: Text('Göz simgesiyle araçları gizle veya göster.', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+              ),
+              for (final n in names)
+                ListTile(
+                  title: Text(n),
+                  trailing: Icon(_hide.contains(n) ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: _hide.contains(n) ? AppTheme.sub(ctx) : AppTheme.accent(ctx)),
+                  onTap: () {
+                    set(() {});
+                    setState(() {
+                      if (_hide.contains(n)) {
+                        _hide.remove(n);
+                      } else {
+                        _hide.add(n);
+                      }
+                    });
+                    _persist();
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _qDot(Color c, bool picked, VoidCallback tap) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -612,16 +658,19 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                _dockTab(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
-                _dockTab(Icons.border_color, 'Fosforlu', panel: true),
-                _dockTab(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
-                _dockTab(Icons.category_outlined, 'Şekiller'),
-                _dockTab(null, 'Seçim'),
-                _dockTab(Icons.text_fields_rounded, 'Metin'),
-                _dockTab(Icons.more_horiz_rounded, 'Diğer', active: false),
-              ],
+            child: GestureDetector(
+              onLongPress: _editDock,
+              child: Row(
+                children: [
+                  _dockTab(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
+                  if (!_hide.contains('Fosforlu')) _dockTab(Icons.border_color, 'Fosforlu', panel: true),
+                  if (!_hide.contains('Silgi')) _dockTab(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
+                  if (!_hide.contains('Şekiller')) _dockTab(Icons.category_outlined, 'Şekiller'),
+                  if (!_hide.contains('Seçim')) _dockTab(null, 'Seçim'),
+                  if (!_hide.contains('Metin')) _dockTab(Icons.text_fields_rounded, 'Metin'),
+                  _dockTab(Icons.more_horiz_rounded, 'Diğer', active: false),
+                ],
+              ),
             ),
           ),
           Divider(height: 1, color: AppTheme.line(context)),

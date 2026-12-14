@@ -3813,7 +3813,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       valueListenable: _page,
       builder: (context, page, _) => ValueListenableBuilder<int>(
         valueListenable: _total,
-        builder: (context, total, _) => Text(total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page', style: st),
+        builder: (context, total, _) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _menu('jump'),
+          child: Text(total > 0 ? 'Sayfa $page / $total' : 'Sayfa $page', style: st),
+        ),
       ),
     );
   }
