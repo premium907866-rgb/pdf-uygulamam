@@ -3364,10 +3364,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (!mounted) return;
           final opt = await PageAdd.ask(context);
           if (opt == null) return;
-          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind);
+          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before);
           if (!opt.atEnd) {
             for (final q in _postits.notes) {
-              if (q.page > pIdx + 1) q.page++;
+              if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page++;
             }
             _postits.changed();
           }

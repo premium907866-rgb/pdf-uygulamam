@@ -1,9 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+
+import 'package:path_provider/path_provider.dart';
 
 import 'main.dart' show PdfService;
 import 'big_viewer.dart' show BigPdfViewerScreen;
@@ -207,6 +211,7 @@ class _PaperScreenState extends State<_PaperScreen> {
 
   Future<void> _make() async {
     setState(() => _busy = true);
+    _saveDefault();
     try {
       final doc = sf.PdfDocument();
       try {
@@ -236,6 +241,48 @@ class _PaperScreenState extends State<_PaperScreen> {
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Oluşturulamadı: $e')));
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDefault();
+  }
+
+  Future<File> _defFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/paper_default.json');
+  }
+
+  Future<void> _loadDefault() async {
+    try {
+      final f = await _defFile();
+      if (!await f.exists()) return;
+      final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _kind = ((m['kind'] as num?) ?? 0).toInt().clamp(0, _kinds.length - 1).toInt();
+        _tone = ((m['tone'] as num?) ?? 0).toInt().clamp(0, _tones.length - 1).toInt();
+        _landscape = m['land'] == true;
+        _pages = ((m['pages'] as num?) ?? 5).toInt().clamp(1, 100).toInt();
+        _cover = m['cover'] != false;
+        _coverColor = ((m['cc'] as num?) ?? 0).toInt().clamp(0, _covers.length - 1).toInt();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveDefault() async {
+    try {
+      final f = await _defFile();
+      await f.writeAsString(jsonEncode({
+        'kind': _kind,
+        'tone': _tone,
+        'land': _landscape,
+        'pages': _pages,
+        'cover': _cover,
+        'cc': _coverColor,
+      }));
+    } catch (_) {}
   }
 
   @override

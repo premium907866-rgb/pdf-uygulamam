@@ -534,7 +534,8 @@ class _FilesScreenState extends State<FilesScreen> {
       _snack('Birleştirmek için en az 2 PDF seç.');
       return;
     }
-    docs.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final order = _selSet.toList();
+    docs.sort((a, b) => order.indexOf(a.file.path).compareTo(order.indexOf(b.file.path)));
     try {
       final out = sfpdf.PdfDocument();
       for (final d in docs) {
@@ -738,7 +739,7 @@ class _FilesScreenState extends State<FilesScreen> {
       await _load();
     } else if (v == 'merge') {
       setState(() => _selSet.add(d.file.path));
-      _snack('Birleştirmek istediğin PDF\'leri seç, sonra Birleştir\'e bas.');
+      _snack('Seçtiğin sırayla birleştirilir. Birleştirmek istediğin PDF\'leri seç, sonra Birleştir\'e bas.');
     } else if (v == 'delete') {
       try {
         await Trash.move(d.file);
@@ -758,7 +759,7 @@ class _FilesScreenState extends State<FilesScreen> {
         const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
       ];
 
-  static const List<String> _filters = ['Tümü', 'PDF', 'Word', 'Excel', 'PowerPoint', 'Defter', 'Diğer'];
+  static const List<String> _filters = ['Tümü', 'Favoriler', 'PDF', 'Word', 'Excel', 'PowerPoint', 'Defter', 'Diğer'];
 
   bool _matchFilter(_Doc d) {
     final n = d.name.toLowerCase();
@@ -766,6 +767,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final isXls = n.endsWith('.xls') || n.endsWith('.xlsx');
     final isPpt = n.endsWith('.ppt') || n.endsWith('.pptx');
     switch (_filter) {
+      case 'Favoriler':
+        return _isFav(d);
       case 'PDF':
         return n.endsWith('.pdf');
       case 'Word':
@@ -910,7 +913,7 @@ class _FilesScreenState extends State<FilesScreen> {
     var list = _docs.where(_matchFilter).toList();
     if (q.isNotEmpty) {
       list = list.where((d) => d.name.toLowerCase().contains(q)).toList();
-    } else if (_view == 0) {
+    } else if (_view == 0 && _filter != 'Favoriler') {
       list = list.where((d) => d.folder == (_folder ?? '')).toList();
     }
     if (_sort == 'Ad') {
