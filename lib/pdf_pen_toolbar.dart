@@ -138,6 +138,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   int smoothLevel = 2;
   double eraseSize = 1.0;
   bool _sty = false;
+  bool _eBack = false;
   Set<String> _hide = {};
   int _em = 0;
 
@@ -255,6 +256,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     eraseSize = ((m['erase'] as num?) ?? 1.0).toDouble().clamp(0.5, 3.0).toDouble();
     _sty = m['stylus'] == true;
     _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 2).toInt();
+    _eBack = m['eback'] == true;
     final hd = m['hide'];
     if (hd is List) _hide = hd.whereType<String>().toSet();
     final v = m['v'];
@@ -298,6 +300,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         'erase': eraseSize,
         'stylus': _sty,
         'emode': _em,
+        'eback': _eBack,
         'hide': _hide.toList(),
         'v': _v,
       };
@@ -315,6 +318,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       t('Yumusatma:$smoothLevel');
       t('SilgiBoyut:${eraseSize.toStringAsFixed(2)}');
       t('SilgiMod:$_em');
+      t('SilgiGeri:${_eBack ? 1 : 0}');
       t('SadeceKalem:${_sty ? 1 : 0}');
       if (widget.activeName == 'Kalem') t(penNames[selectedPen]);
     }
@@ -876,6 +880,20 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               _em = widget.eraseMode == 2 ? 0 : 2;
               widget.onToolChanged?.call('SilgiMod:$_em');
               _persist();
+            }),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _toggle(Icons.undo_rounded, 'Silince kaleme dön', _eBack, () {
+              setState(() => _eBack = !_eBack);
+              widget.onToolChanged?.call('SilgiGeri:${_eBack ? 1 : 0}');
+              _persist();
+            }),
+            const SizedBox(width: 8),
+            _toggle(Icons.layers_clear_outlined, 'Sayfayı temizle', false, () {
+              widget.onToolChanged?.call('SayfaTemizle');
             }),
           ],
         ),

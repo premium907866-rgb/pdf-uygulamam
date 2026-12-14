@@ -379,6 +379,21 @@ class _HomeDashState extends State<HomeDash> {
     );
   }
 
+  Future<bool> _confirmRemove() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Geçmişten kaldır'),
+        content: const Text('Dosya silinmez, yalnızca son dosyalar listesinden kalkar.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Kaldır')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
   Future<void> _showRecentAll() async {
     var list = List<RecentEntry>.of(_recent);
     await showModalBottomSheet<void>(
@@ -589,6 +604,7 @@ class _HomeDashState extends State<HomeDash> {
                           child: Icon(Icons.more_vert_rounded, size: 16, color: AppTheme.text(context)),
                         ),
                         onSelected: (v) async {
+                          if (!await _confirmRemove()) return;
                           await RecentStore.remove(r.path);
                           await _loadRecent();
                         },
@@ -882,6 +898,7 @@ class _HomeDashState extends State<HomeDash> {
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
                     onSelected: (v) async {
+                      if (!await _confirmRemove()) return;
                       await RecentStore.remove(r.path);
                       await _loadRecent();
                     },

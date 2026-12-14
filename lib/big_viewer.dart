@@ -785,6 +785,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _nav = false; // arac secili ama kaydirma/yakinlastirma modu
   int _sizeIdx = 1;
   int _eraseMode = 0; // 0 cizgi sil, 1 alan sil
+  bool _eraseBack = false;
+  bool _srCase = false;
   double _wMul = 1.0; // kalem/fosforlu/cizgi/yazi kalinlik carpani
   double _eraseMul = 1.0; // silgi boyut carpani
   final Map<_Tool, Color> _toolColor = {
@@ -936,7 +938,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     // Ilk sayfadan baslayip son sayfaya dogru sonuclar siralanir.
     _searcher.startTextSearch(
       q,
-      caseInsensitive: true,
+      caseInsensitive: !_srCase,
       goToFirstMatch: true,
       startPageNumber: 1,
     );
@@ -2432,6 +2434,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         if (p != null) await _placeText(pn, p);
       case _Tool.eraser:
         if (!_erased && _hist.isNotEmpty) _hist.removeLast();
+        if (_eraseBack) _setTool(_Tool.pen);
       case _Tool.off:
         break;
     }
@@ -3673,6 +3676,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              PopupMenuButton<int>(
+                tooltip: 'Arama seçenekleri',
+                icon: Icon(Icons.tune_rounded, size: 21, color: _srCase ? AppTheme.accent(context) : null),
+                onSelected: (_) {
+                  setState(() => _srCase = !_srCase);
+                  if (_q.text.trim().isNotEmpty) _runSearch(_q.text);
+                },
+                itemBuilder: (_) => [
+                  CheckedPopupMenuItem<int>(value: 0, checked: _srCase, child: const Text('Büyük/küçük harf duyarlı')),
+                ],
+              ),
               _hb(Icons.keyboard_arrow_up, 'Önceki sonuç',
                   canNav ? _prevMatch : null),
               _hb(Icons.keyboard_arrow_down, 'Sonraki sonuç',
@@ -4254,6 +4268,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _eraseMul = double.tryParse(n.substring(11)) ?? 1.0);
         } else if (n.startsWith('SilgiMod:')) {
           setState(() => _eraseMode = n.endsWith('2') ? 2 : (n.endsWith('1') ? 1 : 0));
+        } else if (n.startsWith('SilgiGeri:')) {
+          setState(() => _eraseBack = n.endsWith('1'));
+        } else if (n == 'SayfaTemizle') {
+          _confirmClearPage();
         } else if (n.startsWith('SadeceKalem:')) {
           setState(() => _stylusOnly = n.endsWith('1'));
         } else if (n.startsWith('Yumusatma:')) {
