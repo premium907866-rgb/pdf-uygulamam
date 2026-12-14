@@ -3433,6 +3433,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             _postits.changed();
           }
           await _applyBytes(out5, 'Sayfa eklendi.');
+        case 'tpl':
+          if (!mounted) return;
+          final tp = await PageAdd.askApply(context);
+          if (tp == null) return;
+          final outT = await PageAdd.applyTemplate(base, pIdx, tp.atEnd, tp.kind);
+          await _applyBytes(outT, tp.atEnd ? 'Şablon tüm sayfalara uygulandı.' : 'Şablon bu sayfaya uygulandı.');
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           await _applyBytes(out3, 'Sayfa silindi.');
@@ -3784,7 +3790,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     };
     const groups = <(String, List<String>, IconData)>[
       ('Belgede gezin', ['search', 'jump', 'marks', 'notes'], Icons.menu_book_outlined),
-      ('Sayfaları düzenle', ['studio', 'addpage', 'crop', 'rotate', 'split', 'delete'], Icons.dashboard_outlined),
+      ('Sayfaları düzenle', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'delete'], Icons.dashboard_outlined),
       ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'word', 'toimg', 'compress'], Icons.ios_share_rounded),
       ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], Icons.tune_rounded),
       ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], Icons.visibility_outlined),
@@ -4218,6 +4224,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _zoomOn = !_zoomOn);
         }),
         ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
+        ('tpl', Icons.grid_on_rounded, 'Şablonu Uygula', () => _menu('tpl')),
         ('stylusonly', Icons.draw_outlined, _stylusOnly ? 'Parmakla da çiz' : 'Sadece kalemle çiz', () {
           setState(() => _stylusOnly = !_stylusOnly);
           _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
