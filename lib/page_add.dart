@@ -10,7 +10,8 @@ import 'app_theme.dart';
 class PageAddOpt {
   final int kind;
   final bool atEnd;
-  const PageAddOpt(this.kind, this.atEnd);
+  final bool before;
+  const PageAddOpt(this.kind, this.atEnd, [this.before = false]);
 }
 
 // PDF'e (ve defterlere) şablonlu yeni sayfa ekler. Mevcut içerik korunur.
@@ -19,7 +20,7 @@ class PageAdd {
 
   static Future<PageAddOpt?> ask(BuildContext context) {
     var kind = 1;
-    var atEnd = false;
+    var pos = 1; // 0 önce, 1 sonra, 2 sona
     return showModalBottomSheet<PageAddOpt>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -47,15 +48,17 @@ class PageAdd {
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    ChoiceChip(label: const Text('Bu sayfadan sonra'), selected: !atEnd, onSelected: (_) => set(() => atEnd = false)),
-                    ChoiceChip(label: const Text('Sona'), selected: atEnd, onSelected: (_) => set(() => atEnd = true)),
+                    ChoiceChip(label: const Text('Bu sayfadan önce'), selected: pos == 0, onSelected: (_) => set(() => pos = 0)),
+                    ChoiceChip(label: const Text('Bu sayfadan sonra'), selected: pos == 1, onSelected: (_) => set(() => pos = 1)),
+                    ChoiceChip(label: const Text('Sona'), selected: pos == 2, onSelected: (_) => set(() => pos = 2)),
                   ],
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: const StadiumBorder()),
-                  onPressed: () => Navigator.pop(ctx, PageAddOpt(kind, atEnd)),
+                  onPressed: () => Navigator.pop(ctx, PageAddOpt(kind, pos == 2, pos == 0)),
                   icon: const Icon(Icons.note_add_rounded),
                   label: const Text('Ekle'),
                 ),
@@ -67,8 +70,8 @@ class PageAdd {
     );
   }
 
-  // afterIdx: bu sayfadan sonra eklenir; -1 ise sona.
-  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind) {
+  // afterIdx: bu sayfadan sonra (before ise önce) eklenir; -1 ise sona.
+  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind, {bool before = false}) {
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
       try {
@@ -76,7 +79,7 @@ class PageAdd {
         final n = doc.pages.count;
         final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
         final size = doc.pages[ref].size;
-        final at = afterIdx < 0 ? n : ref + 1;
+        final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
         final page = doc.pages.insert(at, size);
         _paper(page, size.width, size.height, kind);
         return Uint8List.fromList(await doc.save());
