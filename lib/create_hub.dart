@@ -18,6 +18,7 @@ import 'ocr_tool.dart';
 import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 // Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano), Word/Excel olustur ve ac/ice aktar.
 class CreateHub {
@@ -56,7 +57,6 @@ class CreateHub {
           if (level == '_import') {
             rows = [
               row('_back', 'Geri', Icons.arrow_back_rounded),
-              row('doc', 'Dosya aç', Icons.folder_open, sub: 'PDF, Word, Excel, Slayt, metin'),
               row('gallery', 'Fotoğraflardan PDF', Icons.photo_library_outlined, sub: 'Galeriden resim seç'),
               row('files', 'Dosyalardan resimle PDF', Icons.image_outlined, sub: 'Dosya yöneticisinden resim seç'),
               row('clip', 'Panodan', Icons.content_paste, sub: 'Kopyalanan metinden PDF'),
@@ -72,9 +72,11 @@ class CreateHub {
             ];
           } else {
             rows = [
-              row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Ad, kapak ve kâğıt seç'),
-              row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Yaz, PDF olarak kaydet'),
-              row('camera', 'Belge tara', Icons.photo_camera_outlined, sub: 'Kamera ile çek, PDF yap'),
+              row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Boş sayfa veya şablonla başla'),
+              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
+              row('camera', 'Belge tara', Icons.photo_camera_outlined, sub: 'Kamerayla çek, PDF\'e çevir'),
+              row('doc', 'Dosya yükle', Icons.upload_file_outlined, sub: 'Cihazdan PDF, Word, Excel seç'),
+              row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
               const Divider(height: 8),
               row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Word, Excel, Slayt, Belge yaz', next: true),
@@ -113,6 +115,8 @@ class CreateHub {
           await _fileImages(context);
         case 'text':
           await _text(context, '');
+        case 'blank':
+          await _blank(context);
         case 'clip':
           final d = await Clipboard.getData('text/plain');
           final t = d?.text ?? '';
@@ -233,6 +237,23 @@ class CreateHub {
     if (ok != true || !context.mounted) return;
     final bytes = await PdfService.createPdfFromText(title: titleCtrl.text, body: bodyCtrl.text);
     final name = titleCtrl.text.trim().isNotEmpty ? '${titleCtrl.text.trim()}.pdf' : 'Not_${DateTime.now().millisecondsSinceEpoch}.pdf';
+    final file = await PdfService.saveBytesToLibrary(bytes, name);
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(initialBytes: bytes, title: name, sourceFile: file)),
+    );
+  }
+
+  static Future<void> _blank(BuildContext context) async {
+    final d = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final name = 'Boş PDF ${d.day}.${d.month} ${two(d.hour)}.${two(d.minute)}.pdf';
+    final doc = sf.PdfDocument();
+    doc.pages.add();
+    final raw = await doc.save();
+    doc.dispose();
+    final bytes = Uint8List.fromList(raw);
     final file = await PdfService.saveBytesToLibrary(bytes, name);
     if (!context.mounted) return;
     await Navigator.push(
