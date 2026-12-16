@@ -30,6 +30,7 @@ class PdfPenToolbar extends StatefulWidget {
   final bool canUndo;
   final bool canRedo;
   final bool stylusOnly;
+  final bool navOn;
   final int eraseMode;
   final String activeName;
   final List<PenExtra> extras;
@@ -47,6 +48,7 @@ class PdfPenToolbar extends StatefulWidget {
     this.canUndo = true,
     this.canRedo = true,
     this.stylusOnly = false,
+    this.navOn = false,
     this.eraseMode = 0,
     this.activeName = 'Kalem',
     this.extras = const [],
@@ -720,17 +722,11 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       child: Row(
         children: [
           Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: left))),
-          if (tool == 'Kalem' || tool == 'Fosforlu')
+          if (tool == 'Kalem' || tool == 'Fosforlu' || tool == 'Silgi')
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () {
-                final nv = !widget.stylusOnly;
-                _sty = nv;
-                widget.onToolChanged?.call('SadeceKalem:${nv ? 1 : 0}');
-                _persist();
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(nv ? 'Parmakla kaydır, kalemle çiz.' : 'Parmak da çizer.'), duration: const Duration(seconds: 1)));
-              },
-              child: SizedBox(width: 34, height: 30, child: Icon(Icons.pan_tool_alt_outlined, size: 20, color: widget.stylusOnly ? accent : AppTheme.text(context))),
+              onTap: () => widget.onToolChanged?.call('Kaydır'),
+              child: SizedBox(width: 34, height: 30, child: Icon(widget.navOn ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, size: 20, color: widget.navOn ? accent : AppTheme.text(context))),
             ),
           GestureDetector(
             behavior: HitTestBehavior.opaque,

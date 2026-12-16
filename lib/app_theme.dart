@@ -56,33 +56,33 @@ class AppTheme {
   static const Color lilac = blue;
 
   static const _Pal _light = _Pal(
-    bg: Color(0xFFFFFFFF),
+    bg: Color(0xFFF5F5F7),
     card: Color(0xFFFFFFFF),
-    fill: Color(0xFFF3F5F9),
-    line: Color(0xFFE9EDF4),
+    fill: Color(0xFFECECF0),
+    line: Color(0xFFE2E2E6),
     accent: blue,
     accentSoft: Color(0xFFE9EFFF),
-    text: navy,
-    text2: Color(0xFF3A4668),
-    sub: Color(0xFF69768E),
+    text: Color(0xFF1D1D1F),
+    text2: Color(0xFF3A3A3F),
+    sub: Color(0xFF6E6E73),
     onAccent: Colors.white,
     secondary: purple,
-    segment: Color(0xFF1B3A8C),
+    segment: Color(0xFF1D1D1F),
   );
 
   static const _Pal _dark = _Pal(
-    bg: Color(0xFF131722),
-    card: Color(0xFF1B2130),
-    fill: Color(0xFF202737),
-    line: Color(0xFF2B3344),
+    bg: Color(0xFF000000),
+    card: Color(0xFF101012),
+    fill: Color(0xFF1C1C1F),
+    line: Color(0xFF232326),
     accent: Color(0xFF90AFFF),
     accentSoft: Color(0xFF314468),
-    text: Color(0xFFF2F5FF),
-    text2: Color(0xFFD6DCEC),
-    sub: Color(0xFFA3AEC4),
+    text: Color(0xFFF5F5F7),
+    text2: Color(0xFFD2D2D8),
+    sub: Color(0xFF98989F),
     onAccent: Color(0xFF071A3C),
     secondary: Color(0xFFB7B2FF),
-    segment: Color(0xFF90AFFF),
+    segment: Color(0xFFF5F5F7),
   );
 
   static _Pal _of(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? _dark : _light;
@@ -110,7 +110,7 @@ class AppTheme {
   static Color glass(BuildContext c) => _of(c).card.withValues(alpha: 0.8);
   static Color glassBorder(BuildContext c) => _of(c).line;
   static List<Color> accentGradient(BuildContext c) => [_of(c).accent, _of(c).accent];
-  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF131722), Color(0xFF131722)] : const [Color(0xFFFFFFFF), Color(0xFFFFFFFF)];
+  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF000000), Color(0xFF000000)] : const [Color(0xFFF5F5F7), Color(0xFFF5F5F7)];
 
   static ThemeData data(Brightness b) {
     final dark = b == Brightness.dark;

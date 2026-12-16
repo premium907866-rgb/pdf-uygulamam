@@ -4348,6 +4348,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Özel Renk':
         _penCustomColor();
         break;
+      case 'Kaydır':
+        _toggleNav();
+        break;
       case 'Diğer':
         _penMore();
         break;
@@ -4534,6 +4537,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             onPressureChanged: (v) => _pressOn = v,
             onSmoothingChanged: (v) => _smoothOn = v,
             stylusOnly: _stylusOnly,
+            navOn: _nav,
             eraseMode: _eraseMode,
             onColorChanged: _penColor,
             onWidthChanged: (v) => setState(() => _wMul = (v / 3.0).clamp(0.2, 4.0).toDouble()),
