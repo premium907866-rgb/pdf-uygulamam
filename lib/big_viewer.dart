@@ -3792,7 +3792,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('Belgede gezin', ['search', 'jump', 'marks', 'notes'], Icons.menu_book_outlined),
       ('Sayfaları düzenle', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'delete'], Icons.dashboard_outlined),
       ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'word', 'toimg', 'compress'], Icons.ios_share_rounded),
-      ('Gelişmiş', ['form', 'imgplace', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], Icons.tune_rounded),
+      ('Gelişmiş', ['form', 'fixtext', 'redact', 'editink', 'flatten', 'watermark', 'exttext', 'pdfinfo'], Icons.tune_rounded),
       ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], Icons.visibility_outlined),
     ];
     const swatch = [Color(0xFF3864EF), Color(0xFF8952D8), Color(0xFFDF414E), Color(0xFF009E87), Color(0xFFD17C0C)];
