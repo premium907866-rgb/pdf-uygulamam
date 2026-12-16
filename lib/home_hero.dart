@@ -935,11 +935,6 @@ class _HomeDashState extends State<HomeDash> {
               Expanded(
                 child: Text('Paperline', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: txt)),
               ),
-              IconButton(
-                tooltip: 'Ayarlar',
-                icon: Icon(Icons.account_circle_outlined, color: txt, size: 30),
-                onPressed: _openSettings,
-              ),
             ],
           ),
           const SizedBox(height: 14),

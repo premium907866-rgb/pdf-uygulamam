@@ -12,6 +12,7 @@ typedef PenAct = (String, IconData, String, VoidCallback);
 const Set<String> _hidden = {
   'studio', 'imgplace', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
   'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
+  'tpl', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
 };
 
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).

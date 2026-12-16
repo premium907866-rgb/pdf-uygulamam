@@ -910,13 +910,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           _persist();
         }),
         const SizedBox(width: 8),
-        _toggle(Icons.minimize_rounded, 'Küçült', false, () {
-          setState(() {
-            collapsed = true;
-            settingsOpen = false;
-          });
-        }),
-        const SizedBox(width: 8),
         _toggle(Icons.front_hand_outlined, 'Sol el', leftHand, () {
           setState(() => leftHand = !leftHand);
           _persist();
