@@ -36,7 +36,7 @@ String _ext(String name) {
 // Defter olarak oluşturulan dosyalar "Defter_..." adıyla kaydedilir.
 bool _isNb(String name) => name.startsWith('Defter_') || name.startsWith('Defter ');
 
-const List<String> _quickDefault = ['newfolder', 'newnb', 'upload', 'scan', 'note'];
+const List<String> _quickDefault = ['newnb', 'upload', 'scan', 'note'];
 
 // Defter görünümü: sol kenarda spiral cilt.
 class _Spine extends StatelessWidget {
@@ -102,7 +102,7 @@ class _HomeDashState extends State<HomeDash> {
 
   Future<void> _loadQuick() async {
     final s = await QuickStore.load('home');
-    if (s != null && s.length == 5 && mounted) setState(() => _quick = s);
+    if (s != null && s.length == 4 && mounted) setState(() => _quick = s);
   }
 
   // Hazır işlemler + kayıtlı araçlar.
@@ -817,21 +817,15 @@ class _HomeDashState extends State<HomeDash> {
   List<Widget> _sectionTools(Color txt) {
     return [
       Container(
-        padding: const EdgeInsets.fromLTRB(0, 4, 0, 0),
-        decoration: const BoxDecoration(),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppTheme.card(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppTheme.line(context)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text('Araçlar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: txt)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('değiştirmek için basılı tut', style: TextStyle(fontSize: 11, color: AppTheme.sub(context))),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -851,22 +845,7 @@ class _HomeDashState extends State<HomeDash> {
   List<Widget> _sectionRecent() {
     final recents = _recent.length > 6 ? _recent.sublist(0, 6) : _recent;
     return [
-      if (recents.isNotEmpty) ...[
-        _heading('Kaldığın yerden', action: 'Tümü', onAction: _showRecentAll),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 200,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: recents.length > 4 ? 4 : recents.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _recentCard(recents[i]),
-          ),
-        ),
-        const SizedBox(height: 22),
-      ],
-      _heading('Son dosyalar', action: 'Tümünü gör', onAction: _showRecentAll),
+      _heading('Son Açılanlar', action: 'Tümü', onAction: _showRecentAll),
       const SizedBox(height: 6),
       if (recents.isEmpty)
         Padding(
@@ -882,7 +861,7 @@ class _HomeDashState extends State<HomeDash> {
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
               child: Row(
                 children: [
-                  _kindBox(r.name, 41, 43),
+                  _leadThumb(r),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -913,6 +892,7 @@ class _HomeDashState extends State<HomeDash> {
 
   List<Widget> _sectionFav() {
     final favs = _cols.isNotEmpty && _cols.first.fav ? _cols.first.files : <File>[];
+    if (favs.isEmpty) return <Widget>[];
     return [
       _heading('Favoriler', action: favs.isEmpty ? null : 'Tümünü gör', onAction: () {
         if (_cols.isNotEmpty && _cols.first.fav) _showCol(_cols.first);
@@ -955,7 +935,6 @@ class _HomeDashState extends State<HomeDash> {
               Expanded(
                 child: Text('Paperline', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: txt)),
               ),
-              TextButton(onPressed: _customize, child: const Text('Özelleştir')),
               IconButton(
                 tooltip: 'Ayarlar',
                 icon: Icon(Icons.account_circle_outlined, color: txt, size: 30),

@@ -140,6 +140,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   bool _sty = false;
   bool _eBack = false;
   bool _bottom = false;
+  bool _adv = false;
   int _dash = 0;
   int _tip = 0;
   Set<String> _hide = {};
@@ -500,7 +501,11 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           if (panel && on) {
             setState(() => settingsOpen = !settingsOpen);
           } else {
-            widget.onToolChanged?.call(call ?? label);
+            if (call == 'DahaFazla') {
+              _moreSheet();
+            } else {
+              widget.onToolChanged?.call(call ?? label);
+            }
             if (settingsOpen) setState(() => settingsOpen = false);
           }
         },
@@ -523,8 +528,69 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
+  void _moreSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        Widget tile(IconData ic, String label, String ev) => Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  widget.onToolChanged?.call(ev);
+                },
+                child: Container(
+                  height: 84,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(color: AppTheme.fill(ctx), borderRadius: BorderRadius.circular(16)),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(ic, size: 26, color: AppTheme.accent(ctx)),
+                      const SizedBox(height: 6),
+                      Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
+                    ],
+                  ),
+                ),
+              ),
+            );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Daha fazla', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    tile(Icons.text_fields_rounded, 'Yazı', 'Metin'),
+                    tile(Icons.category_outlined, 'Şekil', 'Şekiller'),
+                    tile(Icons.image_outlined, 'Görsel', 'Resim'),
+                    tile(Icons.sticky_note_2_outlined, 'Yapışkan', 'Yapışkan'),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.tune_rounded, color: AppTheme.accent(ctx)),
+                  title: const Text('Tüm işaretleme araçları'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    widget.onToolChanged?.call('Diğer');
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _editDock() {
-    const names = ['Fosforlu', 'Silgi', 'Şekiller', 'Seçim', 'Metin'];
+    const names = ['Fosforlu', 'Silgi', 'Seçim'];
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -654,6 +720,18 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       child: Row(
         children: [
           Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: left))),
+          if (tool == 'Kalem' || tool == 'Fosforlu')
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                final nv = !widget.stylusOnly;
+                _sty = nv;
+                widget.onToolChanged?.call('SadeceKalem:${nv ? 1 : 0}');
+                _persist();
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(nv ? 'Parmakla kaydır, kalemle çiz.' : 'Parmak da çizer.'), duration: const Duration(seconds: 1)));
+              },
+              child: SizedBox(width: 34, height: 30, child: Icon(Icons.pan_tool_alt_outlined, size: 20, color: widget.stylusOnly ? accent : AppTheme.text(context))),
+            ),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() {
@@ -691,10 +769,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                   _dockTab(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
                   if (!_hide.contains('Fosforlu')) _dockTab(Icons.border_color, 'Fosforlu', panel: true),
                   if (!_hide.contains('Silgi')) _dockTab(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
-                  if (!_hide.contains('Şekiller')) _dockTab(Icons.category_outlined, 'Şekiller'),
                   if (!_hide.contains('Seçim')) _dockTab(null, 'Seçim'),
-                  if (!_hide.contains('Metin')) _dockTab(Icons.text_fields_rounded, 'Metin'),
-                  _dockTab(Icons.more_horiz_rounded, 'Diğer', active: false),
+                  _dockTab(Icons.apps_rounded, 'Daha fazla', call: 'DahaFazla', active: widget.activeName == 'Metin' || widget.activeName == 'Şekiller'),
                 ],
               ),
             ),
@@ -816,7 +892,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             ],
           ),
           const SizedBox(height: 10),
-          _k == 'er' ? _eraserPanel() : _penPanelBody(),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
+            child: SingleChildScrollView(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
+          ),
+          const SizedBox(height: 10),
+          _bittiBtn(),
         ],
       ),
     );
@@ -975,7 +1056,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             painter: _Wave(strokeWidth, _cur.withValues(alpha: opacity)),
           ),
         ),
-        _optRow(isPen),
         _label('Kalınlık'),
         Row(
           children: [
@@ -1009,6 +1089,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           },
           onChangeEnd: (_) => _persist(),
         ),
+        _advToggle(),
+        if (_adv) ...[
+        _optRow(isPen),
         if (isPen)
           Row(
             children: [
@@ -1056,7 +1139,41 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             ],
           ),
         ],
+        const SizedBox(height: 10),
+        _barRow(),
+        ],
       ],
+    );
+  }
+
+  Widget _advToggle() {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() => _adv = !_adv),
+      child: Container(
+        height: 44,
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(14)),
+        child: Row(
+          children: [
+            Expanded(child: Text('Ayrıntılar', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)))),
+            Icon(_adv ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppTheme.sub(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bittiBtn() {
+    return SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: AppTheme.accent(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+        onPressed: () => setState(() => settingsOpen = false),
+        child: const Text('Bitti', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+      ),
     );
   }
 

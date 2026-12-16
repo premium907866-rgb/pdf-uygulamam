@@ -64,6 +64,7 @@ class ToolsHubView extends StatefulWidget {
 class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
   bool _searching = false;
+  String _sel = 'all';
   List<String> _recent = [];
 
   Future<File> _rf() async {
@@ -159,12 +160,12 @@ class _ToolsHubViewState extends State<ToolsHubView> {
           ),
         ),
         GridView.count(
-          crossAxisCount: 3,
+          crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 0.82,
+          childAspectRatio: 1.35,
           children: [for (final t in tools) _tile(c, t)],
         ),
       ],
@@ -208,7 +209,71 @@ class _ToolsHubViewState extends State<ToolsHubView> {
             ),
           ),
         ],
-        if (q.isEmpty && _recent.isNotEmpty) ...[
+        if (q.isEmpty) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final e in <MapEntry<String, String>>[const MapEntry('all', 'Tümü'), for (final c in _cats) MapEntry(c.id, c.title)])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(e.value, style: TextStyle(fontWeight: FontWeight.w700, color: _sel == e.key ? Colors.white : AppTheme.text(context))),
+                      selected: _sel == e.key,
+                      showCheckmark: false,
+                      selectedColor: AppTheme.accent(context),
+                      backgroundColor: AppTheme.fill(context),
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      onSelected: (_) => setState(() => _sel = e.key),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (q.isEmpty && _sel == 'all')
+          for (final t in all.where((e) => _lc(e.label) == 'pdf birleştir').take(1))
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Material(
+                color: AppTheme.card(context),
+                borderRadius: BorderRadius.circular(22),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => _open(t),
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: AppTheme.line(context))),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(color: AppTheme.accent(context).withValues(alpha: 0.13), borderRadius: BorderRadius.circular(18)),
+                          child: Icon(t.icon, color: AppTheme.accent(context), size: 30),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(t.label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+                              const SizedBox(height: 2),
+                              Text('Birden çok PDF\'yi tek dosyada topla', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        if (q.isEmpty && _sel == 'all' && _recent.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.only(top: 18, bottom: 10),
             child: Row(
@@ -240,7 +305,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
           )
         else
           for (final c in _cats)
-            if ((byCat[c.id] ?? const []).isNotEmpty) _group(c, byCat[c.id]!),
+            if ((byCat[c.id] ?? const []).isNotEmpty && (_sel == 'all' || _sel == c.id || q.isNotEmpty)) _group(c, byCat[c.id]!),
       ],
     );
   }

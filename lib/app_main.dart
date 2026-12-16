@@ -180,23 +180,31 @@ class _AppShellState extends State<AppShell> {
 
   Widget _addNav() {
     return Expanded(
-      child: Center(
-        child: Transform.translate(
-          offset: const Offset(0, -6),
-          child: GestureDetector(
-            onTap: _create,
-            onLongPress: _createImport,
-            child: Container(
-              width: 46,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppTheme.blue,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [BoxShadow(color: AppTheme.blue.withValues(alpha: 0.30), blurRadius: 10, offset: const Offset(0, 4))],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _create,
+        onLongPress: _createImport,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Transform.translate(
+              offset: const Offset(0, -10),
+              child: Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: AppTheme.blue,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: AppTheme.blue.withValues(alpha: 0.38), blurRadius: 14, offset: const Offset(0, 5))],
+                ),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
             ),
-          ),
+            Transform.translate(
+              offset: const Offset(0, -10),
+              child: Text('Yeni', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.accent(context))),
+            ),
+          ],
         ),
       ),
     );
@@ -239,7 +247,7 @@ class _AppShellState extends State<AppShell> {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 66,
+          height: 72,
           child: Row(
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),

@@ -4318,6 +4318,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Resim':
         _menu('imgplace');
         break;
+      case 'Yapışkan':
+        _penPostIt();
+        break;
       case 'Cetvel':
         setState(() => _ruler = !_ruler);
         ScaffoldMessenger.of(context).showSnackBar(

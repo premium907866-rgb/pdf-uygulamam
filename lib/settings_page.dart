@@ -252,12 +252,14 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final pref = <_SRow>[
-      _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
       _SRow(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', _scrollSheet, value: _names[AppSettings.profile]),
     ];
     final docs = <_SRow>[
       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
+    ];
+    final sec = <_SRow>[
       _SRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', () => _info('Gizlilik ve Güvenlik', 'Dosyaların cihazında saklanır ve cihazında işlenir. Uygulama hesap veya şifre istemez.')),
+      _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
     ];
     final help = <_SRow>[
       _SRow(Icons.help_outline_rounded, 'Yardım Merkezi', () => _info('Yardım Merkezi', 'Belge açmak için Ana Sayfa’da “PDF Yükle”ye bas. Yeni belge için alttaki + düğmesini kullan. Tüm işlemler Araçlar sekmesinde.')),
@@ -300,13 +302,15 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
           if (q.isEmpty || _lc('tema açık koyu sistem görünüm').contains(q)) ...[
-            _head('Tema'),
+            _head('Görünüm'),
             _themeCard(),
           ],
-          if (q.isEmpty) _head('Tercihler') else const SizedBox(height: 14),
+          if (q.isEmpty) _head('Yazma ve Kaydırma') else const SizedBox(height: 14),
           _card(pref),
           if (q.isEmpty) _head('Belgeler') else const SizedBox(height: 14),
           _card(docs),
+          if (q.isEmpty) _head('Güvenlik ve Dil') else const SizedBox(height: 14),
+          _card(sec),
           if (q.isEmpty) _head('Destek') else const SizedBox(height: 14),
           _card(help),
         ],

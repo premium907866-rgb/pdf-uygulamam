@@ -239,7 +239,8 @@ class _FilesScreenState extends State<FilesScreen> {
   static bool _sGrid = true;
   String _sort = 'Yeni';
   final Set<String> _selSet = {};
-  bool get _sel => _selSet.isNotEmpty;
+  bool _selMode = false;
+  bool get _sel => _selMode || _selSet.isNotEmpty;
   final TextEditingController _qc = TextEditingController(text: _sQ);
 
   @override
@@ -874,6 +875,85 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  Widget _pill(String label, {IconData? icon}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 16, color: AppTheme.text(context)), const SizedBox(width: 6)],
+          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+        ],
+      ),
+    );
+  }
+
+  Widget _groupRows() {
+    Widget row(IconData ic, String title, int? n, bool on, VoidCallback tap) => InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: tap,
+          child: Container(
+            height: 58,
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: on ? AppTheme.accentSoft(context) : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: on ? AppTheme.accent(context) : AppTheme.fill(context), shape: BoxShape.circle),
+                  child: Icon(ic, size: 20, color: on ? Colors.white : AppTheme.text(context)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.text(context)))),
+                if (n != null) Text('$n', style: TextStyle(fontSize: 13, color: AppTheme.sub(context))),
+                const SizedBox(width: 6),
+                Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context)),
+              ],
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: AppTheme.card(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.line(context)),
+      ),
+      child: Column(
+        children: [
+          row(Icons.access_time_rounded, 'Son Eklenenler', _docs.length, _view == 1 && _filter == 'Tümü', () {
+            setState(() {
+              _view = 1;
+              _filter = 'Tümü';
+              _sort = 'Yeni';
+              _folder = null;
+            });
+          }),
+          row(Icons.star_outline_rounded, 'Yıldızlılar', _docs.where(_isFav).length, _filter == 'Favoriler', () {
+            setState(() {
+              _view = 1;
+              _filter = 'Favoriler';
+              _folder = null;
+            });
+          }),
+          row(Icons.smartphone_rounded, 'Bu Cihazda', _docs.length, _view == 0 && _filter == 'Tümü', () {
+            setState(() {
+              _view = 0;
+              _filter = 'Tümü';
+              _folder = null;
+            });
+          }),
+          row(Icons.delete_outline_rounded, 'Çöp Kutusu', null, false, () {
+            Trash.open(context).then((_) => _load());
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget _sectionTitle(String t) {
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 4),
@@ -1034,7 +1114,13 @@ class _FilesScreenState extends State<FilesScreen> {
                 decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(18)),
                 child: Row(
                   children: [
-                    IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _selSet.clear())),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => setState(() {
+                        _selSet.clear();
+                        _selMode = false;
+                      }),
+                    ),
                     Expanded(child: Text('${_selSet.length} seçili', style: const TextStyle(fontWeight: FontWeight.w700))),
                     IconButton(tooltip: 'Favori', icon: const Icon(Icons.star_outline_rounded), onPressed: _favSel),
                     IconButton(tooltip: 'Taşı', icon: const Icon(Icons.drive_file_move_outline), onPressed: _moveSel),
@@ -1060,11 +1146,6 @@ class _FilesScreenState extends State<FilesScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: txt),
                   ),
-                ),
-                IconButton(
-                  tooltip: _grid ? 'Liste görünümü' : 'Izgara görünümü',
-                  icon: Icon(_grid ? Icons.view_list_rounded : Icons.grid_view_rounded, color: txt, size: 24),
-                  onPressed: () => setState(() => _grid = !_grid),
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Oluştur',
@@ -1114,6 +1195,8 @@ class _FilesScreenState extends State<FilesScreen> {
                       Trash.open(context).then((_) => _load());
                     } else if (v == 'delfolder') {
                       if (_folder != null) _deleteFolder(_folder!);
+                    } else if (v == 'view') {
+                      setState(() => _grid = !_grid);
                     } else {
                       _load();
                     }
@@ -1131,10 +1214,35 @@ class _FilesScreenState extends State<FilesScreen> {
                     for (final f in _filters) CheckedPopupMenuItem<String>(value: 'f:$f', checked: _filter == f, child: Text(f)),
                     const PopupMenuDivider(),
                     CheckedPopupMenuItem<String>(value: 'favtop', checked: _favTop, child: const Text('Favoriler üstte')),
+                    PopupMenuItem(value: 'view', child: Text(_grid ? 'Liste görünümü' : 'Izgara görünümü')),
                     const PopupMenuItem(value: 'refresh', child: Text('Yenile')),
-                    const PopupMenuItem(value: 'trash', child: Text('Çöp Kutusu')),
                     if (_folder != null) const PopupMenuItem(value: 'delfolder', child: Text('Bu klasörü sil', style: TextStyle(color: Colors.red))),
                   ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: () => setState(() {
+                    _selMode = !_selMode;
+                    if (!_selMode) _selSet.clear();
+                  }),
+                  child: _pill(_selMode ? 'Bitti' : 'Seç'),
+                ),
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Sırala',
+                  onSelected: (v) => setState(() => _sort = v),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'Yeni', child: Text('Son Eklenen')),
+                    PopupMenuItem(value: 'Eski', child: Text('En Eski')),
+                    PopupMenuItem(value: 'Ad', child: Text('Ada Göre')),
+                    PopupMenuItem(value: 'Boyut', child: Text('Boyuta Göre')),
+                  ],
+                  child: _pill(_sort == 'Yeni' ? 'Son Eklenen' : (_sort == 'Eski' ? 'En Eski' : (_sort == 'Ad' ? 'Ada Göre' : 'Boyuta Göre')), icon: Icons.swap_vert_rounded),
                 ),
               ],
             ),
@@ -1152,7 +1260,7 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
             if (_folder == null) ...[
               const SizedBox(height: 12),
-              _segments(),
+              _groupRows(),
             ],
             if (_filter != 'Tümü')
               Padding(
@@ -1193,7 +1301,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     );
                   }),
               ],
-              if (list.isNotEmpty) _sectionTitle(q.isNotEmpty ? 'Sonuçlar' : (_view == 1 ? 'Tüm PDF\'ler' : 'Belgeler')),
+              if (list.isNotEmpty) _sectionTitle(q.isNotEmpty ? 'Sonuçlar' : (_filter == 'Favoriler' ? 'Yıldızlılar' : (_view == 1 ? 'Son Eklenenler' : 'Belgeler'))),
               if (_grid && list.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
