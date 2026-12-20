@@ -75,9 +75,14 @@ class _LinkToolScreenState extends State<LinkToolScreen> {
         for (var i = 0; i < anns.count; i++) {
           final a = anns[i];
           String? label;
-          if (a is sfpdf.PdfLoadedUriAnnotation) {
-            label = a.uri;
-          } else if (a is sfpdf.PdfLoadedDocumentLinkAnnotation) {
+          final tn = a.runtimeType.toString();
+          if (tn.contains('UriAnnotation')) {
+            try {
+              label = (a as dynamic).uri.toString();
+            } catch (_) {
+              label = 'Web bağlantısı';
+            }
+          } else if (tn.contains('DocumentLinkAnnotation')) {
             label = 'Sayfa bağlantısı';
           }
           if (label == null) continue;
@@ -194,7 +199,7 @@ class _LinkToolScreenState extends State<LinkToolScreen> {
     try {
       final doc = sfpdf.PdfDocument(inputBytes: _bytes);
       try {
-        doc.pages[_page].annotations.removeAt(l.index);
+        (doc.pages[_page] as dynamic).annotations.removeAt(l.index);
         _bytes = Uint8List.fromList(await doc.save());
         _dirty = true;
       } finally {
