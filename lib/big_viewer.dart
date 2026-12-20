@@ -62,6 +62,9 @@ class _BStroke extends _Item {
   final int kind; // 0 kalem, 1 vurgu, 2 alti cizgi
   int pen = 0;
   int opt = 0; // kalem: 0 duz 1 kesikli 2 noktali; fosforlu: 0 kare 1 yuvarlak uc
+  int sh = 5; // dolma kalem uc keskinligi 0..10
+  bool fill = false; // kapali sekil dolgusu
+  bool rev = false; // bant (kind 3): acik = alti gorunur
   _BStroke(this.pts, this.color, this.widthFrac, this.kind);
 }
 
@@ -91,7 +94,7 @@ Map<String, dynamic>? _inkJson(_Item it) {
       flat.add(o.dx);
       flat.add(o.dy);
     }
-    return {'t': 's', 'p': flat, 'c': it.color.toARGB32(), 'w': it.widthFrac, 'k': it.kind, if (it.pen != 0) 'pn': it.pen, if (it.opt != 0) 'ds': it.opt};
+    return {'t': 's', 'p': flat, 'c': it.color.toARGB32(), 'w': it.widthFrac, 'k': it.kind, if (it.pen != 0) 'pn': it.pen, if (it.opt != 0) 'ds': it.opt, if (it.sh != 5) 'sh': it.sh, if (it.fill) 'fl': 1, if (it.rev) 'rv': 1};
   }
   if (it is _BText) {
     return {
@@ -116,7 +119,7 @@ _Item? _inkFromJson(dynamic j) {
       for (var i = 0; i + 1 < p.length; i += 2) {
         pts.add(Offset(p[i], p[i + 1]));
       }
-      return _BStroke(pts, Color((j['c'] as num).toInt()), (j['w'] as num).toDouble(), (j['k'] as num).toInt())..pen = ((j['pn'] as num?)?.toInt() ?? 0)..opt = ((j['ds'] as num?)?.toInt() ?? 0);
+      return _BStroke(pts, Color((j['c'] as num).toInt()), (j['w'] as num).toDouble(), (j['k'] as num).toInt())..pen = ((j['pn'] as num?)?.toInt() ?? 0)..opt = ((j['ds'] as num?)?.toInt() ?? 0)..sh = ((j['sh'] as num?)?.toInt() ?? 5)..fill = j['fl'] == 1..rev = j['rv'] == 1;
     }
     if (j['t'] == 'x') {
       final r = (j['r'] as List).map((e) => (e as num).toDouble()).toList();
@@ -232,14 +235,14 @@ bool _isItalic(String name) {
 
 bool _needsUnicode(String t) => t.runes.any((r) => r > 255);
 
-List<double> _penSegW(List<Offset> p, double w, int pen) {
+List<double> _penSegW(List<Offset> p, double w, int pen, {int sh = 5}) {
   final n = p.length - 1;
   final out = List<double>.filled(n < 0 ? 0 : n, w);
   if (n < 1 || (pen != 1 && pen != 3)) return out;
   final raw = List<double>.filled(n, 1.0);
   for (var i = 0; i < n; i++) {
     final len = (p[i + 1] - p[i]).distance;
-    raw[i] = 1.35 - 0.7 * (len / (w * 4)).clamp(0.0, 1.0).toDouble();
+    raw[i] = 1.0 + (sh / 5.0) * (0.35 - 0.7 * (len / (w * 4)).clamp(0.0, 1.0).toDouble());
   }
   for (var i = 0; i < n; i++) {
     var sum = 0.0;
@@ -290,14 +293,38 @@ List<(Offset, Offset)> _dashSegs(List<Offset> p, double w, int style) {
   return out;
 }
 
-void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
+void _paintBStroke(Canvas canvas, Size size, _BStroke s, {bool flat = false}) {
   if (s.pts.isEmpty) return;
+  if (s.kind == 3 && s.rev) {
+    final rpath = Path()..moveTo(s.pts[0].dx * size.width, s.pts[0].dy * size.height);
+    for (var i = 1; i < s.pts.length; i++) {
+      rpath.lineTo(s.pts[i].dx * size.width, s.pts[i].dy * size.height);
+    }
+    canvas.drawPath(
+      rpath,
+      Paint()
+        ..color = s.color.withValues(alpha: 0.12)
+        ..strokeWidth = s.widthFrac * size.width
+        ..strokeCap = StrokeCap.butt
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke,
+    );
+    return;
+  }
   final color = s.kind == 1
-      ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.35)
-      : (s.kind == 3 ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.88) : s.color);
+      ? (flat ? s.color.withValues(alpha: 1.0) : s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.35))
+      : (s.kind == 3 ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 1.0) : s.color);
   var pts = s.pts;
   if (s.kind == 2 && pts.length >= 2) {
     pts = [pts.first, Offset(pts.last.dx, pts.first.dy)];
+  }
+  if (s.fill && s.kind == 0 && pts.length > 2) {
+    final fp = Path()..moveTo(pts[0].dx * size.width, pts[0].dy * size.height);
+    for (var i = 1; i < pts.length; i++) {
+      fp.lineTo(pts[i].dx * size.width, pts[i].dy * size.height);
+    }
+    fp.close();
+    canvas.drawPath(fp, Paint()..color = color.withValues(alpha: color.a * 0.25)..style = PaintingStyle.fill);
   }
   if (pts.length == 1) {
     final p = Offset(pts[0].dx * size.width, pts[0].dy * size.height);
@@ -344,7 +371,7 @@ void _paintBStroke(Canvas canvas, Size size, _BStroke s) {
           ..style = PaintingStyle.stroke,
       );
     } else {
-      final ws = _penSegW(px, w, s.pen);
+      final ws = _penSegW(px, w, s.pen, sh: s.sh);
       for (var i = 0; i < px.length - 1; i++) {
         canvas.drawLine(
           px[i],
@@ -406,7 +433,73 @@ class _AuxPaint {
   final List<Offset>? lasso;
   final bool laser;
   final double alpha;
-  _AuxPaint(this.box, this.lasso, [this.laser = false, this.alpha = 1.0]);
+  final List<double> guides;
+  _AuxPaint(this.box, this.lasso, [this.laser = false, this.alpha = 1.0, this.guides = const []]);
+}
+
+class _RulerPainter extends CustomPainter {
+  final List<double>? Function() get; // cx, cy, aci, birim(0 cm,1 inc), sayfa genisligi (pt)
+  _RulerPainter(this.get, Listenable repaint) : super(repaint: repaint);
+
+  void _txt(Canvas c, String t, Offset at, double fs, Color col) {
+    final tp = TextPainter(
+      text: TextSpan(text: t, style: TextStyle(fontSize: fs, color: col, fontWeight: FontWeight.w600)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, at - Offset(tp.width / 2, 0));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = get();
+    if (v == null) return;
+    final len = size.width * 0.78;
+    final th = size.width * 0.085;
+    final k = size.width / v[4];
+    canvas.save();
+    canvas.translate(v[0] * size.width, v[1] * size.height);
+    canvas.rotate(v[2]);
+    final body = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: len, height: th), const Radius.circular(8));
+    canvas.drawRRect(body, Paint()..color = const Color(0xC8F5F5F5));
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF9E9E9E),
+    );
+    final cm = v[3] < 0.5;
+    final step = (cm ? 72 / 2.54 / 2 : 72 / 8) * k;
+    final per = cm ? 2 : 8;
+    final tick = Paint()
+      ..strokeWidth = 1
+      ..color = const Color(0xFF424242);
+    var i = 0;
+    for (var x = -len / 2 + 6; x <= len / 2 - th * 1.2; x += step, i++) {
+      final major = i % per == 0;
+      final mid = !cm && i % 4 == 0;
+      final tl = th * (major ? 0.38 : (mid ? 0.28 : 0.17));
+      canvas.drawLine(Offset(x, -th / 2), Offset(x, -th / 2 + tl), tick);
+      if (major) _txt(canvas, '${i ~/ per}', Offset(x, -th / 2 + tl + 1), 9, const Color(0xFF424242));
+    }
+    var deg = (v[2] * 180 / math.pi) % 180;
+    if (deg < 0) deg += 180;
+    _txt(canvas, '${deg.round()}°', Offset(-len / 2 + 22, th / 2 - 15), 10, const Color(0xFF616161));
+    final hc = Offset(len / 2 - th * 0.55, 0);
+    canvas.drawCircle(hc, th * 0.3, Paint()..color = const Color(0xFF305BEA));
+    canvas.drawCircle(
+      hc,
+      th * 0.3,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = Colors.white,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
 class _SelPainter extends CustomPainter {
@@ -477,6 +570,34 @@ class _SelPainter extends CustomPainter {
           ..strokeWidth = 1.6
           ..color = const Color(0xFFB388FF),
       );
+      final hp = Paint()..color = Colors.white;
+      final hs = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = const Color(0xFFB388FF);
+      for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+        canvas.drawCircle(c, 7, hp);
+        canvas.drawCircle(c, 7, hs);
+      }
+      final rh = Offset(r.center.dx, r.top - 26);
+      canvas.drawLine(Offset(r.center.dx, r.top), rh, hs);
+      canvas.drawCircle(rh, 8, hp);
+      canvas.drawCircle(rh, 8, hs);
+    }
+    if (a.guides.length == 2) {
+      final gp = Paint()
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFFFF4081);
+      if (a.guides[0] >= 0) {
+        for (var y = 0.0; y < size.height; y += 12) {
+          canvas.drawLine(Offset(a.guides[0] * size.width, y), Offset(a.guides[0] * size.width, y + 6), gp);
+        }
+      }
+      if (a.guides[1] >= 0) {
+        for (var x = 0.0; x < size.width; x += 12) {
+          canvas.drawLine(Offset(x, a.guides[1] * size.height), Offset(x + 6, a.guides[1] * size.height), gp);
+        }
+      }
     }
   }
 
@@ -491,7 +612,17 @@ class _BInkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final hls = items.whereType<_BStroke>().where((x) => x.kind == 1).toList();
+    if (hls.isNotEmpty) {
+      final ha = hls.first.color.a < 0.999 ? hls.first.color.a : 0.35;
+      canvas.saveLayer(Offset.zero & size, Paint()..color = Colors.white.withValues(alpha: ha));
+      for (final h in hls) {
+        _paintBStroke(canvas, size, h, flat: true);
+      }
+      canvas.restore();
+    }
     for (final it in items) {
+      if (it is _BStroke && it.kind == 1) continue;
       if (it is _BStroke) {
         _paintBStroke(canvas, size, it);
       } else if (it is _BText) {
@@ -668,7 +799,9 @@ Future<Uint8List> _burn(
           final wf = d.$4;
           final kind = d.$5 % 10;
           final penT = (d.$5 ~/ 10) % 10;
-          final opt = d.$5 ~/ 100;
+          final opt = (d.$5 ~/ 100) % 10;
+          final shB = (d.$5 ~/ 1000) % 100;
+          final fillB = (d.$5 ~/ 100000) % 10 == 1;
           if (pIdx < 0 || pIdx >= doc.pages.count || flat.length < 2) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
@@ -682,7 +815,7 @@ Future<Uint8List> _burn(
           pen.lineJoin = sf.PdfLineJoin.round;
           final st = g.save();
           if (kind == 1) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 0.35);
-          if (kind == 3) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 0.88);
+          if (kind == 3) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 1.0);
           if (kind == 0 && penT == 2) {
             g.setTransparency(0.7);
           } else if (kind == 0 && ((argb >> 24) & 255) < 250) {
@@ -693,6 +826,13 @@ Future<Uint8List> _burn(
           if (kind == 2 && n >= 2) {
             xs = [flat[0], flat[1], flat[(n - 1) * 2], flat[1]];
             n = 2;
+          }
+          if (kind == 0 && fillB && n > 2) {
+            final fpts = <Offset>[for (var i = 0; i < n; i++) Offset(xs[i * 2] * pw, xs[i * 2 + 1] * ph)];
+            final fst = g.save();
+            g.setTransparency(0.25);
+            g.drawPolygon(fpts, brush: sf.PdfSolidBrush(sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255)));
+            g.restore(fst);
           }
           if (kind == 0 && opt != 0 && n >= 2) {
             for (final sg in _dashSegs([for (var i = 0; i < n; i++) Offset(xs[i * 2] * pw, xs[i * 2 + 1] * ph)], wf * pw, opt)) {
@@ -707,7 +847,7 @@ Future<Uint8List> _burn(
           } else {
             List<double>? sw;
             if (kind == 0 && (penT == 1 || penT == 3)) {
-              sw = _penSegW([for (var i = 0; i < n; i++) Offset(xs[i * 2] * pw, xs[i * 2 + 1] * ph)], wf * pw, penT);
+              sw = _penSegW([for (var i = 0; i < n; i++) Offset(xs[i * 2] * pw, xs[i * 2 + 1] * ph)], wf * pw, penT, sh: shB);
             }
             for (int i = 1; i < n; i++) {
               if (sw != null) pen.width = sw[i - 1];
@@ -1514,6 +1654,29 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   bool _shapeFix = false;
   bool _ruler = false;
+  int _penSharp = 5;
+  bool _holdShape = true;
+  bool _shapeFill = false;
+  bool _hlStraight = false;
+  int _hlStab = 0;
+  int _eraseKinds = 31; // 1 kalem, 2 fosforlu, 4 bant, 8 alt cizgi, 16 yazi/cikartma
+  bool _lassoRect = false;
+  int _selKinds = 3; // 1 cizgiler, 2 yazi/cikartma
+  bool _laserDot = false;
+  int _rulerAngle = -1;
+  int _rulerUnit = 0;
+  List<_Item> _clip = [];
+  List<double> _guides = [];
+  List<Rect>? _alignCache;
+  double _rulerCx = 0.5;
+  double _rulerCy = 0.5;
+  double _rulerRot = 0.0;
+  int _rulerMode = 0;
+  int? _rulerPtr;
+  Offset _rulerLast = Offset.zero;
+  int _hMode = 0; // 1 boyutlandir, 2 dondur
+  Offset _hLast = Offset.zero;
+  Offset _hCenterPx = Offset.zero;
   double _laserA = 1.0;
   Timer? _laserT;
   List<Offset>? _lassoPath;
@@ -1585,15 +1748,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   _AuxPaint? _auxPaint(int pn) {
     if (_aux == 3) {
       return (_lassoPath != null && _livePage == pn)
-          ? _AuxPaint(null, _lassoPath, true, _ptr == null ? _laserA : 1.0)
+          ? _AuxPaint(null, _laserDot ? [_lassoPath!.last, _lassoPath!.last + const Offset(0.0001, 0)] : _lassoPath, true, _ptr == null ? _laserA : 1.0)
           : null;
     }
     if (_aux != 1) return null;
-    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoPath);
+    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoRect ? _rectPoly(_lassoPath!) : _lassoPath);
     final list = _items[_selPage];
     if (list == null) return null;
     _sel.retainAll(list);
-    if (_sel.isNotEmpty && _selPage == pn) return _AuxPaint(_selBox(), null);
+    if (_sel.isNotEmpty && _selPage == pn) return _AuxPaint(_selBox(), null, false, 1.0, _guides);
     return null;
   }
 
@@ -1635,6 +1798,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     final box = (_sel.isNotEmpty && _selPage == pn) ? _selBox() : null;
+    if (box != null) {
+      final hm = _handleAt(box, e.localPosition, size);
+      if (hm != 0) {
+        _hMode = hm;
+        _hLast = e.localPosition;
+        _hCenterPx = Offset(box.center.dx * size.width, box.center.dy * size.height);
+        _selMoved = false;
+        return;
+      }
+    }
     if (box != null && box.inflate(0.02).contains(n)) {
       _selDrag = e.localPosition;
       _selMoved = false;
@@ -1649,12 +1822,76 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _auxMove(PointerMoveEvent e, Size size) {
+    if (_hMode != 0) {
+      final hc = _hCenterPx;
+      final ha = _hLast - hc;
+      final hb = e.localPosition - hc;
+      if (!_selMoved) {
+        _pushHist();
+        _selMoved = true;
+      }
+      if (_hMode == 1) {
+        final fct = (hb.distance / math.max(ha.distance, 1.0)).clamp(0.5, 2.0).toDouble();
+        _selOp(scale: fct, hist: false);
+      } else {
+        var da = hb.direction - ha.direction;
+        while (da > math.pi) {
+          da -= 2 * math.pi;
+        }
+        while (da < -math.pi) {
+          da += 2 * math.pi;
+        }
+        _selOp(rot: da, hist: false);
+      }
+      _hLast = e.localPosition;
+      return;
+    }
     final drag = _selDrag;
     if (drag != null) {
-      final d = Offset(
+      var d = Offset(
         (e.localPosition.dx - drag.dx) / size.width,
         (e.localPosition.dy - drag.dy) / size.height,
       );
+      final gb = _selBox();
+      if (gb != null) {
+        _alignCache ??= _otherBoxes();
+        final sb = gb.shift(d);
+        final xs = <double>[0.5];
+        final ys = <double>[0.5];
+        for (final r in _alignCache!) {
+          xs..add(r.left)..add(r.center.dx)..add(r.right);
+          ys..add(r.top)..add(r.center.dy)..add(r.bottom);
+        }
+        var bx = 0.012;
+        var by = 0.012;
+        var gx = -1.0;
+        var gy = -1.0;
+        var ox = 0.0;
+        var oy = 0.0;
+        for (final t in xs) {
+          for (final m in [sb.left, sb.center.dx, sb.right]) {
+            final df = t - m;
+            if (df.abs() < bx) {
+              bx = df.abs();
+              ox = df;
+              gx = t;
+            }
+          }
+        }
+        for (final t in ys) {
+          for (final m in [sb.top, sb.center.dy, sb.bottom]) {
+            final df = t - m;
+            if (df.abs() < by) {
+              by = df.abs();
+              oy = df;
+              gy = t;
+            }
+          }
+        }
+        if (gx >= 0) d = Offset(d.dx + ox, d.dy);
+        if (gy >= 0) d = Offset(d.dx, d.dy + oy);
+        _guides = [gx, gy];
+      }
       _selDrag = e.localPosition;
       if (!_selMoved) {
         _pushHist();
@@ -1672,10 +1909,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   void _auxUp() {
     _sp.clear();
+    _hMode = 0;
+    _guides = [];
+    _alignCache = null;
     if (_aux == 3) {
       _selDrag = null;
       _laserA = 1.0;
       _laserT?.cancel();
+      if (_laserDot) {
+        _lassoPath = null;
+        _tick.value++;
+        return;
+      }
       final mark = _lassoPath;
       final t0 = DateTime.now();
       _laserT = Timer.periodic(const Duration(milliseconds: 30), (t) {
@@ -1700,28 +1945,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (lp != null) {
       _lassoPath = null;
       if (lp.length > 4) {
-        final sz = _pageSz[_selPage] ?? const Size(595, 842);
-        final poly = lp.map((p) => Offset(p.dx * sz.width, p.dy * sz.height)).toList();
-        final list = _items[_selPage] ?? const <_Item>[];
-        for (final it in list) {
-          if (it is _BStroke) {
-            var inside = 0;
-            for (final p in it.pts) {
-              if (_inPoly(Offset(p.dx * sz.width, p.dy * sz.height), poly)) inside++;
-            }
-            if (inside > 0 && inside * 2 >= it.pts.length) _sel.add(it);
-          } else if (it is _BText) {
-            final r = it.rect;
-            var hit = false;
-            for (final c in [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
-              if (_inPoly(Offset(c.dx * sz.width, c.dy * sz.height), poly)) {
-                hit = true;
-                break;
-              }
-            }
-            if (hit) _sel.add(it);
-          }
-        }
+        _sel.addAll(_selectInPoly(_selPage, _lassoRect ? _rectPoly(lp) : lp));
         if (_sel.isEmpty) {
           _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz (kaydedilmemiş çizimler seçilir).');
         }
@@ -1740,7 +1964,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!_sel.contains(it)) continue;
       _Item? repl;
       if (it is _BStroke) {
-        repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind)..pen = it.pen..opt = it.opt;
+        repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
       } else if (it is _BText) {
         final a = f(it.rect.topLeft);
         final b = f(it.rect.bottomRight);
@@ -1784,7 +2008,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     for (final it in List<_Item>.of(list)) {
       if (!_sel.contains(it)) continue;
       if (it is _BStroke) {
-        add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt);
+        add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
       } else if (it is _BText) {
         add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font));
       }
@@ -1807,7 +2031,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!_sel.contains(it)) continue;
       _Item? r;
       if (it is _BStroke) {
-        r = _BStroke(it.pts, c, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt;
+        r = _BStroke(it.pts, c, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
       } else if (it is _BText) {
         r = _BText(it.rect, it.text, c, it.fs, it.cover, it.font);
       }
@@ -1875,16 +2099,50 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         }
       }
     } else if (_aux == 3) {
+      for (final m in const [(false, 'İz'), (true, 'Nokta')]) {
+        children.add(Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ChoiceChip(
+            label: Text(m.$2, style: const TextStyle(fontSize: 12)),
+            visualDensity: VisualDensity.compact,
+            selected: _laserDot == m.$1,
+            onSelected: (_) => setState(() => _laserDot = m.$1),
+          ),
+        ));
+      }
       children.add(const Padding(
-        padding: EdgeInsets.only(top: 13),
-        child: Text('Parmağınla sayfada işaret et; iz yumuşakça kaybolur.', style: TextStyle(fontSize: 12)),
+        padding: EdgeInsets.only(top: 13, left: 6),
+        child: Text('Parmağınla sayfada işaret et.', style: TextStyle(fontSize: 12)),
       ));
     } else if (_aux == 1) {
       if (_sel.isEmpty) {
-        children.add(const Padding(
-          padding: EdgeInsets.only(top: 13),
-          child: Text('Çizimin çevresini çizerek seç (kaydedilmemiş çizimler).', style: TextStyle(fontSize: 12)),
-        ));
+        for (final m in const [(false, 'Serbest'), (true, 'Dikdörtgen')]) {
+          children.add(Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
+              visualDensity: VisualDensity.compact,
+              selected: _lassoRect == m.$1,
+              onSelected: (_) => setState(() => _lassoRect = m.$1),
+            ),
+          ));
+        }
+        for (final m in const [(1, 'Çizgiler'), (2, 'Yazı ve çıkartma')]) {
+          children.add(Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: FilterChip(
+              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
+              visualDensity: VisualDensity.compact,
+              selected: (_selKinds & m.$1) != 0,
+              onSelected: (v) => setState(() {
+                final nk = v ? (_selKinds | m.$1) : (_selKinds & ~m.$1);
+                _selKinds = nk == 0 ? m.$1 : nk;
+              }),
+            ),
+          ));
+        }
+        children.add(chip('Öğelerim', _elemSheet, Icons.widgets_outlined));
+        if (_clip.isNotEmpty) children.add(chip('Yapıştır', _pasteClip, Icons.paste));
       } else {
         children.addAll([
           chip('Büyüt', () => _selOp(scale: 1.15), Icons.zoom_in),
@@ -2188,7 +2446,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_aux != 1 || _sel.isEmpty || _selPage != pn) return null;
     final box = _selBox();
     if (box == null) return null;
-    const w = 176.0;
+    const w = 336.0;
     const h = 44.0;
     var top = box.top * size.height - h - 14;
     if (top < 0) top = box.bottom * size.height + 18;
@@ -2223,12 +2481,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            b(Icons.copy, 'Kopyala', _copySel),
+            b(Icons.content_cut, 'Kes', _cutSel),
+            b(Icons.copy, 'Kopyala', _copyClip),
+            b(Icons.control_point_duplicate, 'Çoğalt', _copySel),
             b(Icons.palette_outlined, 'Renk', () async {
               final c = await showColorPalette(context, Colors.black);
               if (c != null && mounted) _recolorSel(c);
             }),
             b(Icons.delete_outline, 'Sil', _delSel, c: Colors.redAccent),
+            b(Icons.more_horiz, 'Daha fazla', _selMore),
             b(Icons.check, 'Bitti', () {
               setState(() => _sel.clear());
               _tick.value++;
@@ -2245,6 +2506,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _tmpTool = _tool;
       _tmpPtr = e.pointer;
       _tool = _Tool.eraser;
+    }
+    if (_ruler && _aux == 0 && _drawing && _tool != _Tool.eraser && _ptr == null && size.width > 0) {
+      final z = _rulerZone(pn, e.localPosition, size);
+      if (z != 0) {
+        _rulerMode = z;
+        _rulerPtr = e.pointer;
+        _rulerLast = e.localPosition;
+        HapticFeedback.selectionClick();
+        return;
+      }
     }
     if (_aux == 1 && _selPinchDown(e, pn, size)) return;
     if (_aux != 0 && _drawing && size.width > 0 && size.height > 0 && _ptr == null) {
@@ -2268,7 +2539,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.hl:
       case _Tool.line:
         final kind = _tool == _Tool.hl ? (_tape ? 3 : 1) : (_tool == _Tool.line ? 2 : 0);
-        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind)..pen = (kind == 0 ? _penType : 0)..opt = (kind == 0 ? _lnStyle : (kind == 1 ? _hlTip : 0));
+        _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind)..pen = (kind == 0 ? _penType : 0)..opt = (kind == 0 ? _lnStyle : (kind == 1 ? _hlTip : 0))..sh = (kind == 0 && _penType == 1 ? _penSharp : 5);
       case _Tool.fix:
       case _Tool.redact:
         _liveStart = n;
@@ -2286,6 +2557,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _pMove(PointerMoveEvent e, Size size) {
+    if (_rulerMove(e, size)) return;
     if (_aux == 1 && _sp.length == 2 && _sp.containsKey(e.pointer)) {
       _selPinchMove(e, size);
       return;
@@ -2389,6 +2661,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Future<void> _pUp0(PointerUpEvent e) async {
+    if (_rulerPtr != null && e.pointer == _rulerPtr) {
+      _rulerPtr = null;
+      _rulerMode = 0;
+      return;
+    }
     if (_sp.containsKey(e.pointer)) {
       _sp.remove(e.pointer);
       if (e.pointer != _ptr) return;
@@ -2419,19 +2696,63 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             if (y1 - y0 < 0.008 && (s.pts.last.dx - s.pts.first.dx).abs() > 0.03) {
               final ay = sy / s.pts.length;
-              fin = _BStroke([Offset(s.pts.first.dx, ay), Offset(s.pts.last.dx, ay)], s.color, s.widthFrac, 1);
+              fin = _BStroke([Offset(s.pts.first.dx, ay), Offset(s.pts.last.dx, ay)], s.color, s.widthFrac, 1)..opt = s.opt;
             }
           }
-          if (s.kind == 0 && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {
+          if (s.kind == 3 && _tapeToggle(pn, s)) {
+            _tick.value++;
+            if (mounted) setState(() => _ver++);
+            return;
+          }
+          if (s.kind == 1 && _hlStraight && s.pts.length > 1) {
+            fin = _BStroke([s.pts.first, s.pts.last], s.color, s.widthFrac, 1)..opt = s.opt;
+          }
+          if (s.kind == 1 && identical(fin, s) && _hlStab > 0 && s.pts.length >= 5) {
+            var hp = s.pts;
+            for (var k = 0; k < _hlStab * 2; k++) {
+              final sp = <Offset>[hp.first];
+              for (var i = 1; i < hp.length - 1; i++) {
+                sp.add((hp[i - 1] + hp[i] * 2.0 + hp[i + 1]) / 4.0);
+              }
+              sp.add(hp.last);
+              hp = sp;
+            }
+            fin = _BStroke(hp, s.color, s.widthFrac, 1)..opt = s.opt;
+          }
+          if (s.kind == 0 && _holdShape && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550 && _isLoop(s.pts)) {
+            final hit = _selectInPoly(pn, s.pts);
+            if (hit.isNotEmpty) {
+              setState(() {
+                _aux = 1;
+                _selPage = pn;
+                _nav = false;
+                _sel
+                  ..clear()
+                  ..addAll(hit);
+              });
+              HapticFeedback.mediumImpact();
+              _tick.value++;
+              return;
+            }
+          }
+          if (s.kind == 0 && _holdShape && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {
             final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
-            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
+            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0)..fill = _shapeFill && _closedPts(fx);
           }
           if (_ruler && s.kind == 0 && s.pts.length > 1) {
-            fin = _BStroke([s.pts.first, s.pts.last], s.color, s.widthFrac, 0);
+            final sn = _rulerSnap(pn, s.pts.first, s.pts.last);
+            if (sn != null) {
+              fin = _BStroke([sn.$1, sn.$2], s.color, s.widthFrac, 0)..sh = s.sh;
+              _rulerMsg(pn, sn.$1, sn.$2);
+            } else {
+              final rEnd = _rulerEnd(pn, s.pts.first, s.pts.last);
+              fin = _BStroke([s.pts.first, rEnd], s.color, s.widthFrac, 0)..sh = s.sh;
+              _rulerMsg(pn, s.pts.first, rEnd);
+            }
           }
           if (_shapeFix && !_ruler && s.kind == 0) {
             final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
-            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
+            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0)..fill = _shapeFill && _closedPts(fx);
           }
           if (identical(fin, s) && fin.kind == 0) {
             var pts = fin.pts;
@@ -2450,7 +2771,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               final mean = _pSum / _pN;
               wf = wf * (0.5 + mean).clamp(0.6, 1.5).toDouble();
             }
-            fin = _BStroke(pts, fin.color, wf, 0)..pen = s.pen..opt = s.opt;
+            fin = _BStroke(pts, fin.color, wf, 0)..pen = s.pen..opt = s.opt..sh = s.sh;
           }
           if (s.kind == 2 && s.pts.length >= 2) {
             final a = s.pts.first;
@@ -2504,6 +2825,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _pCancel(PointerCancelEvent e) {
+    if (_rulerPtr != null && e.pointer == _rulerPtr) {
+      _rulerPtr = null;
+      _rulerMode = 0;
+      return;
+    }
     _sp.remove(e.pointer);
     final back = _tmpTool;
     if (back != null && e.pointer == _tmpPtr) {
@@ -2668,7 +2994,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final out = <_Item>[];
     var changed = false;
     for (final it in list) {
-      if (_eraseMode == 2 && !(it is _BStroke && it.kind == 1)) {
+      if (!_eraseOk(it)) {
         out.add(it);
         continue;
       }
@@ -2701,22 +3027,23 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           out.add(it);
           continue;
         }
-        if (_eraseMode != 1 || it.kind == 2) {
+        if ((_eraseMode != 1 && _eraseMode != 3) || it.kind == 2) {
           changed = true;
           continue;
         }
         // Alan silgi: yaklasan noktalar silinir, cizgi bolunur.
-        final anyPt = it.pts.any((pt) => (_px(pt, size) - p).distance < rad);
+        final src = _eraseMode == 3 ? _densify(it.pts, size, rad / 3) : it.pts;
+        final anyPt = src.any((pt) => (_px(pt, size) - p).distance < rad);
         if (!anyPt) {
           out.add(it);
           continue;
         }
         changed = true;
         var run = <Offset>[];
-        for (final pt in it.pts) {
+        for (final pt in src) {
           if ((_px(pt, size) - p).distance < rad) {
             if (run.length >= 2) {
-              out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt);
+              out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
             }
             run = <Offset>[];
           } else {
@@ -2724,7 +3051,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
         }
         if (run.length >= 2) {
-          out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt);
+          out.add(_BStroke(run, it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
         }
       }
     }
@@ -2885,7 +3212,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       final cur = list[idx];
       _Item? made;
       if (cur is _BStroke) {
-        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind)..pen = cur.pen..opt = cur.opt;
+        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind)..pen = cur.pen..opt = cur.opt..sh = cur.sh..fill = cur.fill..rev = cur.rev;
       } else if (cur is _BText) {
         made = _BText(cur.rect, cur.text, act, cur.fs, cur.cover, cur.font);
       }
@@ -2938,6 +3265,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   ),
                 ),
                 CustomPaint(painter: _SelPainter(() => _auxPaint(pn), _tick)),
+                CustomPaint(
+                  painter: _RulerPainter(
+                    () => (_ruler && _page.value == pn) ? [_rulerCx, _rulerCy, _rulerRot, _rulerUnit.toDouble(), (_pageSz[pn] ?? const Size(595, 842)).width] : null,
+                    _tick,
+                  ),
+                ),
                 if (_aux == 1 && _sel.isNotEmpty && _selPage == pn) _floatBar(pn, size),
               ],
             );
@@ -3177,7 +3510,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 ..add(o.dx)
                 ..add(o.dy);
             }
-            inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind + (it.kind == 0 ? it.pen * 10 : 0) + it.opt * 100));
+            if (!(it.kind == 3 && it.rev)) inks.add((pn, flat, it.color.toARGB32(), it.widthFrac, it.kind + (it.kind == 0 ? it.pen * 10 : 0) + it.opt * 100 + (it.kind == 0 ? it.sh * 1000 : 0) + (it.fill ? 100000 : 0)));
           } else if (it is _BRedact) {
             redRects.putIfAbsent(pn, () => []).add(it.rect);
           } else if (it is _BText) {
@@ -3234,7 +3567,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           throw 'Karartma için sayfa görüntüsü alınamadı.';
         }
       }
-      final out = await _burn(widget.file.path, inks, txts, reds);
+      final inksOrd = [...inks.where((d) => d.$5 % 10 == 1), ...inks.where((d) => d.$5 % 10 != 1)];
+      final out = await _burn(widget.file.path, inksOrd, txts, reds);
       if (redRects.isEmpty) {
         await _inkSideStash(widget.file.path, _items, _editingInk);
         _keepSide = true;
@@ -4301,6 +4635,538 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
   }
 
+  bool _eraseOk(_Item it) {
+    if (it is _BStroke) {
+      final bit = it.kind == 0 ? 1 : (it.kind == 1 ? 2 : (it.kind == 3 ? 4 : 8));
+      return (_eraseKinds & bit) != 0;
+    }
+    return (_eraseKinds & 16) != 0;
+  }
+
+  List<Offset> _densify(List<Offset> pts, Size size, double step) {
+    if (pts.length < 2 || step <= 0) return pts;
+    final out = <Offset>[pts.first];
+    for (var i = 1; i < pts.length; i++) {
+      final a = pts[i - 1];
+      final b = pts[i];
+      final d = (_px(b, size) - _px(a, size)).distance;
+      final k = (d / step).floor();
+      for (var j = 1; j <= k; j++) {
+        out.add(Offset.lerp(a, b, j / (k + 1))!);
+      }
+      out.add(b);
+    }
+    return out;
+  }
+
+  List<Offset> _rectPoly(List<Offset> lp) {
+    var l = lp.first.dx, r = l, t = lp.first.dy, b = t;
+    for (final p in lp) {
+      l = math.min(l, p.dx);
+      r = math.max(r, p.dx);
+      t = math.min(t, p.dy);
+      b = math.max(b, p.dy);
+    }
+    return [Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b), Offset(l, t)];
+  }
+
+  Set<_Item> _selectInPoly(int pn, List<Offset> lp) {
+    final out = <_Item>{};
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final poly = lp.map((p) => Offset(p.dx * sz.width, p.dy * sz.height)).toList();
+    final list = _items[pn] ?? const <_Item>[];
+    for (final it in list) {
+      if (it is _BStroke) {
+        if ((_selKinds & 1) == 0) continue;
+        var inside = 0;
+        for (final p in it.pts) {
+          if (_inPoly(Offset(p.dx * sz.width, p.dy * sz.height), poly)) inside++;
+        }
+        if (inside > 0 && inside * 2 >= it.pts.length) out.add(it);
+      } else if (it is _BText) {
+        if ((_selKinds & 2) == 0) continue;
+        final r = it.rect;
+        for (final c in [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+          if (_inPoly(Offset(c.dx * sz.width, c.dy * sz.height), poly)) {
+            out.add(it);
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  bool _isLoop(List<Offset> p) {
+    if (p.length < 12) return false;
+    var minX = p.first.dx, maxX = minX, minY = p.first.dy, maxY = minY;
+    var path = 0.0;
+    for (var i = 0; i < p.length; i++) {
+      minX = math.min(minX, p[i].dx);
+      maxX = math.max(maxX, p[i].dx);
+      minY = math.min(minY, p[i].dy);
+      maxY = math.max(maxY, p[i].dy);
+      if (i > 0) path += (p[i] - p[i - 1]).distance;
+    }
+    final w = maxX - minX;
+    final h = maxY - minY;
+    final diag = math.sqrt(w * w + h * h);
+    return diag > 0.05 && (p.first - p.last).distance < diag * 0.25 && path > diag * 2.0;
+  }
+
+  bool _closedPts(List<Offset> p) => p.length > 3 && (p.first - p.last).distance < 0.02;
+
+  _BStroke _cp(_BStroke it) => _BStroke(it.pts, it.color, it.widthFrac, it.kind)
+    ..pen = it.pen
+    ..opt = it.opt
+    ..sh = it.sh
+    ..fill = it.fill
+    ..rev = it.rev;
+
+  // Bant: kisa dokunusla bandin alti acilir / kapanir.
+  bool _tapeToggle(int pn, _BStroke s) {
+    var l = s.pts.first.dx, r = l, t = s.pts.first.dy, b = t;
+    for (final p in s.pts) {
+      l = math.min(l, p.dx);
+      r = math.max(r, p.dx);
+      t = math.min(t, p.dy);
+      b = math.max(b, p.dy);
+    }
+    if (r - l > 0.015 || b - t > 0.015) return false;
+    final list = _items[pn];
+    if (list == null) return false;
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final pp = Offset(s.pts.first.dx * sz.width, s.pts.first.dy * sz.height);
+    for (var i = list.length - 1; i >= 0; i--) {
+      final it = list[i];
+      if (it is _BStroke && it.kind == 3 && _hit(it, pp, sz, math.max(it.widthFrac * sz.width / 2, 0.02 * sz.width))) {
+        _pushHist();
+        list[i] = _cp(it)..rev = !it.rev;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _clearTape() {
+    final pn = _page.value;
+    final list = _items[pn];
+    if (list == null || !list.any((it) => it is _BStroke && it.kind == 3)) {
+      _snack('Bu sayfada bant yok.');
+      return;
+    }
+    _pushHist();
+    list.removeWhere((it) => it is _BStroke && it.kind == 3);
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
+  Offset _rulerEnd(int pn, Offset a, Offset b) {
+    if (_rulerAngle < 0) return b;
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final v = Offset((b.dx - a.dx) * sz.width, (b.dy - a.dy) * sz.height);
+    final ang = _rulerAngle * math.pi / 180.0;
+    final dir = Offset(math.cos(ang), -math.sin(ang));
+    final len = v.dx * dir.dx + v.dy * dir.dy;
+    return Offset(a.dx + dir.dx * len / sz.width, a.dy + dir.dy * len / sz.height);
+  }
+
+  void _rulerMsg(int pn, Offset a, Offset b) {
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final pt = Offset((b.dx - a.dx) * sz.width, (b.dy - a.dy) * sz.height).distance;
+    final txt = _rulerUnit == 0 ? '${(pt / 72 * 2.54).toStringAsFixed(1)} cm' : '${(pt / 72).toStringAsFixed(2)} inç';
+    _snack('Uzunluk: $txt');
+  }
+
+  int _handleAt(Rect box, Offset p, Size size) {
+    final r = Rect.fromLTRB(box.left * size.width, box.top * size.height, box.right * size.width, box.bottom * size.height).inflate(6);
+    for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+      if ((c - p).distance < 24) return 1;
+    }
+    if ((Offset(r.center.dx, r.top - 26) - p).distance < 26) return 2;
+    return 0;
+  }
+
+  // ---- Ogeler / ekran goruntusu / hizalama / cetvel ----
+
+  List<Rect> _otherBoxes() {
+    final out = <Rect>[];
+    for (final it in _items[_selPage] ?? const <_Item>[]) {
+      if (_sel.contains(it)) continue;
+      if (it is _BStroke && it.pts.isNotEmpty) {
+        var l = it.pts.first.dx, t = it.pts.first.dy, r = l, b = t;
+        for (final p in it.pts) {
+          l = math.min(l, p.dx);
+          t = math.min(t, p.dy);
+          r = math.max(r, p.dx);
+          b = math.max(b, p.dy);
+        }
+        out.add(Rect.fromLTRB(l, t, r, b));
+      } else if (it is _BText) {
+        out.add(it.rect);
+      }
+    }
+    return out;
+  }
+
+  _Item _shiftItem(_Item it, Offset d) {
+    if (it is _BStroke) {
+      return _BStroke(it.pts.map((q) => q + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
+    }
+    if (it is _BText) return _BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font);
+    return it;
+  }
+
+  void _selMore() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.flip_to_front),
+              title: const Text('Öne getir'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _zSel(true);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.flip_to_back),
+              title: const Text('Arkaya gönder'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _zSel(false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.crop_free),
+              title: const Text('Ekran görüntüsü'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _shotSel();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.widgets_outlined),
+              title: const Text('Öğe olarak kaydet'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveElem();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _shotSel() async {
+    final box = _selBox();
+    if (box == null) return;
+    final pn = _selPage;
+    try {
+      final bytes = await widget.file.readAsBytes();
+      ui.Image? img;
+      await for (final pg in Printing.raster(bytes, pages: [pn - 1], dpi: 170.0)) {
+        final codec = await ui.instantiateImageCodec(await pg.toPng());
+        img = (await codec.getNextFrame()).image;
+        break;
+      }
+      if (img == null) {
+        _snack('Sayfa görüntüsü alınamadı.');
+        return;
+      }
+      final w = img.width.toDouble();
+      final h = img.height.toDouble();
+      final l = (box.left - 0.012).clamp(0.0, 1.0).toDouble();
+      final t = (box.top - 0.012).clamp(0.0, 1.0).toDouble();
+      final r = (box.right + 0.012).clamp(0.0, 1.0).toDouble();
+      final b = (box.bottom + 0.012).clamp(0.0, 1.0).toDouble();
+      final cw = math.max(8, ((r - l) * w).ceil());
+      final ch = math.max(8, ((b - t) * h).ceil());
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      c.translate(-l * w, -t * h);
+      c.drawImage(img, Offset.zero, Paint());
+      _BInkPainter(List<_Item>.from(_items[pn] ?? const <_Item>[]), _ver).paint(c, Size(w, h));
+      final out = await rec.endRecording().toImage(cw, ch);
+      final bd = await out.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      out.dispose();
+      if (bd == null) {
+        _snack('Görüntü oluşturulamadı.');
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/ekran_goruntusu_${DateTime.now().millisecondsSinceEpoch}.png');
+      await f.writeAsBytes(bd.buffer.asUint8List(), flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], subject: 'Ekran görüntüsü'));
+    } catch (e) {
+      _snack('Ekran görüntüsü alınamadı: $e');
+    }
+  }
+
+  Future<File> _elemFile() async {
+    final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/elements.json');
+  }
+
+  Future<List<Map<String, dynamic>>> _elemLoad() async {
+    try {
+      final f = await _elemFile();
+      if (!await f.exists()) return [];
+      final m = jsonDecode(await f.readAsString());
+      if (m is List) return [for (final e in m) if (e is Map) Map<String, dynamic>.from(e)];
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> _elemSave(List<Map<String, dynamic>> all) async {
+    try {
+      await (await _elemFile()).writeAsString(jsonEncode(all));
+    } catch (_) {}
+  }
+
+  Future<void> _saveElem() async {
+    final box = _selBox();
+    final list = _items[_selPage];
+    if (box == null || list == null || _sel.isEmpty) return;
+    final d = Offset(-box.left, -box.top);
+    final js = <Map<String, dynamic>>[];
+    for (final it in list) {
+      if (!_sel.contains(it)) continue;
+      final j = _inkJson(_shiftItem(it, d));
+      if (j != null) js.add(j);
+    }
+    if (js.isEmpty) return;
+    final all = await _elemLoad();
+    all.add({'n': 'Öğe ${all.length + 1}', 'w': box.width, 'h': box.height, 'i': js});
+    await _elemSave(all);
+    _snack('Öğelerim\'e kaydedildi.');
+  }
+
+  void _insertElem(Map<String, dynamic> e) {
+    final w = (e['w'] as num).toDouble();
+    final h = (e['h'] as num).toDouble();
+    final d = Offset(math.max(0.0, 0.5 - w / 2), math.max(0.0, 0.5 - h / 2));
+    final add = <_Item>[];
+    for (final j in (e['i'] as List)) {
+      final it = _inkFromJson(j);
+      if (it != null) add.add(_shiftItem(it, d));
+    }
+    if (add.isEmpty) return;
+    final pn = _page.value;
+    _pushHist();
+    _items.putIfAbsent(pn, () => []).addAll(add);
+    setState(() {
+      _aux = 1;
+      _selPage = pn;
+      _nav = false;
+      _sel
+        ..clear()
+        ..addAll(add);
+      _ver++;
+    });
+    _tick.value++;
+  }
+
+  Future<void> _elemSheet() async {
+    final all = await _elemLoad();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.55,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Align(alignment: Alignment.centerLeft, child: Text('Öğelerim', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                ),
+                Expanded(
+                  child: all.isEmpty
+                      ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Henüz öğe yok. Bir şeyi seçip ⋯ menüsünden "Öğe olarak kaydet" de.', textAlign: TextAlign.center)))
+                      : ListView(
+                          children: [
+                            for (var i = 0; i < all.length; i++)
+                              ListTile(
+                                leading: SizedBox(width: 56, height: 56, child: _elemPreview(all[i])),
+                                title: Text('${all[i]['n']}'),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  _insertElem(all[i]);
+                                },
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () async {
+                                    all.removeAt(i);
+                                    await _elemSave(all);
+                                    setS(() {});
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _elemPreview(Map<String, dynamic> e) {
+    final its = <_Item>[];
+    for (final j in (e['i'] as List)) {
+      final it = _inkFromJson(j);
+      if (it != null) its.add(it);
+    }
+    final w = ((e['w'] as num).toDouble() * 595).clamp(8.0, 595.0).toDouble();
+    final h = ((e['h'] as num).toDouble() * 842).clamp(8.0, 842.0).toDouble();
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: w,
+          height: h,
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: 595,
+            maxWidth: 595,
+            minHeight: 842,
+            maxHeight: 842,
+            child: CustomPaint(size: const Size(595, 842), painter: _BInkPainter(its, 0)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _rulerZone(int pn, Offset local, Size size) {
+    if (!_ruler || _page.value != pn) return 0;
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final k = sz.width / size.width;
+    final c = Offset(_rulerCx * sz.width, _rulerCy * sz.height);
+    final d = Offset(local.dx * k, local.dy * k) - c;
+    final a = d.dx * math.cos(_rulerRot) + d.dy * math.sin(_rulerRot);
+    final b = -d.dx * math.sin(_rulerRot) + d.dy * math.cos(_rulerRot);
+    final len = sz.width * 0.78;
+    final th = sz.width * 0.085;
+    if (a.abs() > len / 2 || b.abs() > th / 2) return 0;
+    return a > len / 2 - th * 1.1 ? 2 : 1;
+  }
+
+  bool _rulerMove(PointerMoveEvent e, Size size) {
+    if (_rulerMode == 0 || e.pointer != _rulerPtr || size.width <= 0) return false;
+    if (_rulerMode == 1) {
+      final dl = e.localPosition - _rulerLast;
+      _rulerCx = (_rulerCx + dl.dx / size.width).clamp(0.0, 1.0).toDouble();
+      _rulerCy = (_rulerCy + dl.dy / size.height).clamp(0.0, 1.0).toDouble();
+    } else {
+      final c = Offset(_rulerCx * size.width, _rulerCy * size.height);
+      final v = e.localPosition - c;
+      var ang = math.atan2(v.dy, v.dx);
+      for (final dg in const [0, 45, 90, 135, 180, -45, -90, -135, -180]) {
+        final r = dg * math.pi / 180.0;
+        if ((ang - r).abs() < 0.05) ang = r;
+      }
+      _rulerRot = ang;
+    }
+    _rulerLast = e.localPosition;
+    _tick.value++;
+    return true;
+  }
+
+  (Offset, Offset)? _rulerSnap(int pn, Offset a, Offset b) {
+    if (!_ruler || _page.value != pn) return null;
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final c = Offset(_rulerCx * sz.width, _rulerCy * sz.height);
+    final ca = math.cos(_rulerRot);
+    final sa = math.sin(_rulerRot);
+    Offset loc(Offset n) {
+      final d = Offset(n.dx * sz.width, n.dy * sz.height) - c;
+      return Offset(d.dx * ca + d.dy * sa, -d.dx * sa + d.dy * ca);
+    }
+
+    final len = sz.width * 0.78;
+    final th = sz.width * 0.085;
+    final la = loc(a);
+    final lb = loc(b);
+    if (la.dx.abs() > len / 2 + 24 || la.dy.abs() > th / 2 + 40) return null;
+    final edge = la.dy >= 0 ? th / 2 : -th / 2;
+    Offset back(double x) {
+      final lx = x.clamp(-len / 2, len / 2).toDouble();
+      final px = c.dx + lx * ca - edge * sa;
+      final py = c.dy + lx * sa + edge * ca;
+      return Offset(px / sz.width, py / sz.height);
+    }
+
+    final p1 = back(la.dx);
+    final p2 = back(lb.dx);
+    if ((p1 - p2).distance < 0.0005) return null;
+    return (p1, p2);
+  }
+
+  void _copyClip() {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _clip = [for (final it in list) if (_sel.contains(it)) it];
+    HapticFeedback.selectionClick();
+    _snack('Kopyalandı. Seçim aracında "Yapıştır" ile ekleyebilirsin.');
+  }
+
+  void _cutSel() {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _clip = [for (final it in list) if (_sel.contains(it)) it];
+    _delSel();
+    _snack('Kesildi. Seçim aracında "Yapıştır" ile ekleyebilirsin.');
+  }
+
+  void _pasteClip() {
+    if (_clip.isEmpty) return;
+    final pn = _page.value;
+    _pushHist();
+    final list = _items.putIfAbsent(pn, () => []);
+    const d = Offset(0.03, 0.03);
+    final add = <_Item>[];
+    for (final it in _clip) {
+      if (it is _BStroke) {
+        add.add(_BStroke(it.pts.map((q) => q + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
+      } else if (it is _BText) {
+        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font));
+      }
+    }
+    list.addAll(add);
+    setState(() {
+      _selPage = pn;
+      _sel
+        ..clear()
+        ..addAll(add);
+      _ver++;
+    });
+    _tick.value++;
+  }
+
+  void _zSel(bool front) {
+    final list = _items[_selPage];
+    if (list == null || _sel.isEmpty) return;
+    _pushHist();
+    final picked = [for (final it in list) if (_sel.contains(it)) it];
+    final rest = [for (final it in list) if (!_sel.contains(it)) it];
+    list
+      ..clear()
+      ..addAll(front ? [...rest, ...picked] : [...picked, ...rest]);
+    setState(() => _ver++);
+    _tick.value++;
+  }
+
   void _penEvent(String n) {
     switch (n) {
       case 'Geri Al':
@@ -4351,6 +5217,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Kaydır':
         _toggleNav();
         break;
+      case 'Bant':
+        _setTool(_Tool.hl);
+        setState(() => _tape = true);
+        break;
+      case 'Lazer':
+        _setAux(3);
+        break;
+      case 'BantTemizle':
+        _clearTape();
+        break;
       case 'Diğer':
         _penMore();
         break;
@@ -4361,7 +5237,26 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         if (n.startsWith('SilgiBoyut:')) {
           setState(() => _eraseMul = double.tryParse(n.substring(11)) ?? 1.0);
         } else if (n.startsWith('SilgiMod:')) {
-          setState(() => _eraseMode = n.endsWith('2') ? 2 : (n.endsWith('1') ? 1 : 0));
+          setState(() => _eraseMode = (int.tryParse(n.substring(9)) ?? 0).clamp(0, 3).toInt());
+        } else if (n.startsWith('SilgiFiltre:')) {
+          setState(() => _eraseKinds = (int.tryParse(n.substring(12)) ?? 31).clamp(1, 31).toInt());
+        } else if (n.startsWith('Keskinlik:')) {
+          setState(() => _penSharp = (int.tryParse(n.substring(10)) ?? 5).clamp(0, 10).toInt());
+        } else if (n.startsWith('TutSekil:')) {
+          setState(() => _holdShape = n.endsWith('1'));
+        } else if (n.startsWith('SekilDolgu:')) {
+          setState(() => _shapeFill = n.endsWith('1'));
+        } else if (n.startsWith('DuzCizgiFos:')) {
+          setState(() => _hlStraight = n.endsWith('1'));
+        } else if (n.startsWith('FosSabit:')) {
+          setState(() => _hlStab = (int.tryParse(n.substring(9)) ?? 0).clamp(0, 4).toInt());
+        } else if (n.startsWith('CetvelAc:')) {
+          setState(() => _ruler = n.endsWith('1'));
+        } else if (n.startsWith('CetvelAci:')) {
+          _rulerAngle = (int.tryParse(n.substring(10)) ?? -1).clamp(-1, 179).toInt();
+        } else if (n.startsWith('CetvelBirim:')) {
+          _rulerUnit = (int.tryParse(n.substring(12)) ?? 0).clamp(0, 1).toInt();
+          _tick.value++;
         } else if (n.startsWith('SilgiGeri:')) {
           setState(() => _eraseBack = n.endsWith('1'));
         } else if (n == 'SayfaTemizle') {
@@ -4508,7 +5403,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Widget _penTop(BuildContext context) {
-    final active = _aux == 1
+    final active = _aux == 3 ? 'Lazer' : (_tool == _Tool.hl && _tape) ? 'Bant' : _aux == 1
         ? 'Seçim'
         : (_tool == _Tool.hl
             ? 'Fosforlu'

@@ -32,6 +32,56 @@ class ViewerExtras {
     return out;
   }
 
+  static List<Widget> _tocRows(
+    List<(String, int, int)> outline,
+    Set<int> collapsed,
+    BuildContext ctx,
+    void Function(int) go,
+    VoidCallback refresh,
+  ) {
+    final rows = <Widget>[];
+    var hideBelow = -1;
+    for (var i = 0; i < outline.length; i++) {
+      final o = outline[i];
+      if (hideBelow >= 0) {
+        if (o.$3 > hideBelow) continue;
+        hideBelow = -1;
+      }
+      final hasKids = i + 1 < outline.length && outline[i + 1].$3 > o.$3;
+      final closed = collapsed.contains(i);
+      if (hasKids && closed) hideBelow = o.$3;
+      rows.add(
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.only(left: 4.0 + o.$3 * 18, right: 16),
+          leading: hasKids
+              ? IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(closed ? Icons.chevron_right_rounded : Icons.expand_more_rounded),
+                  onPressed: () {
+                    if (closed) {
+                      collapsed.remove(i);
+                    } else {
+                      collapsed.add(i);
+                    }
+                    refresh();
+                  },
+                )
+              : const SizedBox(width: 40),
+          title: Text(o.$1),
+          trailing: o.$2 > 0 ? Text('${o.$2}') : null,
+          onTap: o.$2 > 0
+              ? () {
+                  Navigator.pop(ctx);
+                  go(o.$2);
+                }
+              : null,
+        ),
+      );
+    }
+    return rows;
+  }
+
   static Future<void> marks(
     BuildContext context,
     String path,
@@ -41,6 +91,7 @@ class ViewerExtras {
   ) async {
     final outline = await _outline(controller);
     var marks = await ResumeStore.marks(path);
+    final collapsed = <int>{};
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
 sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
@@ -66,24 +117,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                                   child: Text('Bu PDF\'te içindekiler listesi yok.'),
                                 )
                               : ListView(
-                                  children: [
-                                    for (final o in outline)
-                                      ListTile(
-                                        dense: true,
-                                        contentPadding: EdgeInsets.only(
-                                          left: 16.0 + o.$3 * 16,
-                                          right: 16,
-                                        ),
-                                        title: Text(o.$1),
-                                        trailing: o.$2 > 0 ? Text('${o.$2}') : null,
-                                        onTap: o.$2 > 0
-                                            ? () {
-                                                Navigator.pop(ctx);
-                                                go(o.$2);
-                                              }
-                                            : null,
-                                      ),
-                                  ],
+                                  children: _tocRows(outline, collapsed, ctx, go, () => setS(() {})),
                                 ),
                           Column(
                             children: [
