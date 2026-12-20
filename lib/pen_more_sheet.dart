@@ -13,6 +13,7 @@ const Set<String> _hidden = {
   'studio', 'imgplace', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
   'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
   'tpl', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
+  'kaydir', 'postit', 'laser', 'tape',
 };
 
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
@@ -273,7 +274,7 @@ class _MoreSheetState extends State<_MoreSheet> {
               children: [
                 for (final k in _order)
                   if (!_hidden.contains(k)) _cell(k),
-                if (!_edit)
+                if (false)
                   InkWell(
                     borderRadius: BorderRadius.circular(18),
                     onTap: () {
