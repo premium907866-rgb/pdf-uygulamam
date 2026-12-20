@@ -950,10 +950,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   }
 
   Widget _toolbar() {
-    final mq = MediaQuery.of(context).size;
-    final sw = mq.width;
-    final sh = mq.height;
-    final paneled = const {'Kalem', 'Fosforlu', 'Silgi', 'Bant'}.contains(widget.activeName);
     final pill = Material(
       color: AppTheme.card(context),
       elevation: 10,
@@ -961,7 +957,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       borderRadius: BorderRadius.circular(34),
       child: Container(
         height: 54,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(34),
           border: Border.all(color: AppTheme.line(context)),
@@ -969,18 +965,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanUpdate: (d) => setState(() {
-                _pdx = (_pdx + d.delta.dx).clamp(-sw / 2 + 40, sw / 2 - 40).toDouble();
-                _pdy = (_pdy + d.delta.dy).clamp(-8.0, sh - 220).toDouble();
-              }),
-              onDoubleTap: () => setState(() {
-                _pdx = 0;
-                _pdy = 0;
-              }),
-              child: SizedBox(width: 26, height: 54, child: Icon(Icons.drag_indicator_rounded, size: 20, color: AppTheme.sub(context))),
-            ),
             GestureDetector(
               onLongPress: _editDock,
               child: Row(
@@ -1006,30 +990,11 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: Transform.translate(offset: Offset(_pdx, _pdy), child: pill)),
-          Transform.translate(
-            offset: Offset(0, _pdy),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (settingsOpen) ...[
-                  const SizedBox(height: 8),
-                  _settingsPanel(),
-                ] else if (paneled) ...[
-                  const SizedBox(height: 8),
-                  Material(
-                    color: AppTheme.card(context),
-                    elevation: 6,
-                    shadowColor: Colors.black87,
-                    borderRadius: BorderRadius.circular(24),
-                    clipBehavior: Clip.antiAlias,
-                    child: _quickBar(),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Center(child: pill),
+          if (settingsOpen) ...[
+            const SizedBox(height: 8),
+            _settingsPanel(),
+          ],
         ],
       ),
     );
@@ -1131,6 +1096,20 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             children: [
               Expanded(
                 child: Text(_k == 'er' ? 'Silgi' : (_k == 'hl' ? 'Fosforlu kalem' : (_k == 'tape' ? 'Bant' : 'Kalem')), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+              ),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() {
+                  collapsed = true;
+                  settingsOpen = false;
+                }),
+                child: Container(
+                  width: 27,
+                  height: 27,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(color: AppTheme.fill(context), shape: BoxShape.circle),
+                  child: Icon(Icons.unfold_less_rounded, size: 16, color: AppTheme.text2(context)),
+                ),
               ),
               InkWell(
                 customBorder: const CircleBorder(),
@@ -1841,3 +1820,4 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 }
+
