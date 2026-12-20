@@ -7,7 +7,6 @@ import 'paper_tool.dart';
 import 'notes_list.dart';
 import 'page_numbers.dart';
 import 'compare_tool.dart';
-import 'link_tool.dart';
 import 'page_transfer_tool.dart';
 import 'batch_tool.dart';
 import 'viewer_extras.dart';
@@ -642,7 +641,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     ToolRegistry.reg(Icons.sticky_note_2_outlined, 'Vurgu ve Notlar', Colors.amber.shade800, () => NotesList.pick(context));
     ToolRegistry.reg(Icons.note_add_outlined, 'Boş Defter', Colors.indigo, () => PaperTool.run(context));
     ToolRegistry.reg(Icons.manage_search, 'OCR (Metin Tanıma)', Colors.teal, () => OcrTool.pick(context));
-    ToolRegistry.reg(Icons.add_link_rounded, 'Bağlantı Ekle / Düzenle', Colors.blue, () => LinkTool.run(context));
     ToolRegistry.reg(Icons.drive_file_move_outlined, 'Sayfaları Başka PDF\'e Kopyala / Taşı', Colors.deepPurple, () => PageTransferTool.run(context));
     ToolRegistry.reg(Icons.compress, 'Toplu Sıkıştır', Colors.orange, () => BatchTool.compress(context));
     ToolRegistry.reg(Icons.dynamic_feed_rounded, 'Toplu Dönüştür', Colors.teal, () => BatchTool.convert(context));
@@ -730,7 +728,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         ('Metinekle', 'Metin Ekle', false),
         ('Notekle', 'Not Ekle', false),
         ('BulDeğiştir', 'Bul ve Değiştir', true),
-        ('BağlantıEkleDüzenle', 'Bağlantı Ekle / Düzenle', false),
         ('FiligranEkle', 'Filigran Ekle', true),
         ('SayfaNoBates', 'Sayfa Numarası / Bates', true),
         ('İmzala', 'İmzala', false),
@@ -1126,3 +1123,5 @@ class _FileManagerScreenState extends State<FileManagerScreen> {
   }
 }
 
+
+successfully downloaded text file (SHA: a1b465ee47cabe2e08c6349d16e28aa33abc9168)
