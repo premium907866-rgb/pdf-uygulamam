@@ -1021,6 +1021,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _tapMax = 0;
   double _tapMove = 0;
   bool _zoomOn = false;
+  bool _hideInk = false;
+  bool _snapHl = true;
+  final Set<_Item> _locked = Set<_Item>.identity();
   double _zx = 0.0;
   double _zy = 0.03;
   double _zoomZ = 3.0;
@@ -2638,6 +2641,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final box = Rect.fromLTRB(minX - 0.01, minY - 0.01, maxX + 0.01, maxY + 0.01);
     bool hits(_Item it) {
       if (it is! _BStroke) return false;
+      if (_locked.contains(it)) return false;
       for (final o in it.pts) {
         if (box.contains(o)) return true;
       }
@@ -2782,6 +2786,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               return;
             }
             fin = _BStroke([a, Offset(b.dx, a.dy)], s.color, s.widthFrac, 2);
+          }
+          if (_snapHl && fin.kind == 1 && fin.pts.length > 1) {
+            final snapped = await _snapHighlight(pn, fin);
+            if (snapped != null && snapped.isNotEmpty) {
+              _pushHist();
+              _items.putIfAbsent(pn, () => []).addAll(snapped);
+              _tick.value++;
+              if (mounted) setState(() => _ver++);
+              return;
+            }
           }
           if (_dropOnPostIt(pn, fin)) {
             _tick.value++;
@@ -3255,7 +3269,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               fit: StackFit.expand,
               children: [
                 RepaintBoundary(
-                  child: CustomPaint(painter: _BInkPainter(items, _ver)),
+                  child: CustomPaint(painter: _BInkPainter(_hideInk ? const <_Item>[] : items, _hideInk ? -1 : _ver)),
                 ),
                 CustomPaint(
                   painter: _BLivePainter(
@@ -4126,9 +4140,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('Belgede gezin', ['search', 'jump', 'marks', 'notes'], Icons.menu_book_outlined),
       ('Sayfaları düzenle', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'clearpage', 'delete'], Icons.dashboard_outlined),
       ('Dönüştür ve küçült', ['word', 'toimg', 'exttext', 'compress', 'flatten', 'watermark'], Icons.transform_rounded),
-      ('Dışa aktar ve paylaş', ['share', 'saveas', 'print'], Icons.ios_share_rounded),
+      ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'exporthl'], Icons.ios_share_rounded),
       ('Gelişmiş', ['form', 'pdfinfo'], Icons.tune_rounded),
-      ('Görünüm ve tercihler', ['zoomwin', 'stylusonly'], Icons.visibility_outlined),
+      ('Görünüm ve tercihler', ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock'], Icons.visibility_outlined),
     ];
     const swatch = [Color(0xFF3864EF), Color(0xFF8952D8), Color(0xFFDF414E), Color(0xFF009E87), Color(0xFFD17C0C)];
     showModalBottomSheet<void>(
@@ -4564,6 +4578,32 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _stylusOnly = !_stylusOnly);
           _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
         }),
+        ('exporthl', Icons.format_quote_rounded, 'Vurguları dışa aktar (.md)', _exportHighlights),
+        ('snaphl', Icons.text_fields_rounded, _snapHl ? 'Fosforlu kelimeye yapışmasın' : 'Fosforlu kelimeye yapışsın', () {
+          setState(() => _snapHl = !_snapHl);
+          _snack(_snapHl ? 'Fosforlu kelimelere yapışır.' : 'Fosforlu serbest çizer.');
+        }),
+        ('hideink', _hideInk ? Icons.visibility_outlined : Icons.visibility_off_outlined, _hideInk ? 'Çizimleri göster' : 'Çizimleri gizle', () {
+          setState(() {
+            _hideInk = !_hideInk;
+            _nav = _hideInk && _tool != _Tool.off;
+            _ver++;
+          });
+          _tick.value++;
+          _snack(_hideInk ? 'Çizimler gizlendi (dosyaya dokunulmaz).' : 'Çizimler gösteriliyor.');
+        }),
+        ('inklock', _locked.isEmpty ? Icons.lock_outline_rounded : Icons.lock_open_rounded, _locked.isEmpty ? 'Mevcut çizimleri kilitle' : 'Çizim kilidini aç', () {
+          if (_locked.isEmpty) {
+            for (final l in _items.values) {
+              _locked.addAll(l);
+            }
+            _snack(_locked.isEmpty ? 'Kilitlenecek çizim yok.' : 'Mevcut çizimler kilitlendi: silinmez, seçilip taşınmaz.');
+          } else {
+            _locked.clear();
+            _snack('Kilit açıldı.');
+          }
+          setState(() {});
+        }),
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
         ('clearpage', Icons.layers_clear_outlined, 'Bu sayfadaki \u00e7izimleri sil', _confirmClearPage),
         ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
@@ -4636,7 +4676,119 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
   }
 
+  // Fosforlu: sürükleme kelimelere yapışır (satır başına bir şerit). Metin yoksa serbest kalır.
+  Future<List<_BStroke>?> _snapHighlight(int pn, _BStroke s) async {
+    final words = await _wordsFor(pn);
+    if (words.isEmpty) return null;
+    final sz = _pageSz[pn] ?? const Size(595, 842);
+    final dense = <Offset>[];
+    for (var i = 0; i < s.pts.length - 1; i++) {
+      final a = s.pts[i];
+      final b = s.pts[i + 1];
+      final n = math.max(1, ((b - a).distance / 0.004).ceil());
+      for (var j = 0; j < n; j++) {
+        dense.add(Offset.lerp(a, b, j / n)!);
+      }
+    }
+    dense.add(s.pts.last);
+    final hit = <_Wd>[];
+    for (final w in words) {
+      final my = math.min(0.006, (w.b - w.t) * 0.25);
+      final r = Rect.fromLTRB(w.l - 0.004, w.t - my, w.r + 0.004, w.b + my);
+      for (final p in dense) {
+        if (r.contains(p)) {
+          hit.add(w);
+          break;
+        }
+      }
+    }
+    if (hit.isEmpty) return null;
+    final byLine = <int, List<_Wd>>{};
+    for (final w in hit) {
+      byLine.putIfAbsent(w.line, () => []).add(w);
+    }
+    final out = <_BStroke>[];
+    for (final ws in byLine.values) {
+      var l = ws.first.l;
+      var r = ws.first.r;
+      var t = ws.first.t;
+      var b = ws.first.b;
+      for (final w in ws) {
+        l = math.min(l, w.l);
+        r = math.max(r, w.r);
+        t = math.min(t, w.t);
+        b = math.max(b, w.b);
+      }
+      final my = (t + b) / 2;
+      final wf = ((b - t) * sz.height / sz.width) * 1.05;
+      out.add(_BStroke([Offset(l, my), Offset(r, my)], s.color, wf, 1)..opt = 0);
+    }
+    return out;
+  }
+
+  // Vurgulanan metinleri Markdown olarak paylaşır (kaydedilmiş ve kaydedilmemiş vurgular).
+  Future<void> _exportHighlights() async {
+    try {
+      Map<int, List<_Item>>? src;
+      if (_items.values.any((l) => l.any((e) => e is _BStroke && e.kind == 1))) {
+        src = _items;
+      } else {
+        src = await _inkSideLoad(widget.file.path);
+      }
+      if (src == null) {
+        _snack('Dışa aktarılacak vurgu yok.');
+        return;
+      }
+      final pages = src.keys.toList()..sort();
+      final sb = StringBuffer('# ${widget.title}\n\n');
+      var total = 0;
+      for (final pn in pages) {
+        final hls = (src[pn] ?? const <_Item>[]).whereType<_BStroke>().where((e) => e.kind == 1).toList();
+        if (hls.isEmpty) continue;
+        final words = await _wordsFor(pn);
+        final sz = _pageSz[pn] ?? const Size(595, 842);
+        final lines = <String>[];
+        for (final h in hls) {
+          var x0 = h.pts.first.dx;
+          var x1 = x0;
+          var y0 = h.pts.first.dy;
+          var y1 = y0;
+          for (final o in h.pts) {
+            x0 = math.min(x0, o.dx);
+            x1 = math.max(x1, o.dx);
+            y0 = math.min(y0, o.dy);
+            y1 = math.max(y1, o.dy);
+          }
+          final hy = h.widthFrac * sz.width / sz.height / 2;
+          final box = Rect.fromLTRB(x0 - 0.002, y0 - hy, x1 + 0.002, y1 + hy);
+          final ws = words.where((w) => box.contains(Offset((w.l + w.r) / 2, (w.t + w.b) / 2))).toList()
+            ..sort((a, b) => a.line != b.line ? a.line.compareTo(b.line) : a.l.compareTo(b.l));
+          final text = ws.map((w) => w.text).join(' ').trim();
+          if (text.isNotEmpty && !lines.contains(text)) lines.add(text);
+        }
+        if (lines.isEmpty) continue;
+        sb.write('## Sayfa $pn\n\n');
+        for (final t in lines) {
+          sb.write('- $t\n');
+          total++;
+        }
+        sb.write('\n');
+      }
+      if (total == 0) {
+        _snack('Vurgulanan metin bulunamadı (taramalı sayfalarda metin okunamaz).');
+        return;
+      }
+      final stem = widget.title.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      final f = File('${Directory.systemTemp.path}/Vurgular_$stem.md');
+      await f.writeAsString(sb.toString());
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], subject: 'Vurgular'));
+    } catch (e) {
+      _snack('Dışa aktarılamadı: $e');
+    }
+  }
+
   bool _eraseOk(_Item it) {
+    if (_locked.contains(it)) return false;
     if (it is _BStroke) {
       final bit = it.kind == 0 ? 1 : (it.kind == 1 ? 2 : (it.kind == 3 ? 4 : 8));
       return (_eraseKinds & bit) != 0;
@@ -4677,6 +4829,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final poly = lp.map((p) => Offset(p.dx * sz.width, p.dy * sz.height)).toList();
     final list = _items[pn] ?? const <_Item>[];
     for (final it in list) {
+      if (_locked.contains(it)) continue;
       if (it is _BStroke) {
         if ((_selKinds & 1) == 0) continue;
         var inside = 0;
@@ -5376,7 +5529,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      RepaintBoundary(child: CustomPaint(painter: _BInkPainter(items, _ver))),
+                                      RepaintBoundary(child: CustomPaint(painter: _BInkPainter(_hideInk ? const <_Item>[] : items, _hideInk ? -1 : _ver))),
                                       CustomPaint(
                                         painter: _BLivePainter(
                                           () => _livePage == pn ? _live : null,

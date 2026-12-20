@@ -14,6 +14,7 @@ const Set<String> _hidden = {
   'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
   'tpl', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
   'kaydir', 'postit', 'laser', 'tape',
+  'exporthl', 'snaphl', 'hideink', 'inklock',
 };
 
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).

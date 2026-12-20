@@ -1,8 +1,10 @@
+import 'dart:convert' show base64Decode;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'premium_badge_data.dart';
 import 'app_theme.dart';
 import 'main.dart' show PdfService;
 import 'recent_store.dart';
@@ -191,20 +193,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
-            onTap: _premSheet,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: const Color(0xFF101012), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xFF3A3A40))),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.workspace_premium_rounded, size: 17, color: Color(0xFFFFC94A)),
-                  SizedBox(width: 5),
-                  Text('PREMIUM', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFFF5F5F7))),
-                ],
-              ),
-            ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.memory(base64Decode(kPremiumBadgeB64.replaceAll(RegExp(r'\s+'), '')), height: 36, fit: BoxFit.contain, gaplessPlayback: true),
           ),
         ],
       ),
