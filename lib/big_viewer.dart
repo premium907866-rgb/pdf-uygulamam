@@ -4136,54 +4136,59 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final all = <String, (String, IconData, String, VoidCallback)>{
       for (final a in _penActs()) a.$1: a,
     };
-    const groups = <(String, List<String>, IconData)>[
-      ('Belgede gezin', ['search', 'jump', 'marks', 'notes', 'thumbs'], Icons.menu_book_outlined),
-      ('Sayfaları düzenle', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'clearpage', 'delete'], Icons.dashboard_outlined),
-      ('Dönüştür ve küçült', ['word', 'toimg', 'exttext', 'compress', 'flatten', 'watermark'], Icons.transform_rounded),
-      ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'exporthl'], Icons.ios_share_rounded),
-      ('Gelişmiş', ['form', 'pdfinfo'], Icons.tune_rounded),
-      ('Görünüm ve tercihler', ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock'], Icons.visibility_outlined),
+    const groups = <(String, List<String>, Color)>[
+      ('Belgede gezin', ['search', 'jump', 'marks', 'notes', 'thumbs'], Color(0xFF3864EF)),
+      ('Sayfalar', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'clearpage'], Color(0xFF8952D8)),
+      ('Dönüştür ve küçült', ['word', 'toimg', 'exttext', 'compress', 'flatten', 'watermark'], Color(0xFFD17C0C)),
+      ('Paylaş ve kaydet', ['share', 'saveas', 'print', 'exporthl'], Color(0xFF009E87)),
+      ('Görünüm ve çizim', ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock'], Color(0xFFDF414E)),
+      ('Gelişmiş', ['form', 'pdfinfo'], Color(0xFF5A6B8C)),
     ];
-    const swatch = [Color(0xFF3864EF), Color(0xFF8952D8), Color(0xFFDF414E), Color(0xFF009E87), Color(0xFFD17C0C)];
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (ctx) {
-        Widget row(String k, Color sw) {
+        final tw = ((MediaQuery.of(ctx).size.width - 40) / 3).floorToDouble();
+        Widget tile(String k, Color sw) {
           final a = all[k]!;
-          final danger = k == 'delete';
-          final c = danger ? const Color(0xFFE44A59) : sw;
-          return Column(
-            children: [
-              Divider(height: 1, color: AppTheme.line(ctx)),
-              InkWell(
-                onTap: () {
-                  Navigator.pop(ctx);
-                  a.$4();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    children: [
-                      Icon(a.$2, color: c, size: 21),
-                      const SizedBox(width: 14),
-                      Expanded(child: Text(a.$3, style: TextStyle(fontSize: 13.5, color: danger ? c : AppTheme.text(ctx)))),
-                    ],
-                  ),
+          return SizedBox(
+            width: tw,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                Navigator.pop(ctx);
+                a.$4();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 54,
+                      height: 54,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: sw.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(18)),
+                      child: Icon(a.$2, color: sw, size: 26),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(a.$3, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.2, color: AppTheme.text(ctx))),
+                  ],
                 ),
               ),
-            ],
+            ),
           );
         }
 
         final kids = <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
+            padding: const EdgeInsets.fromLTRB(4, 0, 0, 2),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
+                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
                 ),
                 InkWell(
                   customBorder: const CircleBorder(),
@@ -4199,51 +4204,40 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             ),
           ),
         ];
-        var n = 0;
         for (final g in groups) {
           final ks = g.$2.where((k) => all[k] != null).toList();
           if (ks.isEmpty) continue;
-          final sw = swatch[n % swatch.length];
-          kids.add(
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                border: Border.all(color: AppTheme.line(ctx)),
-                borderRadius: BorderRadius.circular(15),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Theme(
-                data: Theme.of(ctx).copyWith(dividerColor: Colors.transparent),
-                child: ExpansionTile(
-                  initiallyExpanded: n == 0,
-                  shape: const Border(),
-                  collapsedShape: const Border(),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 13),
-                  childrenPadding: const EdgeInsets.fromLTRB(15, 0, 15, 6),
-                  leading: Icon(g.$3, color: sw, size: 21),
-                  title: Text(g.$1, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(color: AppTheme.fill(ctx), borderRadius: BorderRadius.circular(10)),
-                        child: Text('${ks.length}', style: TextStyle(fontSize: 11, color: AppTheme.sub(ctx))),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.expand_more_rounded, size: 20, color: AppTheme.sub(ctx)),
-                    ],
-                  ),
-                  children: [for (final k in ks) row(k, sw)],
-                ),
+          kids.add(Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
+            child: Text(g.$1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(ctx))),
+          ));
+          kids.add(Wrap(children: [for (final k in ks) tile(k, g.$3)]));
+        }
+        final del = all['delete'];
+        if (del != null) {
+          kids.add(Divider(height: 22, color: AppTheme.line(ctx)));
+          kids.add(InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              Navigator.pop(ctx);
+              del.$4();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.delete_outline_rounded, color: Color(0xFFE44A59), size: 22),
+                  const SizedBox(width: 12),
+                  Text(del.$3, style: const TextStyle(fontSize: 14, color: Color(0xFFE44A59))),
+                ],
               ),
             ),
-          );
-          n++;
+          ));
         }
+        kids.add(const SizedBox(height: 8));
         return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 19),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
