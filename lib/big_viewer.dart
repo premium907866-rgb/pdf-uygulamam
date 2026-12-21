@@ -4137,7 +4137,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       for (final a in _penActs()) a.$1: a,
     };
     const groups = <(String, List<String>, IconData)>[
-      ('Belgede gezin', ['search', 'jump', 'marks', 'notes'], Icons.menu_book_outlined),
+      ('Belgede gezin', ['search', 'jump', 'marks', 'notes', 'thumbs'], Icons.menu_book_outlined),
       ('Sayfaları düzenle', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'clearpage', 'delete'], Icons.dashboard_outlined),
       ('Dönüştür ve küçült', ['word', 'toimg', 'exttext', 'compress', 'flatten', 'watermark'], Icons.transform_rounded),
       ('Dışa aktar ve paylaş', ['share', 'saveas', 'print', 'exporthl'], Icons.ios_share_rounded),
@@ -4578,6 +4578,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _stylusOnly = !_stylusOnly);
           _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
         }),
+        ('thumbs', Icons.grid_view_rounded, _showStrip ? 'Küçük resimleri gizle' : 'Küçük resimleri göster', () => setState(() => _showStrip = !_showStrip)),
         ('exporthl', Icons.format_quote_rounded, 'Vurguları dışa aktar (.md)', _exportHighlights),
         ('snaphl', Icons.text_fields_rounded, _snapHl ? 'Fosforlu kelimeye yapışmasın' : 'Fosforlu kelimeye yapışsın', () {
           setState(() => _snapHl = !_snapHl);
@@ -5902,7 +5903,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             ),
             if (showBar || _showStrip)
               Positioned(
-                bottom: (_tool == _Tool.off && !_searchOpen) ? 62.0 + MediaQuery.of(context).padding.bottom : 0,
+                bottom: 0,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
@@ -5927,7 +5928,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   ),
                 ),
               ),
-            if (_tool == _Tool.off && !_searchOpen)
+            if (false)
               Positioned(
                 left: 0,
                 right: 0,
