@@ -648,13 +648,26 @@ class _BInkPainter extends CustomPainter {
 class _BLivePainter extends CustomPainter {
   final _BStroke? Function() stroke;
   final Rect? Function() rect;
-  _BLivePainter(this.stroke, this.rect, Listenable repaint)
+  final (Offset, double)? Function()? ring;
+  _BLivePainter(this.stroke, this.rect, Listenable repaint, [this.ring])
       : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = stroke();
     if (s != null) _paintBStroke(canvas, size, s);
+    final rg = ring?.call();
+    if (rg != null) {
+      canvas.drawCircle(rg.$1, rg.$2, Paint()..color = Colors.white.withValues(alpha: 0.55));
+      canvas.drawCircle(
+        rg.$1,
+        rg.$2,
+        Paint()
+          ..color = const Color(0x99606060)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    }
     final r = rect();
     if (r != null) {
       final cr = Rect.fromLTRB(
@@ -1023,6 +1036,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _zoomOn = false;
   bool _hideInk = false;
   bool _snapHl = true;
+  Offset? _eRing;
+  double _eRingR = 0;
   final Set<_Item> _locked = Set<_Item>.identity();
   double _zx = 0.0;
   double _zy = 0.03;
@@ -2552,6 +2567,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.eraser:
         _pushHist();
         _erased = false;
+        _eRing = e.localPosition;
+        _eRingR = _eraseR[_sizeIdx] * _eraseMul * size.width;
         _eraseAt(pn, e.localPosition, size);
       case _Tool.off:
         break;
@@ -2594,6 +2611,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         final st = _liveStart;
         if (st != null) _liveRect = Rect.fromPoints(st, n);
       case _Tool.eraser:
+        _eRing = e.localPosition;
+        _eRingR = _eraseR[_sizeIdx] * _eraseMul * size.width;
         _eraseAt(_livePage, e.localPosition, size);
       case _Tool.text:
       case _Tool.off:
@@ -2676,6 +2695,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (e.pointer != _ptr) return;
     _ptr = null;
+    _eRing = null;
+    _tick.value++;
     if (_aux != 0) {
       _auxUp();
       return;
@@ -3276,6 +3297,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     () => _livePage == pn ? _live : null,
                     () => _livePage == pn ? _liveRect : null,
                     _tick,
+                    () => (_tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
                   ),
                 ),
                 CustomPaint(painter: _SelPainter(() => _auxPaint(pn), _tick)),
@@ -4156,11 +4178,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       barrierDismissible: true,
       barrierLabel: 'Kapat',
       barrierColor: Colors.black38,
-      transitionDuration: const Duration(milliseconds: 160),
+      transitionDuration: const Duration(milliseconds: 240),
       transitionBuilder: (c, a, _, child) => FadeTransition(
         opacity: a,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOut)),
+          scale: Tween<double>(begin: 0.86, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
           alignment: Alignment.topRight,
           child: child,
         ),
@@ -5565,6 +5587,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                                           () => _livePage == pn ? _live : null,
                                           () => _livePage == pn ? _liveRect : null,
                                           _tick,
+                                          () => (_tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
                                         ),
                                       ),
                                     ],
