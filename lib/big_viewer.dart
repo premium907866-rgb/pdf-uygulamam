@@ -4136,114 +4136,149 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final all = <String, (String, IconData, String, VoidCallback)>{
       for (final a in _penActs()) a.$1: a,
     };
-    const groups = <(String, List<String>, Color)>[
-      ('Belgede gezin', ['search', 'jump', 'marks', 'notes', 'thumbs'], Color(0xFF3864EF)),
-      ('Sayfalar', ['studio', 'addpage', 'tpl', 'crop', 'rotate', 'split', 'clearpage'], Color(0xFF8952D8)),
-      ('Dönüştür ve küçült', ['word', 'toimg', 'exttext', 'compress', 'flatten', 'watermark'], Color(0xFFD17C0C)),
-      ('Paylaş ve kaydet', ['share', 'saveas', 'print', 'exporthl'], Color(0xFF009E87)),
-      ('Görünüm ve çizim', ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock'], Color(0xFFDF414E)),
-      ('Gelişmiş', ['form', 'pdfinfo'], Color(0xFF5A6B8C)),
+    const blue = Color(0xFF3F6BFF);
+    const inline = <(String, String, IconData)>[
+      ('jump', 'Belgede gezin', Icons.menu_book_outlined),
+      ('search', 'PDF içinde ara', Icons.search),
+      ('marks', 'İçindekiler / Yer İmleri', Icons.bookmark_border_rounded),
+      ('notes', 'Vurgu ve Notlar', Icons.chat_bubble_outline_rounded),
     ];
-    showModalBottomSheet<void>(
+    const groups = <(String, IconData, Color, List<String>)>[
+      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'tpl', 'split', 'clearpage', 'delete']),
+      ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
+      ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
+      ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
+      ('Görünüm ve tercihler', Icons.visibility_outlined, blue, ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock', 'thumbs']),
+    ];
+    int? open;
+    showGeneralDialog<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (ctx) {
-        final tw = ((MediaQuery.of(ctx).size.width - 40) / 3).floorToDouble();
-        Widget tile(String k, Color sw) {
-          final a = all[k]!;
-          return SizedBox(
-            width: tw,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {
-                Navigator.pop(ctx);
-                a.$4();
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+      barrierDismissible: true,
+      barrierLabel: 'Kapat',
+      barrierColor: Colors.black38,
+      transitionDuration: const Duration(milliseconds: 160),
+      transitionBuilder: (c, a, _, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOut)),
+          alignment: Alignment.topRight,
+          child: child,
+        ),
+      ),
+      pageBuilder: (ctx, _, __) {
+        final mq = MediaQuery.of(ctx);
+        final sw = mq.size.width;
+        final sh = mq.size.height;
+        final w = (sw * 0.47).clamp(200.0, 300.0).toDouble();
+        final topPad = mq.padding.top + 56;
+        const rowH = 48.0;
+        const divH = 13.0;
+        return StatefulBuilder(
+          builder: (ctx, set) {
+            Widget row(IconData ic, Color c, String t, {VoidCallback? onTap, bool chev = false, bool sel = false, Color? tc, bool fixed = true}) {
+              final inner = Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                child: Row(
                   children: [
-                    Container(
-                      width: 54,
-                      height: 54,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: sw.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(18)),
-                      child: Icon(a.$2, color: sw, size: 26),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(a.$3, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.2, color: AppTheme.text(ctx))),
+                    Icon(ic, color: c, size: 21),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: tc ?? AppTheme.text(ctx)))),
+                    if (chev) Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.sub(ctx)),
                   ],
                 ),
-              ),
-            ),
-          );
-        }
-
-        final kids = <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 0, 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
+              );
+              return InkWell(
+                onTap: onTap,
+                child: Container(
+                  color: sel ? c.withValues(alpha: 0.10) : null,
+                  constraints: const BoxConstraints(minHeight: rowH),
+                  height: fixed ? rowH : null,
+                  alignment: Alignment.centerLeft,
+                  child: inner,
                 ),
-                InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => Navigator.pop(ctx),
-                  child: Container(
-                    width: 29,
-                    height: 29,
-                    decoration: BoxDecoration(color: AppTheme.fill(ctx), shape: BoxShape.circle),
-                    child: Icon(Icons.close_rounded, size: 17, color: AppTheme.text(ctx)),
+              );
+            }
+
+            Widget div() => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Divider(height: 1, color: AppTheme.line(ctx)),
+                );
+            void run(String k) {
+              final a = all[k];
+              if (a == null) return;
+              Navigator.pop(ctx);
+              a.$4();
+            }
+
+            final kids = <Widget>[];
+            var y = 6.0;
+            for (final e in inline) {
+              if (all[e.$1] == null) continue;
+              kids.add(row(e.$3, blue, e.$2, onTap: () => run(e.$1)));
+              y += rowH;
+            }
+            kids.add(div());
+            y += divH;
+            double? openY;
+            for (var gi = 0; gi < groups.length; gi++) {
+              final g = groups[gi];
+              if (gi == groups.length - 1) {
+                kids.add(div());
+                y += divH;
+              }
+              if (g.$4.where((k) => all[k] != null).isEmpty) continue;
+              if (open == gi) openY = y;
+              kids.add(row(g.$2, g.$3, g.$1, chev: true, sel: open == gi, onTap: () => set(() => open = open == gi ? null : gi)));
+              y += rowH;
+            }
+            final mainLeft = sw - 8 - w;
+            final subW = math.min(w, mainLeft - 14).toDouble();
+            Widget? sub;
+            if (open != null && openY != null) {
+              final g = groups[open!];
+              final ks = g.$4.where((k) => all[k] != null).toList();
+              final subKids = <Widget>[];
+              for (final k in ks) {
+                final a = all[k]!;
+                final del = k == 'delete';
+                subKids.add(row(a.$2, del ? const Color(0xFFE44A59) : g.$3, a.$3, onTap: () => run(k), tc: del ? const Color(0xFFE44A59) : null, fixed: false));
+              }
+              final estH = ks.length * rowH + 8;
+              final top = (topPad + openY - 8).clamp(topPad, math.max(topPad, sh - mq.padding.bottom - estH - 12)).toDouble();
+              sub = Positioned(
+                left: 8,
+                top: top,
+                width: subW,
+                child: Material(
+                  color: AppTheme.card(ctx),
+                  elevation: 12,
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: sh - topPad - mq.padding.bottom - 12),
+                    child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(mainAxisSize: MainAxisSize.min, children: subKids))),
                   ),
                 ),
+              );
+            }
+            return Stack(
+              children: [
+                Positioned(
+                  right: 8,
+                  top: topPad,
+                  width: w,
+                  child: Material(
+                    color: AppTheme.card(ctx),
+                    elevation: 12,
+                    borderRadius: BorderRadius.circular(22),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: kids)),
+                  ),
+                ),
+                if (sub != null) sub,
               ],
-            ),
-          ),
-        ];
-        for (final g in groups) {
-          final ks = g.$2.where((k) => all[k] != null).toList();
-          if (ks.isEmpty) continue;
-          kids.add(Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
-            child: Text(g.$1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(ctx))),
-          ));
-          kids.add(Wrap(children: [for (final k in ks) tile(k, g.$3)]));
-        }
-        final del = all['delete'];
-        if (del != null) {
-          kids.add(Divider(height: 22, color: AppTheme.line(ctx)));
-          kids.add(InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              Navigator.pop(ctx);
-              del.$4();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.delete_outline_rounded, color: Color(0xFFE44A59), size: 22),
-                  const SizedBox(width: 12),
-                  Text(del.$3, style: const TextStyle(fontSize: 14, color: Color(0xFFE44A59))),
-                ],
-              ),
-            ),
-          ));
-        }
-        kids.add(const SizedBox(height: 8));
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: kids,
-            ),
-          ),
+            );
+          },
         );
       },
     );
