@@ -227,7 +227,7 @@ class _HomeDashState extends State<HomeDash> {
 
   void _msg(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   Future<void> _pickFile() async {

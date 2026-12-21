@@ -607,7 +607,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _snack(String t) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   String _parentOf(String rel) {

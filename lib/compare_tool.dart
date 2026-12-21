@@ -15,7 +15,7 @@ class CompareTool {
     );
     if (a == null || !context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Şimdi karşılaştırılacak ikinci PDF\'i seçin.')),
+      const SnackBar(persist: false, content: Text('Şimdi karşılaştırılacak ikinci PDF\'i seçin.')),
     );
     final b = await FilePicker.pickFile(
       type: FileType.custom,

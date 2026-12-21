@@ -50,7 +50,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _snack(String t) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   String _sz(int b) {

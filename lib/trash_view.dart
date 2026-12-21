@@ -42,7 +42,7 @@ class _TrashScreenState extends State<TrashScreen> {
 
   void _msg(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   Future<void> _restoreOne(File f) async {

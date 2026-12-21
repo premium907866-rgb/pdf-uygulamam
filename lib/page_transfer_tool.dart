@@ -63,7 +63,7 @@ class PageTransferTool {
 
   static void _msg(BuildContext c, String t) {
     if (!c.mounted) return;
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   static Future<void> run(BuildContext context) async {

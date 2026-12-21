@@ -200,7 +200,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     await PdfService.saveBytesToLibrary(out, 'Dolu_${picked.name}');
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Doldurulan form kütüphaneye kaydedildi.')),
+      const SnackBar(persist: false, content: Text('Doldurulan form kütüphaneye kaydedildi.')),
     );
   }
 }
@@ -351,7 +351,7 @@ class _FormFillScreenState extends State<FormFillScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kaydedilemedi: $e')),
+        SnackBar(persist: false, content: Text('Kaydedilemedi: $e')),
       );
     }
   }

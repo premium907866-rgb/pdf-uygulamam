@@ -201,7 +201,7 @@ class _OcrScreenState extends State<_OcrScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF oluşturulamadı: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('PDF oluşturulamadı: $e')));
     }
   }
 
@@ -235,7 +235,7 @@ class _OcrScreenState extends State<_OcrScreen> {
                 label: Text(t),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: t));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kopyalandı')));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('Kopyalandı')));
                 },
               ),
           ],
@@ -285,7 +285,7 @@ class _OcrScreenState extends State<_OcrScreen> {
                       onTap: () {
                         HapticFeedback.selectionClick();
                         Clipboard.setData(ClipboardData(text: t));
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kopyalandı')));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('Kopyalandı')));
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -437,7 +437,7 @@ class _OcrScreenState extends State<_OcrScreen> {
             onPressed: () {
               HapticFeedback.selectionClick();
               Clipboard.setData(ClipboardData(text: _text));
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Metin kopyalandı')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('Metin kopyalandı')));
             },
             icon: const Icon(Icons.copy_rounded),
             label: const Text('Tüm metni kopyala'),

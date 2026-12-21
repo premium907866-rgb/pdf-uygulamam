@@ -118,7 +118,7 @@ class _WordViewScreenState extends State<WordViewScreen> {
 
   void _snack(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   String get _base {

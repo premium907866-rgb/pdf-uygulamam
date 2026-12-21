@@ -82,10 +82,10 @@ class AddPages {
       } finally {
         doc.dispose();
       }
-      messenger.showSnackBar(SnackBar(content: Text('$count sayfa eklendi.')));
+      messenger.showSnackBar(SnackBar(persist: false, content: Text('$count sayfa eklendi.')));
       return true;
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Sayfa eklenemedi: $e')));
+      messenger.showSnackBar(SnackBar(persist: false, content: Text('Sayfa eklenemedi: $e')));
       return false;
     }
   }

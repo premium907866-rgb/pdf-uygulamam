@@ -148,7 +148,7 @@ class CreateHub {
   }
 
   static void _msg(BuildContext c, String t) {
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   static Future<void> _finishImages(BuildContext context, List<Uint8List> list) async {

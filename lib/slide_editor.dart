@@ -106,7 +106,7 @@ class _SlideEditorScreenState extends State<SlideEditorScreen> {
 
   void _msg(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   void _hit(Offset p) {

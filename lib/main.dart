@@ -109,23 +109,27 @@ class PdfService {
     m.hideCurrentSnackBar();
     m.showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 9),
+        persist: false,
+        duration: const Duration(seconds: 4),
         content: Row(
           children: [
             Expanded(
               child: Text(
                 'Kaydedildi: $name',
+                style: const TextStyle(fontSize: 12.5),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             TextButton(
               onPressed: () => _renameAfterSave(file),
-              child: const Text('Ad Değiştir'),
+              child: const Text('Ad Değiştir',
+                  style: TextStyle(color: Color(0xFF8FB8FF), fontSize: 12.5)),
             ),
           ],
         ),
         action: SnackBarAction(
+          textColor: const Color(0xFF8FB8FF),
           label: 'Paylaş',
           onPressed: () {
             SharePlus.instance.share(
@@ -173,11 +177,11 @@ class PdfService {
     try {
       final renamed = await renameSavedPdf(file, n);
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text('Yeni ad: ${renamed.path.split('/').last}')),
+        SnackBar(persist: false, content: Text('Yeni ad: ${renamed.path.split('/').last}')),
       );
     } catch (e) {
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text('Ad değiştirilemedi: $e')),
+        SnackBar(persist: false, content: Text('Ad değiştirilemedi: $e')),
       );
     }
   }
@@ -907,7 +911,7 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
           onPressed: () async {
             if (_controller.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Lütfen önce imza çizin.')),
+                const SnackBar(persist: false, content: Text('Lütfen önce imza çizin.')),
               );
               return;
             }

@@ -137,7 +137,7 @@ class _PdfInfoScreenState extends State<PdfInfoScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kaydedilemedi: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Kaydedilemedi: $e')));
       }
     }
   }

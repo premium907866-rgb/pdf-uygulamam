@@ -21,7 +21,7 @@ String _stem(String n) {
 }
 
 void _snack(BuildContext c, String t) {
-  ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(t)));
+  ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, content: Text(t)));
 }
 
 Future<_Pdf?> _pickOne() async {

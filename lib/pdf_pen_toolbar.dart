@@ -462,14 +462,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Future<void> _addFav() async {
     if (_favs.length >= 3) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('En fazla 3 kayıtlı kalem.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('En fazla 3 kayıtlı kalem.')));
       return;
     }
     final f = FavPen(selectedPen == 4 ? 1 : 0, _cur.toARGB32(), 1, strokeWidth / 3.0);
     setState(() => _favs = [..._favs, f]);
     await FavStore.save(_favs);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Favorilere eklendi.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('Favorilere eklendi.')));
     }
   }
 
@@ -1650,7 +1650,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Future<void> _addSlot() async {
     final l = List<int>.of(_palOf(_vk));
     if (l.length >= 12) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('En fazla 12 renk.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('En fazla 12 renk.')));
       return;
     }
     final c = await showColorPalette(context, _cur);

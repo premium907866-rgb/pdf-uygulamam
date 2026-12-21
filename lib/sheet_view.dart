@@ -1120,7 +1120,7 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
 
   void _snack(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
   }
 
   String get _base {
