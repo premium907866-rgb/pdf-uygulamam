@@ -1556,7 +1556,8 @@ class _FilesScreenState extends State<FilesScreen> {
                           for (final f in subFolders)
                             Builder(builder: (_) {
                               final inF = _docs.where((d) => _inFolder(d, f)).toList();
-                              final fc = _fcol[f] == null ? AppTheme.accent(context) : Color(_fcol[f]!);
+                              const pal = [Color(0xFF3B82F6), Color(0xFFA855F7), Color(0xFF10B981), Color(0xFFF97316)];
+                              final fc = _fcol[f] == null ? pal[subFolders.indexOf(f) % 4] : Color(_fcol[f]!);
                               final w = (MediaQuery.of(context).size.width - 36 - 28 - 10) / 2;
                               return _folderDrop(
                                 f,
@@ -1570,7 +1571,7 @@ class _FilesScreenState extends State<FilesScreen> {
                                       decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(16)),
                                       child: Row(
                                         children: [
-                                          Icon(_iconOf(f), color: fc, size: 36),
+                                          Icon(_iconOf(f) ?? Icons.folder_rounded, color: fc, size: 38),
                                           const SizedBox(width: 8),
                                           Expanded(
                                             child: Column(
