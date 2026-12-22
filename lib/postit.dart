@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'color_palette.dart' show showColorPalette;
 import 'package:flutter/services.dart' show HapticFeedback, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
@@ -79,7 +80,11 @@ class PNote {
   int ci;
   String text;
   bool locked;
+  int? color; // paletten secilen ozel kagit rengi
   List<PStroke> strokes;
+
+  Color get paper => color != null ? Color(color!) : kPaper[ci];
+  Color get textColor => paper.computeLuminance() < 0.3 ? Colors.white : const Color(0xFF2B2B2B);
 
   PNote({
     required this.id,
@@ -91,6 +96,7 @@ class PNote {
     this.ci = 0,
     this.text = '',
     this.locked = false,
+    this.color,
     List<PStroke>? strokes,
   }) : strokes = strokes ?? [];
 
@@ -104,6 +110,7 @@ class PNote {
         'ci': ci,
         'text': text,
         'locked': locked,
+        'color': color,
         'strokes': strokes.map((e) => e.toJson()).toList(),
       };
 
@@ -127,6 +134,7 @@ class PNote {
       ci: (((o['ci'] as num?)?.toInt() ?? 0)).clamp(0, kPaper.length - 1).toInt(),
       text: '${o['text'] ?? ''}',
       locked: o['locked'] == true,
+      color: (o['color'] as num?)?.toInt(),
       strokes: sl,
     );
   }
@@ -207,6 +215,7 @@ class PostItController extends ChangeNotifier {
       ci: n.ci,
       text: n.text,
       locked: false,
+      color: n.color,
       strokes: List<PStroke>.of(n.strokes),
     );
     notes.add(c);
@@ -340,7 +349,6 @@ class PostItLayer extends StatelessWidget {
   final Size pageSize;
   final double Function() zoom;
   final void Function(PNote) onEdit;
-  final void Function(PNote) onMenu;
   final int total;
   final VoidCallback? onFix;
 
@@ -351,7 +359,6 @@ class PostItLayer extends StatelessWidget {
     required this.pageSize,
     required this.zoom,
     required this.onEdit,
-    required this.onMenu,
     this.total = 99999,
     this.onFix,
   });
@@ -375,7 +382,6 @@ class PostItLayer extends StatelessWidget {
                 pageSize: pageSize,
                 zoom: zoom,
                 onEdit: onEdit,
-                onMenu: onMenu,
                 total: total,
                 onFix: onFix,
               ),
@@ -392,7 +398,6 @@ class _NoteView extends StatefulWidget {
   final Size pageSize;
   final double Function() zoom;
   final void Function(PNote) onEdit;
-  final void Function(PNote) onMenu;
   final int total;
   final VoidCallback? onFix;
 
@@ -403,7 +408,6 @@ class _NoteView extends StatefulWidget {
     required this.pageSize,
     required this.zoom,
     required this.onEdit,
-    required this.onMenu,
     required this.total,
     this.onFix,
   });
@@ -517,15 +521,16 @@ class _NoteViewState extends State<_NoteView> {
           onPointerCancel: _up,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => widget.onEdit(n),
-            onLongPress: () => widget.onMenu(n),
+            onTap: () {
+              if (n.locked) widget.onEdit(n);
+            },
             onScaleStart: (_) {},
             onScaleUpdate: (_) {},
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: CustomPaint(painter: _PaperPainter(kPaper[n.ci])),
+                  child: CustomPaint(painter: _PaperPainter(n.paper)),
                 ),
                 Positioned.fill(
                   child: Padding(
@@ -536,7 +541,7 @@ class _NoteViewState extends State<_NoteView> {
                         style: TextStyle(
                           fontSize: side * 0.085,
                           height: 1.2,
-                          color: const Color(0xFF2B2B2B),
+                          color: n.textColor,
                         ),
                       ),
                     ),
@@ -899,6 +904,27 @@ class _EditorState extends State<_Editor> {
                     icon: const Icon(Icons.delete_sweep_rounded),
                     onPressed: _clear,
                   ),
+                  IconButton(
+                    tooltip: 'Kilidi aç ve taşı',
+                    color: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.lock_open_rounded),
+                    onPressed: () {
+                      n.locked = false;
+                      widget.c.changed();
+                      Navigator.pop(context);
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Post-it\'i sil',
+                    color: Colors.redAccent,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: () {
+                      widget.c.remove(n);
+                      Navigator.pop(context);
+                    },
+                  ),
                   const SizedBox(width: 4),
                   FilledButton(
                     onPressed: () {
@@ -957,7 +983,7 @@ class _EditorState extends State<_Editor> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: CustomPaint(painter: _PaperPainter(kPaper[n.ci])),
+                      child: CustomPaint(painter: _PaperPainter(n.paper)),
                     ),
                     Positioned.fill(
                       child: Padding(
@@ -972,9 +998,9 @@ class _EditorState extends State<_Editor> {
                                 style: TextStyle(
                                   fontSize: side * 0.085,
                                   height: 1.2,
-                                  color: const Color(0xFF2B2B2B),
+                                  color: n.textColor,
                                 ),
-                                cursorColor: const Color(0xFF2B2B2B),
+                                cursorColor: n.textColor,
                                 decoration: const InputDecoration.collapsed(
                                   hintText: 'Notunu yaz…',
                                 ),
@@ -995,7 +1021,7 @@ class _EditorState extends State<_Editor> {
                                     style: TextStyle(
                                       fontSize: side * 0.085,
                                       height: 1.2,
-                                      color: const Color(0xFF2B2B2B),
+                                      color: n.textColor,
                                     ),
                                   ),
                                 ),
@@ -1031,11 +1057,25 @@ class _EditorState extends State<_Editor> {
                     const Text('Kâğıt', style: TextStyle(color: Colors.white70)),
                     const SizedBox(width: 10),
                     for (var i = 0; i < kPaper.length; i++)
-                      _dot(kPaper[i], n.ci == i, () {
+                      _dot(kPaper[i], n.color == null && n.ci == i, () {
                         n.ci = i;
+                        n.color = null;
                         widget.c.changed();
                         setState(() {});
                       }),
+                    if (n.color != null) _dot(n.paper, true, () {}),
+                    IconButton(
+                      tooltip: 'Renk paleti',
+                      color: Colors.white,
+                      icon: const Icon(Icons.palette_outlined),
+                      onPressed: () async {
+                        final col = await showColorPalette(context, n.paper);
+                        if (col == null || !mounted) return;
+                        n.color = col.toARGB32();
+                        widget.c.changed();
+                        setState(() {});
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -1078,108 +1118,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     await edit(context, c, n, isNew: true);
   }
 
-  static Future<void> menu(BuildContext context, PostItController c, PNote n) {
-    return showModalBottomSheet<void>(
-sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
-      context: context,
-      backgroundColor: const Color(0xFF16102E),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined, color: Colors.white),
-              title: const Text('Klavyeyle yaz', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                edit(context, c, n);
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  const Text('Renk', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(width: 12),
-                  for (var i = 0; i < kPaper.length; i++)
-                    GestureDetector(
-                      onTap: () {
-                        n.ci = i;
-                        c.changed();
-                        Navigator.pop(ctx);
-                      },
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: kPaper[i],
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: n.ci == i ? const Color(0xFFB388FF) : Colors.white24,
-                            width: n.ci == i ? 3 : 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_downward_rounded, color: Colors.white),
-              title: const Text('Sonraki sayfaya taşı', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (n.page < PostItHub.total) {
-                  n.page += 1;
-                  n.fy = 0.1;
-                  c.changed();
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.arrow_upward_rounded, color: Colors.white),
-              title: const Text('Önceki sayfaya taşı', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (n.page > 1) {
-                  n.page -= 1;
-                  n.fy = 0.1;
-                  c.changed();
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy, color: Colors.white),
-              title: const Text('Kopyala', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                c.copyOf(n);
-              },
-            ),
-            ListTile(
-              leading: Icon(n.locked ? Icons.lock_open : Icons.lock_outline, color: Colors.white),
-              title: Text(n.locked ? 'Kilidi aç' : 'Kilitle', style: const TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(ctx);
-                n.locked = !n.locked;
-                c.changed();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: const Text('Sil', style: TextStyle(color: Colors.redAccent)),
-              onTap: () {
-                Navigator.pop(ctx);
-                c.remove(n);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // Tum post-it'leri PDF sayfalarina kalici olarak isler (baska uygulamalarda da gorunur).
   static Future<Uint8List?> burn(File file, PostItController c, {List<PNote>? done}) async {
     if (c.notes.isEmpty) return null;
@@ -1214,7 +1152,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             bounds: Rect.fromLTWH(-half + 3, -half + 3, side, side),
           );
           g.restore();
-          final col = kPaper[n.ci];
+          final col = n.paper;
           final r = (col.r * 255).round();
           final gg = (col.g * 255).round();
           final b = (col.b * 255).round();
@@ -1237,7 +1175,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             g.drawString(
               n.text,
               font,
-              brush: sf.PdfSolidBrush(sf.PdfColor(43, 43, 43)),
+              brush: sf.PdfSolidBrush(n.paper.computeLuminance() < 0.3 ? sf.PdfColor(255, 255, 255) : sf.PdfColor(43, 43, 43)),
               bounds: Rect.fromLTWH(-half + side * 0.07, -half + side * 0.12, side * 0.86, side * 0.8),
             );
           }

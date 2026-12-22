@@ -65,6 +65,7 @@ class CreateHub {
           } else if (level == '_new') {
             rows = [
               row('_back', 'Geri', Icons.arrow_back_rounded),
+              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
               row('newword', 'Word belgesi', Icons.description),
               row('newxlsx', 'Excel tablosu', Icons.grid_on),
               row('slides', 'Slayt sunusu', Icons.slideshow),
@@ -73,13 +74,12 @@ class CreateHub {
           } else {
             rows = [
               row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Boş sayfa veya şablonla başla'),
-              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
               row('camera', 'Belge tara', Icons.photo_camera_outlined, sub: 'Kamerayla çek, PDF\'e çevir'),
               row('doc', 'Dosya yükle', Icons.upload_file_outlined, sub: 'Cihazdan PDF, Word, Excel seç'),
               row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
               const Divider(height: 8),
-              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Word, Excel, Slayt, Belge yaz', next: true),
+              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Boş PDF, Word, Excel, Slayt, Belge yaz', next: true),
             ];
           }
           return SafeArea(

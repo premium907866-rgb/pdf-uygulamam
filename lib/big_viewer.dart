@@ -3271,7 +3271,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             if (_nav) setState(() => _nav = false);
           },
           onEdit: (n) => PostItUi.edit(context, _postits, n),
-          onMenu: (n) => PostItUi.menu(context, _postits, n),
         ),
       ),
       Positioned.fill(
@@ -3510,7 +3509,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     ));
     setState(() => _nav = true);
     _cancelLive();
-    _snack('Post-it eklendi: parmağınla sürükle, yerleşince yeşil ✓ düğmesine bas.');
+    _snack('Post-it eklendi: parmağınla sürükle, yeşil ✓ ile sabitle, sonra dokunup üstüne yaz.');
   }
 
   Future<void> _saveInk() async {

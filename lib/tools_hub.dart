@@ -1,8 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'tool_registry.dart';
@@ -17,12 +13,12 @@ class _Cat {
 
 // Araçlar işe göre gruplanır (iLovePDF + PDF Expert düzeni).
 const List<_Cat> _cats = [
-  _Cat('edit', 'Düzenle', Icons.edit_note_rounded, AppTheme.blue),
-  _Cat('conv', 'Dönüştür', Icons.swap_horiz_rounded, AppTheme.purple),
   _Cat('small', 'Küçült', Icons.compress_rounded, Color(0xFF1E8E4E)),
-  _Cat('sec', 'Güvenlik', Icons.lock_rounded, Color(0xFFE0652B)),
   _Cat('sign', 'İmza ve Form', Icons.draw_rounded, AppTheme.red),
+  _Cat('conv', 'Dönüştür', Icons.swap_horiz_rounded, AppTheme.purple),
+  _Cat('edit', 'Düzenle', Icons.edit_note_rounded, AppTheme.blue),
   _Cat('scan', 'Tara', Icons.document_scanner_rounded, Color(0xFF1E8E4E)),
+  _Cat('sec', 'Güvenlik', Icons.lock_rounded, Color(0xFFE0652B)),
   _Cat('file', 'Dosya', Icons.folder_rounded, AppTheme.amber),
   _Cat('other', 'Diğer', Icons.apps_rounded, AppTheme.blue),
 ];
@@ -52,6 +48,19 @@ String _catOf(String label) {
   return 'other';
 }
 
+// Grup icinde en cok kullanilan onde.
+const List<String> _order = [
+  'sıkıştır', 'imzala', 'form doldur', "word'e", "word'den", 'resimden', 'jpg', 'resme', 'resim', 'excel', 'powerpoint',
+  'birleştir', 'böl', 'sayfaları yönet', 'metni', 'metin ekle', 'not ekle', 'bul', 'filigran', 'numara',
+  'hızlı tara', 'akıllı', 'ocr', 'şifrele', 'kilidini aç', 'içe aktar', 'klasör',
+];
+
+int _rank(String label) {
+  final l = _lc(label);
+  final i = _order.indexWhere((k) => l.contains(k));
+  return (i < 0 ? _order.length : i) + (l.contains('toplu') ? 100 : 0);
+}
+
 // Araçlar ekranı: başlık, arama, işe göre gruplanmış yuvarlak köşeli düğmeler.
 // Araçlar ToolRegistry'den okunur.
 class ToolsHubView extends StatefulWidget {
@@ -65,33 +74,9 @@ class _ToolsHubViewState extends State<ToolsHubView> {
   String _q = '';
   bool _searching = false;
   String _sel = 'all';
-  List<String> _recent = [];
-
-  Future<File> _rf() async {
-    final d = await getApplicationDocumentsDirectory();
-    return File('${d.path}/tools_recent.json');
-  }
-
-  Future<void> _loadRecent() async {
-    try {
-      final f = await _rf();
-      if (!await f.exists()) return;
-      final j = jsonDecode(await f.readAsString());
-      if (j is List && mounted) setState(() => _recent = j.whereType<String>().toList());
-    } catch (_) {}
-  }
-
-  void _open(RegTool t) {
-    final l = [t.label, ..._recent.where((e) => e != t.label)].take(4).toList();
-    setState(() => _recent = l);
-    _rf().then((f) => f.writeAsString(jsonEncode(l))).catchError((_) => File(''));
-    t.onTap();
-  }
-
   @override
   void initState() {
     super.initState();
-    _loadRecent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -115,7 +100,7 @@ class _ToolsHubViewState extends State<ToolsHubView> {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => _open(t),
+        onTap: t.onTap,
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -181,6 +166,9 @@ class _ToolsHubViewState extends State<ToolsHubView> {
       if (q.isNotEmpty && !_lc(t.label).contains(q)) continue;
       byCat.putIfAbsent(_catOf(t.label), () => []).add(t);
     }
+    for (final l in byCat.values) {
+      l.sort((a, b) => _rank(a.label).compareTo(_rank(b.label)));
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
       children: [
@@ -232,70 +220,6 @@ class _ToolsHubViewState extends State<ToolsHubView> {
                   ),
               ],
             ),
-          ),
-        ],
-        if (q.isEmpty && _sel == 'all')
-          for (final t in all.where((e) => _lc(e.label) == 'pdf birleştir').take(1))
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Material(
-                color: AppTheme.card(context),
-                borderRadius: BorderRadius.circular(22),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(22),
-                  onTap: () => _open(t),
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: AppTheme.line(context))),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(color: AppTheme.accent(context).withValues(alpha: 0.13), borderRadius: BorderRadius.circular(18)),
-                          child: Icon(t.icon, color: AppTheme.accent(context), size: 30),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(t.label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-                              const SizedBox(height: 2),
-                              Text('Birden çok PDF\'yi tek dosyada topla', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        if (q.isEmpty && _sel == 'all' && _recent.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 18, bottom: 10),
-            child: Row(
-              children: [
-                Icon(Icons.history_rounded, color: AppTheme.sub(context), size: 22),
-                const SizedBox(width: 8),
-                Text('Son kullanılanlar', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-              ],
-            ),
-          ),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.82,
-            children: [
-              for (final l in _recent)
-                for (final t in all.where((e) => e.label == l).take(1))
-                  _tile(_cats.firstWhere((c) => c.id == _catOf(t.label)), t),
-            ],
           ),
         ],
         if (byCat.isEmpty)
