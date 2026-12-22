@@ -1151,14 +1151,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           const SizedBox(height: 10),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
-            // Android'in esnetme efekti paneldeki yazilari oynatiyordu: kapali.
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                child: RepaintBoundary(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
-              ),
-            ),
+            child: SingleChildScrollView(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
           ),
         ],
       ),
@@ -1412,7 +1405,17 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ),
         ],
         if (!isTape) _advToggle(),
-        if (_adv && !isTape) ...[
+        // Ayrintilar yumusakca acilip kapanir.
+        AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !(_adv && !isTape)
+              ? const SizedBox(width: double.infinity)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
           _optRow(isPen),
           if (isPen) ...[
             Row(
@@ -1504,7 +1507,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ],
           const SizedBox(height: 10),
           _barRow(),
-        ],
+                  ],
+                ),
+        ),
       ],
     );
   }

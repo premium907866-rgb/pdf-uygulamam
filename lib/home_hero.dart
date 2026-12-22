@@ -947,6 +947,7 @@ class _HomeDashState extends State<HomeDash> {
         await _loadCols();
       },
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
         children: [
           Material(

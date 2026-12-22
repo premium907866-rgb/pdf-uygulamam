@@ -1369,6 +1369,7 @@ class _FilesScreenState extends State<FilesScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
           children: [
             if (_sel)
