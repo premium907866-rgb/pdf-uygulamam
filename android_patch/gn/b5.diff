@@ -1,0 +1,411 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 5e13d57..5b159a7 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -3144,11 +3144,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     }
+   }
+ 
+-  bool _selHit = false;
+-  int _selPtrs = 0;
+-  Offset? _selDown;
+-  int _selMs = 0;
+-
+   Rect _selRect(Rect r, Size s) => Rect.fromLTRB(
+         r.left * s.width,
+         r.top * s.height,
+@@ -3156,159 +3151,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+         r.bottom * s.height,
+       );
+ 
+-  void _selectAt(int pn, Offset p, Size size) {
+-    final list = _items[pn];
+-    if (list == null || list.isEmpty) return;
+-    final rad = 0.022 * size.width;
+-    for (var i = list.length - 1; i >= 0; i--) {
+-      final it = list[i];
+-      var hit = false;
+-      if (it is _BStroke) {
+-        hit = _hit(it, p, size, math.max(rad, it.widthFrac * size.width / 2));
+-      } else if (it is _BText) {
+-        hit = _selRect(it.rect, size).inflate(rad * 0.5).contains(p);
+-      } else if (it is _BRedact) {
+-        hit = _selRect(it.rect, size).contains(p);
+-      }
+-      if (hit) {
+-        _selHit = true;
+-        _editItem(pn, it);
+-        return;
+-      }
+-    }
+-  }
+-
+-  Future<void> _editItem(int pn, _Item it) async {
+-    HapticFeedback.selectionClick();
+-    String label = 'Çizgi';
+-    if (it is _BText) {
+-      label = 'Not';
+-    } else if (it is _BRedact) {
+-      label = 'Karartma';
+-    } else if (it is _BStroke) {
+-      if (it.kind == 1) label = 'Vurgu';
+-      if (it.kind == 2) label = 'Alt çizgi';
+-    }
+-    final isText = it is _BText;
+-    final isRedact = it is _BRedact;
+-    final Object? act = await showModalBottomSheet<Object>(
+-      context: context,
+-      showDragHandle: true,
+-      shape: const RoundedRectangleBorder(
+-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+-      ),
+-      builder: (ctx) => SafeArea(
+-        child: Padding(
+-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+-          child: Column(
+-            mainAxisSize: MainAxisSize.min,
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: [
+-              Text(
+-                label,
+-                style: Theme.of(ctx)
+-                    .textTheme
+-                    .titleMedium
+-                    ?.copyWith(fontWeight: FontWeight.w600),
+-              ),
+-              const SizedBox(height: 14),
+-              if (!isRedact)
+-                Wrap(
+-                  spacing: 12,
+-                  runSpacing: 12,
+-                  children: [
+-                    for (final c in _palette)
+-                      GestureDetector(
+-                        onTap: () => Navigator.pop(ctx, c),
+-                        child: Container(
+-                          width: 36,
+-                          height: 36,
+-                          decoration: BoxDecoration(
+-                            color: c,
+-                            shape: BoxShape.circle,
+-                            border: Border.all(color: Colors.black12),
+-                          ),
+-                        ),
+-                      ),
+-                  ],
+-                ),
+-              const SizedBox(height: 16),
+-              Row(
+-                children: [
+-                  if (isText)
+-                    Expanded(
+-                      child: OutlinedButton.icon(
+-                        onPressed: () => Navigator.pop(ctx, 'edit'),
+-                        icon: const Icon(Icons.edit_outlined),
+-                        label: const Text('Düzenle'),
+-                      ),
+-                    ),
+-                  if (isText) const SizedBox(width: 10),
+-                  Expanded(
+-                    child: FilledButton.tonalIcon(
+-                      onPressed: () => Navigator.pop(ctx, 'del'),
+-                      icon: const Icon(Icons.delete_outline),
+-                      label: const Text('Sil'),
+-                    ),
+-                  ),
+-                ],
+-              ),
+-            ],
+-          ),
+-        ),
+-      ),
+-    );
+-    if (act == null || !mounted) return;
+-    final list = _items[pn];
+-    if (list == null) return;
+-    final idx = list.indexOf(it);
+-    if (idx < 0) return;
+-    if (act == 'del') {
+-      _pushHist();
+-      setState(() {
+-        list.removeAt(idx);
+-        _ver++;
+-      });
+-      _tick.value++;
+-      return;
+-    }
+-    if (act == 'edit') {
+-      final cur = list[idx];
+-      if (cur is! _BText) return;
+-      final t = await _askText('Notu düzenle', 'Metin', initial: cur.text);
+-      if (t == null || t.trim().isEmpty || !mounted) return;
+-      final l2 = _items[pn];
+-      if (l2 == null) return;
+-      final i2 = l2.indexOf(cur);
+-      if (i2 < 0) return;
+-      final _Item nt = _BText(cur.rect, t.trim(), cur.color, cur.fs, cur.cover, cur.font);
+-      _pushHist();
+-      setState(() {
+-        l2[i2] = nt;
+-        _ver++;
+-      });
+-      _tick.value++;
+-      return;
+-    }
+-    if (act is Color) {
+-      final cur = list[idx];
+-      _Item? made;
+-      if (cur is _BStroke) {
+-        made = _BStroke(cur.pts, act.withValues(alpha: cur.color.a), cur.widthFrac, cur.kind)..pen = cur.pen..opt = cur.opt..sh = cur.sh..fill = cur.fill..rev = cur.rev;
+-      } else if (cur is _BText) {
+-        made = _BText(cur.rect, cur.text, act, cur.fs, cur.cover, cur.font);
+-      }
+-      if (made == null) return;
+-      final _Item nw = made;
+-      _pushHist();
+-      setState(() {
+-        list[idx] = nw;
+-        _ver++;
+-      });
+-      _tick.value++;
+-    }
+-  }
+-
+   List<Widget> _pageOverlays(BuildContext context, Rect pageRect, PdfPage page) {
+     final pn = page.pageNumber;
+     _pageSz[pn] = Size(page.width, page.height);
+@@ -3355,31 +3197,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 if (_aux == 1 && _sel.isNotEmpty && _selPage == pn) _floatBar(pn, size),
+               ],
+             );
+-            if (!_drawing) {
+-              return Listener(
+-                behavior: HitTestBehavior.translucent,
+-                onPointerDown: (e) {
+-                  _selPtrs++;
+-                  _selDown = _selPtrs == 1 ? e.localPosition : null;
+-                  _selMs = e.timeStamp.inMilliseconds;
+-                },
+-                onPointerUp: (e) {
+-                  final d = _selDown;
+-                  _selPtrs = _selPtrs > 0 ? _selPtrs - 1 : 0;
+-                  if (d != null &&
+-                      (e.localPosition - d).distance < 10 &&
+-                      e.timeStamp.inMilliseconds - _selMs < 250) {
+-                    _selectAt(pn, e.localPosition, size);
+-                  }
+-                  _selDown = null;
+-                },
+-                onPointerCancel: (_) {
+-                  _selPtrs = 0;
+-                  _selDown = null;
+-                },
+-                child: IgnorePointer(child: ink),
+-              );
+-            }
++            if (!_drawing) return IgnorePointer(child: ink);
+             return Listener(
+               behavior: HitTestBehavior.opaque,
+               onPointerDown: (e) => _pDown(e, pn, size),
+@@ -5078,6 +4896,29 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     return it;
+   }
+ 
++  Future<void> _editSelText() async {
++    if (_sel.length != 1) return;
++    final cur = _sel.first;
++    if (cur is! _BText) return;
++    final pn = _selPage;
++    final t = await _askText('Notu düzenle', 'Metin', initial: cur.text);
++    if (t == null || t.trim().isEmpty || !mounted) return;
++    final list = _items[pn];
++    if (list == null) return;
++    final i = list.indexOf(cur);
++    if (i < 0) return;
++    final _Item next = _BText(cur.rect, t.trim(), cur.color, cur.fs, cur.cover, cur.font);
++    _pushHist();
++    setState(() {
++      list[i] = next;
++      _sel
++        ..clear()
++        ..add(next);
++      _ver++;
++    });
++    _tick.value++;
++  }
++
+   void _selMore() {
+     showModalBottomSheet<void>(
+       context: context,
+@@ -5085,6 +4926,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+         child: Column(
+           mainAxisSize: MainAxisSize.min,
+           children: [
++            if (_sel.length == 1 && _sel.first is _BText)
++              ListTile(
++                leading: const Icon(Icons.edit_outlined),
++                title: const Text('Düzenle'),
++                onTap: () {
++                  Navigator.pop(ctx);
++                  _editSelText();
++                },
++              ),
+             ListTile(
+               leading: const Icon(Icons.flip_to_front),
+               title: const Text('Öne getir'),
+@@ -5935,10 +5785,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                     }
+                     _tapMax = 0;
+                   }
+-                  final selHit = _selHit;
+-                  _selHit = false;
+                   if (!_drawing &&
+-                      !selHit &&
+                       !PostItHub.busy &&
+                       d != null &&
+                       (e.position - d).distance < 12 &&
+diff --git a/lib/doc_editor.dart b/lib/doc_editor.dart
+index 7c07e5f..7d888e1 100644
+--- a/lib/doc_editor.dart
++++ b/lib/doc_editor.dart
+@@ -139,7 +139,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                     ),
+             ),
+             PopupMenuButton<String>(
+-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
++              popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+               icon: const Icon(Icons.more_vert, size: 20),
+               onSelected: (v) => setState(() {
+                 if (v == 'up' && i > 0) {
+diff --git a/lib/doc_pro.dart b/lib/doc_pro.dart
+index cdbe903..6530048 100644
+--- a/lib/doc_pro.dart
++++ b/lib/doc_pro.dart
+@@ -483,7 +483,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+           children: [
+             Expanded(child: content),
+             PopupMenuButton<String>(
+-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
++              popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+               icon: const Icon(Icons.more_vert, size: 20),
+               onSelected: (v) => setState(() {
+                 if (v == 'up' && i > 0) {
+diff --git a/lib/files_screen.dart b/lib/files_screen.dart
+index ce50c0a..a8c6f0d 100644
+--- a/lib/files_screen.dart
++++ b/lib/files_screen.dart
+@@ -139,6 +139,7 @@ class DocumentRow extends StatelessWidget {
+             if (fav) const Icon(Icons.star_rounded, color: AppTheme.amber, size: 20),
+             if (menuItems != null)
+               PopupMenuButton<String>(
++                popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                 padding: EdgeInsets.zero,
+                 icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
+                 onSelected: (v) => onMenu?.call(v),
+@@ -202,6 +203,7 @@ class _FolderRowState extends State<FolderRow> {
+               ),
+             ),
+             PopupMenuButton<String>(
++              popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+               key: _mk,
+               padding: EdgeInsets.zero,
+               icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
+@@ -1308,6 +1310,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                   width: 28,
+                   height: 28,
+                   child: PopupMenuButton<String>(
++                    popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                     padding: EdgeInsets.zero,
+                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 20),
+                     onSelected: (v) => _menu(d, v),
+@@ -1413,6 +1416,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                   ),
+                 ),
+                 PopupMenuButton<String>(
++                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                   tooltip: 'Oluştur',
+                   padding: EdgeInsets.zero,
+                   icon: _roundBtn(Icons.create_new_folder_outlined, AppTheme.accent(context)),
+@@ -1444,6 +1448,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                   ],
+                 ),
+                 PopupMenuButton<String>(
++                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                   padding: EdgeInsets.zero,
+                   icon: _roundBtn(Icons.more_horiz_rounded, txt),
+                   onSelected: (v) {
+@@ -1495,6 +1500,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                 hintText: 'Dosya, klasör veya içerikte ara...',
+                 prefixIcon: const Icon(Icons.search_rounded),
+                 suffixIcon: PopupMenuButton<String>(
++                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                   tooltip: 'Sırala',
+                   icon: Icon(Icons.tune_rounded, color: AppTheme.text(context)),
+                   onSelected: (v) => setState(() => _sort = v),
+@@ -1574,6 +1580,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                                             ),
+                                           ),
+                                           PopupMenuButton<String>(
++                                            popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                                             padding: EdgeInsets.zero,
+                                             icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 20),
+                                             onSelected: (v) {
+diff --git a/lib/home_hero.dart b/lib/home_hero.dart
+index 3768385..391763b 100644
+--- a/lib/home_hero.dart
++++ b/lib/home_hero.dart
+@@ -623,6 +623,7 @@ class _HomeDashState extends State<HomeDash> {
+                       width: 28,
+                       height: 28,
+                       child: PopupMenuButton<String>(
++                        popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                         padding: EdgeInsets.zero,
+                         icon: Container(
+                           width: 24,
+@@ -897,6 +898,7 @@ class _HomeDashState extends State<HomeDash> {
+                     ),
+                   ),
+                   PopupMenuButton<String>(
++                    popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                     padding: EdgeInsets.zero,
+                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
+                     onSelected: (v) => _recentAction(v, r),
+diff --git a/lib/home_page.dart b/lib/home_page.dart
+index 16d110b..80544d2 100644
+--- a/lib/home_page.dart
++++ b/lib/home_page.dart
+@@ -725,7 +725,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+         subtitle: Text(kb),
+         onTap: () => _openInfo(info),
+         trailing: PopupMenuButton<String>(
+-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
++          popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+           onSelected: (action) async {
+             if (action == 'share') {
+               final bytes = await info.file.readAsBytes();
+diff --git a/lib/slide_editor.dart b/lib/slide_editor.dart
+index 7b17947..d3abb51 100644
+--- a/lib/slide_editor.dart
++++ b/lib/slide_editor.dart
+@@ -463,7 +463,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                     _tb(Icons.title, 'Metin', _addText),
+                     _tb(Icons.image_outlined, 'Resim', _addImage),
+                     PopupMenuButton<int>(
+-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
++                      popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                       tooltip: 'Şekil',
+                       onSelected: _addShape,
+                       itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('Dikdörtgen')), PopupMenuItem(value: 1, child: Text('Daire / elips'))],
+diff --git a/lib/tool_studio.dart b/lib/tool_studio.dart
+index b028ac0..e668f35 100644
+--- a/lib/tool_studio.dart
++++ b/lib/tool_studio.dart
+@@ -1147,7 +1147,7 @@ class _StudioFilesState extends State<StudioFilesScreen> {
+                                   ),
+                                 ),
+                                 PopupMenuButton<String>(
+-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
++                                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
+                                   icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context)),
+                                   onSelected: (v) {
+                                     if (v == 'open') _open(_files[i]);
