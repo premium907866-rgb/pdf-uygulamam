@@ -3944,7 +3944,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!mounted || prev == _page.value) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(persist: false, 
+        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), 
           content: Text('Sayfa $prev konumundan geldin'),
           action: SnackBarAction(label: 'Geri dön', onPressed: () => _go(prev)),
         ),
@@ -5391,7 +5391,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Cetvel':
         setState(() => _ruler = !_ruler);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(persist: false, content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
+          SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
         );
         break;
       case 'Fosforlu Kalem':
@@ -5473,7 +5473,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         } else if (n.startsWith('Yumusatma:')) {
           setState(() => _smoothPasses = int.tryParse(n.substring(10)) ?? 2);
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('$n yakında.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$n yakında.')));
         }
     }
   }

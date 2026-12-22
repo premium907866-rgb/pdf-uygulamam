@@ -59,7 +59,7 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Sayfa açılamadı: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa açılamadı: $e')));
       }
     }
   }
@@ -137,7 +137,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Eklenemedi: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')));
     }
   }
 

@@ -88,7 +88,7 @@ class NewDocs {
       await OpenHandler.open(context, f.path, name);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Oluşturulamadı: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Oluşturulamadı: $e')));
       }
     }
   }

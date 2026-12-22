@@ -102,7 +102,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
 
   void _deletePageAt(int index) {
     if (_pages.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, content: Text('Son sayfa silinemez.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Son sayfa silinemez.')));
       return;
     }
     setState(() { _pages.removeAt(index); });
@@ -196,7 +196,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Kaydetme hatası: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydetme hatası: $e')));
     }
   }
 
@@ -385,7 +385,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
 
   void _msg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
   }
 
   Future<T?> _busy<T>(String message, Future<T> Function() job) async {

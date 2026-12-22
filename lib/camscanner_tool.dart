@@ -184,7 +184,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
     if (mounted) {
       setState(() => _filtering = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(persist: false, content: Text('Seçilen filtre tüm sayfalara uygulandı.')),
+        const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Seçilen filtre tüm sayfalara uygulandı.')),
       );
     }
   }
@@ -192,7 +192,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
   void _deleteCurrentPage() {
     if (_pages.length <= 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(persist: false, content: Text('Son sayfa silinemez.')),
+        const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Son sayfa silinemez.')),
       );
       return;
     }
@@ -227,7 +227,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(persist: false, content: Text('PDF oluşturma hatası: $e')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('PDF oluşturma hatası: $e')),
       );
     }
   }
@@ -407,7 +407,7 @@ class CamScannerSection extends StatefulWidget {
 class _CamScannerSectionState extends State<CamScannerSection> {
   void _msg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
   }
 
   Future<T?> _busy<T>(String message, Future<T> Function() job) async {

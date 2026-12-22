@@ -11,10 +11,11 @@ class RecentEntry {
   final String name;
   final int ms; // en son acilma zamani
   final int size;
-  RecentEntry(this.path, this.name, this.ms, this.size);
+  final String? lib; // Dosyalar'daki kopyanin yolu
+  RecentEntry(this.path, this.name, this.ms, this.size, {this.lib});
 
   Map<String, dynamic> toJson() =>
-      {'path': path, 'name': name, 'ms': ms, 'size': size};
+      {'path': path, 'name': name, 'ms': ms, 'size': size, 'lib': lib};
 
   static RecentEntry? fromJson(Object? o) {
     if (o is! Map) return null;
@@ -23,7 +24,8 @@ class RecentEntry {
     if (p is! String || n is! String) return null;
     final ms = o['ms'];
     final sz = o['size'];
-    return RecentEntry(p, n, ms is int ? ms : 0, sz is int ? sz : 0);
+    final l = o['lib'];
+    return RecentEntry(p, n, ms is int ? ms : 0, sz is int ? sz : 0, lib: l is String ? l : null);
   }
 }
 
@@ -185,17 +187,159 @@ class RecentStore {
     } catch (_) {}
   }
 
+  static const List<String> knownExt = ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'txt'];
+
+  // Uzantisi olmayan / yanlis olan dosyanin turunu icerigine bakarak bulur (Drive dosyalari).
+  static String fixBytes(String name, List<int> b) {
+    final dot = name.lastIndexOf('.');
+    final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+    if (knownExt.contains(ext) || b.length < 4) return name;
+    if (b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46) return '$name.pdf';
+    if (b[0] == 0x50 && b[1] == 0x4B) {
+      final s = latin1.decode(b);
+      if (s.contains('word/document.xml')) return '$name.docx';
+      if (s.contains('xl/workbook.xml')) return '$name.xlsx';
+      if (s.contains('ppt/presentation.xml')) return '$name.pptx';
+    }
+    return name;
+  }
+
+  static Future<String> fixName(File f, String name) async {
+    final dot = name.lastIndexOf('.');
+    final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+    if (knownExt.contains(ext)) return name;
+    try {
+      final head = <int>[];
+      await for (final c in f.openRead(0, 4)) {
+        head.addAll(c);
+      }
+      if (head.length < 4) return name;
+      if (head[0] == 0x25) return fixBytes(name, head);
+      if (head[0] == 0x50 && await f.length() < 40 * 1024 * 1024) {
+        return fixBytes(name, await f.readAsBytes());
+      }
+    } catch (_) {}
+    return name;
+  }
+
+  // Ayni adli dosyanin uzerine yazmadan yeni bir yol verir.
+  static Future<File> _unique(String dir, String name) async {
+    final n = _safe(name);
+    final dot = n.lastIndexOf('.');
+    final base = dot > 0 ? n.substring(0, dot) : n;
+    final ext = dot > 0 ? n.substring(dot) : '';
+    var f = File('$dir/$n');
+    var i = 2;
+    while (await f.exists()) {
+      f = File('$dir/$base ($i)$ext');
+      i++;
+    }
+    return f;
+  }
+
+  // Yuklenen dosyayi Dosyalar'a koyar (acmaz, son kullanilanlara eklemez).
+  static Future<File> importToLibrary(PlatformFile f) async {
+    final path = f.path;
+    File src;
+    var temp = false;
+    if (path != null && path.isNotEmpty && await File(path).exists()) {
+      src = File(path);
+    } else {
+      src = await materialize(f, (_) {});
+      temp = true;
+    }
+    final name = await fixName(src, f.name);
+    final lib = await PdfService.getSavedPdfsDir();
+    final dst = await _unique(lib.path, name);
+    await src.copy(dst.path);
+    if (temp) {
+      try {
+        await src.delete();
+      } catch (_) {}
+    }
+    return dst;
+  }
+
+  // Disaridan acilip duzenlenen dosyalarin guncel halini Dosyalar'a yazar.
+  static Future<void> syncEdited() async {
+    try {
+      final list = await _read();
+      final rdir = (await _dir()).path;
+      var changed = false;
+      for (var i = 0; i < list.length; i++) {
+        final e = list[i];
+        if (!e.path.startsWith(rdir)) continue;
+        final f = File(e.path);
+        if (!await f.exists()) continue;
+        final st = await f.stat();
+        if (st.modified.millisecondsSinceEpoch <= e.ms + 2000) continue;
+        final old = e.lib;
+        final dst = old != null && await File(old).exists()
+            ? File(old)
+            : await _unique((await PdfService.getSavedPdfsDir()).path, e.name);
+        await f.copy(dst.path);
+        list[i] = RecentEntry(e.path, e.name, DateTime.now().millisecondsSinceEpoch, st.size, lib: dst.path);
+        changed = true;
+      }
+      if (changed) await _write(list);
+    } catch (_) {}
+  }
+
+  // Son kullanilanlardaki dosyayi Dosyalar'a kopyalar.
+  static Future<void> addToLibrary(RecentEntry r) async {
+    final lib = (await PdfService.getSavedPdfsDir()).path;
+    if (r.path.startsWith(lib)) return;
+    final old = r.lib;
+    final dst = old != null && await File(old).exists() ? File(old) : await _unique(lib, r.name);
+    await File(r.path).copy(dst.path);
+    final list = await _read();
+    final i = list.indexWhere((e) => e.path == r.path);
+    if (i >= 0) {
+      list[i] = RecentEntry(r.path, r.name, DateTime.now().millisecondsSinceEpoch, list[i].size, lib: dst.path);
+      await _write(list);
+    }
+  }
+
+  // Dosyanin ve varsa Dosyalar'daki kopyasinin adini degistirir.
+  static Future<void> rename(RecentEntry r, String newName) async {
+    var n = newName.trim();
+    if (n.isEmpty) return;
+    final dot = r.name.lastIndexOf('.');
+    final ext = dot > 0 ? r.name.substring(dot) : '';
+    if (ext.isNotEmpty && !n.toLowerCase().endsWith(ext.toLowerCase())) n = '$n$ext';
+    final f = File(r.path);
+    final dst = await _unique(f.parent.path, n);
+    await f.rename(dst.path);
+    var lib = r.lib;
+    if (lib != null && lib != r.path && await File(lib).exists()) {
+      final ld = await _unique(File(lib).parent.path, n);
+      await File(lib).rename(ld.path);
+      lib = ld.path;
+    }
+    final list = await _read();
+    final i = list.indexWhere((e) => e.path == r.path);
+    if (i >= 0) {
+      list[i] = RecentEntry(dst.path, _safe(n), list[i].ms, list[i].size, lib: lib);
+      await _write(list);
+    }
+  }
+
   // Acilan dosyayi listenin basina yazar.
   static Future<void> add(String path, String name) async {
     try {
       final file = File(path);
       if (!await file.exists()) return;
+      await syncEdited();
       final st = await file.stat();
       final list = await _read();
+      String? lib;
+      for (final e in list) {
+        if (e.path == path) lib = e.lib;
+      }
       list.removeWhere((e) => e.path == path);
       list.insert(
         0,
-        RecentEntry(path, name, DateTime.now().millisecondsSinceEpoch, st.size),
+        RecentEntry(path, name, DateTime.now().millisecondsSinceEpoch, st.size, lib: lib),
       );
       final rdir = (await _dir()).path;
       while (list.length > maxCount) {

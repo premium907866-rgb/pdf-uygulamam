@@ -110,7 +110,7 @@ class PdfService {
     m.showSnackBar(
       SnackBar(
         persist: false,
-        duration: const Duration(seconds: 4),
+        duration: const Duration(milliseconds: 2500),
         content: Row(
           children: [
             Expanded(
@@ -177,11 +177,11 @@ class PdfService {
     try {
       final renamed = await renameSavedPdf(file, n);
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(persist: false, content: Text('Yeni ad: ${renamed.path.split('/').last}')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Yeni ad: ${renamed.path.split('/').last}')),
       );
     } catch (e) {
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(persist: false, content: Text('Ad değiştirilemedi: $e')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Ad değiştirilemedi: $e')),
       );
     }
   }
@@ -911,7 +911,7 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
           onPressed: () async {
             if (_controller.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(persist: false, content: Text('Lütfen önce imza çizin.')),
+                const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Lütfen önce imza çizin.')),
               );
               return;
             }

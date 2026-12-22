@@ -16,6 +16,7 @@ import 'page_add.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
 import 'trash_screen.dart';
+import 'recent_store.dart';
 
 class _Doc {
   final File file;
@@ -563,6 +564,7 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Future<void> _load() async {
     try {
+      await RecentStore.syncEdited();
       final favs = <String>{};
       try {
         final ff = await _favFile();
@@ -607,7 +609,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _snack(String t) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
   }
 
   String _parentOf(String rel) {
@@ -688,15 +690,8 @@ class _FilesScreenState extends State<FilesScreen> {
         allowedExtensions: ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'txt'],
       );
       if (picked == null) return;
-      final bytes = await picked.readAsBytes();
-      final r = _root ?? await PdfService.getSavedPdfsDir();
-      if (picked.name.toLowerCase().endsWith('.pdf')) {
-        final saved = await PdfService.saveBytesToLibrary(bytes, picked.name);
-        if (_folder != null) await _moveFile(saved, _folder!);
-      } else {
-        final dir = _folder == null ? r.path : '${r.path}/$_folder';
-        await File('$dir/${picked.name}').writeAsBytes(bytes);
-      }
+      final f = await RecentStore.importToLibrary(picked);
+      if (_folder != null) await _moveFile(f, _folder!);
       await _load();
       if (!mounted) return;
       _snack('${picked.name} kütüphaneye eklendi.');
@@ -1117,11 +1112,11 @@ class _FilesScreenState extends State<FilesScreen> {
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
+            _chip('Tümü', Icons.grid_view_rounded, _filter == 'Tümü', () => _setChip('Tümü', 0)),
             _chip(_selMode ? 'Bitti' : 'Seç', Icons.check_circle_outline_rounded, _selMode, () => setState(() {
                   _selMode = !_selMode;
                   if (!_selMode) _selSet.clear();
                 })),
-            _chip('Tümü', Icons.grid_view_rounded, _filter == 'Tümü', () => _setChip('Tümü', 0)),
             _chip('PDF', Icons.picture_as_pdf_outlined, _filter == 'PDF', () => _setChip('PDF', 1)),
             _chip('Defterler', Icons.menu_book_outlined, _filter == 'Defter', () => _setChip('Defter', 1)),
             _chip('Word', Icons.description_outlined, _filter == 'Word', () => _setChip('Word', 1)),
@@ -1482,11 +1477,6 @@ class _FilesScreenState extends State<FilesScreen> {
                         checked: _sort == o,
                         child: Text(o == 'Yeni' ? 'Tarih (en yeni)' : (o == 'Eski' ? 'Tarih (en eski)' : (o == 'Ad' ? 'Ad' : (o == 'Boyut' ? 'Boyut' : 'Tür')))),
                       ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem<String>(enabled: false, height: 32, child: Text('Filtre', style: TextStyle(fontWeight: FontWeight.w800))),
-                    for (final f in _filters) CheckedPopupMenuItem<String>(value: 'f:$f', checked: _filter == f, child: Text(f)),
-                    CheckedPopupMenuItem<String>(value: 'only:1', checked: _only == 1, child: const Text('Sadece belgeler')),
-                    CheckedPopupMenuItem<String>(value: 'only:2', checked: _only == 2, child: const Text('Sadece klasörler')),
                     const PopupMenuDivider(),
                     CheckedPopupMenuItem<String>(value: 'favtop', checked: _favTop, child: const Text('Favoriler üstte')),
                     PopupMenuItem(value: 'view', child: Text(_grid ? 'Liste görünümü' : 'Izgara görünümü')),

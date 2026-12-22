@@ -106,7 +106,7 @@ class PdfToImages {
     if (!context.mounted) return;
     Navigator.of(context).pop();
     if (err != null || files.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Resim oluşturulamadı${err == null ? '' : ': $err'}')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Resim oluşturulamadı${err == null ? '' : ': $err'}')));
       return;
     }
     await SharePlus.instance.share(ShareParams(files: files, subject: title));

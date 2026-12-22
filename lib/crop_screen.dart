@@ -255,7 +255,7 @@ class _CropScreenState extends State<CropScreen> {
       if (mounted) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(persist: false, content: Text('Hata: $e')));
+            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Hata: $e')));
       }
     }
   }

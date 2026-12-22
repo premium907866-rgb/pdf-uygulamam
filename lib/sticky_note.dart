@@ -261,7 +261,7 @@ class _NoteEditorState extends State<_NoteEditor> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(persist: false, content: Text('Kaydedilemedi: $e')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')),
       );
     }
   }

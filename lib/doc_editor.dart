@@ -42,7 +42,7 @@ class _DocEditorScreenState extends State<DocEditorScreen> {
 
   void _msg(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
   }
 
   List<DBlock> get _model => [for (final b in _blocks) DBlock(b.type, b.c.text, b.img)];

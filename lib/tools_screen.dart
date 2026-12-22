@@ -173,7 +173,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
   void _msg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
   }
 
   Future<T?> _busy<T>(Future<T> Function() job) async {

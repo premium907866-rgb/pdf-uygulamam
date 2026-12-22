@@ -196,7 +196,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(msg)));
   }
 
   Future<Uint8List?> _getFontBytes() async {

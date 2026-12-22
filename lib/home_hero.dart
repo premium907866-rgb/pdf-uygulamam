@@ -167,6 +167,7 @@ class _HomeDashState extends State<HomeDash> {
 
   Future<void> _loadRecent() async {
     try {
+      await RecentStore.syncEdited();
       final r = await RecentStore.load();
       if (mounted) setState(() => _recent = r);
     } catch (_) {}
@@ -227,7 +228,7 @@ class _HomeDashState extends State<HomeDash> {
 
   void _msg(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
   }
 
   Future<void> _pickFile() async {
@@ -236,26 +237,52 @@ class _HomeDashState extends State<HomeDash> {
       allowedExtensions: ['pdf', 'docx', 'xlsx', 'pptx', 'txt'],
     );
     if (picked == null || !mounted) return;
-    final String name = picked.name;
-    final path = picked.path;
-    if (path != null && path.isNotEmpty && await File(path).exists()) {
+    try {
+      final f = await RecentStore.importToLibrary(picked);
       if (!mounted) return;
-      if (name.toLowerCase().endsWith('.pdf')) {
-        final f = await RecentStore.adopt(File(path), name);
-        if (!mounted) return;
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: name, displayFile: f)),
-        );
-      } else {
-        await OpenHandler.open(context, path, name);
-      }
-    } else {
-      final bytes = await picked.readAsBytes();
-      if (!mounted) return;
-      await OpenHandler.openBytes(context, bytes, name);
+      _msg('Dosyalar\'a eklendi: ${f.path.split('/').last}');
+      widget.onDone();
+      widget.onFiles();
+    } catch (e) {
+      _msg('Eklenemedi: $e');
     }
-    widget.onDone();
+  }
+
+  static const List<PopupMenuEntry<String>> _recentItems = [
+    PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
+    PopupMenuItem(value: 'lib', child: Text('Dosyalar\'a ekle')),
+    PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır')),
+  ];
+
+  Future<void> _recentAction(String v, RecentEntry r) async {
+    try {
+      if (v == 'rm') {
+        if (!await _confirmRemove()) return;
+        await RecentStore.remove(r.path);
+      } else if (v == 'lib') {
+        await RecentStore.addToLibrary(r);
+        _msg('Dosyalar\'a eklendi.');
+      } else {
+        final dot = r.name.lastIndexOf('.');
+        final c = TextEditingController(text: dot > 0 ? r.name.substring(0, dot) : r.name);
+        final n = await showDialog<String>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: const Text('Yeniden adlandır'),
+            content: TextField(controller: c, autofocus: true),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d), child: const Text('Vazgeç')),
+              FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Kaydet')),
+            ],
+          ),
+        );
+        if (n == null || n.trim().isEmpty) return;
+        await RecentStore.rename(r, n);
+      }
+      await _loadRecent();
+    } catch (e) {
+      _msg('İşlem yapılamadı: $e');
+    }
   }
 
   Future<void> _openRecent(RecentEntry r) async {
@@ -603,12 +630,8 @@ class _HomeDashState extends State<HomeDash> {
                           decoration: BoxDecoration(color: AppTheme.card(context).withValues(alpha: 0.9), shape: BoxShape.circle),
                           child: Icon(Icons.more_vert_rounded, size: 16, color: AppTheme.text(context)),
                         ),
-                        onSelected: (v) async {
-                          if (!await _confirmRemove()) return;
-                          await RecentStore.remove(r.path);
-                          await _loadRecent();
-                        },
-                        itemBuilder: (_) => const [PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır'))],
+                        onSelected: (v) => _recentAction(v, r),
+                        itemBuilder: (_) => _recentItems,
                       ),
                     ),
                   ),
@@ -876,12 +899,8 @@ class _HomeDashState extends State<HomeDash> {
                   PopupMenuButton<String>(
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
-                    onSelected: (v) async {
-                      if (!await _confirmRemove()) return;
-                      await RecentStore.remove(r.path);
-                      await _loadRecent();
-                    },
-                    itemBuilder: (_) => const [PopupMenuItem(value: 'rm', child: Text('Geçmişten kaldır'))],
+                    onSelected: (v) => _recentAction(v, r),
+                    itemBuilder: (_) => _recentItems,
                   ),
                 ],
               ),

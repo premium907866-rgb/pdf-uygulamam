@@ -239,7 +239,7 @@ class _PaperScreenState extends State<_PaperScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text('Oluşturulamadı: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Oluşturulamadı: $e')));
     }
   }
 

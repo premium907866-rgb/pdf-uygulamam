@@ -34,11 +34,13 @@ class OpenHandler {
   }
 
   static void _msg(BuildContext c, String t) {
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
   }
 
   static Future<void> open(BuildContext context, String path, String name) async {
     try {
+      name = await RecentStore.fixName(File(path), name);
+      if (!context.mounted) return;
       if (name.toLowerCase().endsWith('.pdf')) {
         final adopted = await RecentStore.adopt(File(path), name);
         if (!context.mounted) return;
@@ -87,6 +89,7 @@ class OpenHandler {
     Uint8List bytes,
     String name,
   ) async {
+    name = RecentStore.fixBytes(name, bytes);
     final lower = name.toLowerCase();
     final dot = lower.lastIndexOf('.');
     final ext = dot >= 0 ? lower.substring(dot + 1) : '';

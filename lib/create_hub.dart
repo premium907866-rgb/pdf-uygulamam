@@ -148,7 +148,7 @@ class CreateHub {
   }
 
   static void _msg(BuildContext c, String t) {
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
   }
 
   static Future<void> _finishImages(BuildContext context, List<Uint8List> list) async {
@@ -262,33 +262,18 @@ class CreateHub {
     );
   }
 
+  // Yuklenen dosya once Dosyalar'a gider; acilinca son kullanilanlarda gorunur.
   static Future<void> _openPdf(BuildContext context) async {
     final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
-    if (picked == null || !context.mounted) return;
-    final path = picked.path;
-    File f;
-    if (path != null && path.isNotEmpty && await File(path).exists()) {
-      f = await RecentStore.adopt(File(path), picked.name);
-    } else {
-      f = await RecentStore.materialize(picked, (_) {});
-    }
-    if (!context.mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ProPdfViewerScreen(title: picked.name, displayFile: f)),
-    );
+    if (picked == null) return;
+    final f = await RecentStore.importToLibrary(picked);
+    if (context.mounted) _msg(context, 'Dosyalar\'a eklendi: ${f.path.split('/').last}');
   }
 
   static Future<void> _openDoc(BuildContext context) async {
     final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'docx', 'xlsx', 'pptx', 'txt']);
-    if (picked == null || !context.mounted) return;
-    final path = picked.path;
-    if (path != null && path.isNotEmpty && await File(path).exists()) {
-      await OpenHandler.open(context, path, picked.name);
-    } else {
-      final bytes = await picked.readAsBytes();
-      if (!context.mounted) return;
-      await OpenHandler.openBytes(context, bytes, picked.name);
-    }
+    if (picked == null) return;
+    final f = await RecentStore.importToLibrary(picked);
+    if (context.mounted) _msg(context, 'Dosyalar\'a eklendi: ${f.path.split('/').last}');
   }
 }
