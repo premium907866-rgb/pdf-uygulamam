@@ -49,7 +49,7 @@ class OpenDocs {
   }
 
   // Acik belgeler listesi. Sonuc: ('go', belge) = o belgeye gec, ('close', belge) = su anki belgeyi kapat.
-  static Future<(String, OpenDoc?)?> sheet(BuildContext context, String current) async {
+  static Future<(String, OpenDoc?)?> sheet(BuildContext context, String current, String currentTitle) async {
     final recent = await RecentStore.load();
     if (!context.mounted) return null;
     return showModalBottomSheet<(String, OpenDoc?)>(
@@ -58,7 +58,8 @@ class OpenDocs {
       useSafeArea: true,
       builder: (ctx) => ValueListenableBuilder<List<OpenDoc>>(
         valueListenable: list,
-        builder: (ctx, docs, _) {
+        builder: (ctx, added, _) {
+          final docs = added.any((e) => e.path == current) ? added : [OpenDoc(current, clean(currentTitle)), ...added];
           final open = docs.map((e) => e.path).toSet();
           final more = recent
               .where((e) => !open.contains(e.path) && e.path.toLowerCase().endsWith('.pdf'))

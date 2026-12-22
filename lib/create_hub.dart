@@ -80,7 +80,6 @@ class CreateHub {
               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
               const Divider(height: 8),
               row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Word, Excel, Slayt, Belge yaz', next: true),
-              row('drafts', 'Taslaklarım', Icons.folder_special_outlined),
             ];
           }
           return SafeArea(
@@ -133,8 +132,6 @@ class CreateHub {
           await _openPdf(context);
         case 'slides':
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const SlideEditorScreen()));
-        case 'drafts':
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
         case 'wdoc':
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const DocProScreen()));
         case 'doc':

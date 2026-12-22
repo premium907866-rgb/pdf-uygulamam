@@ -947,16 +947,6 @@ class _HomeDashState extends State<HomeDash> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
         children: [
-          Row(
-            children: [
-              Icon(Icons.menu_book_rounded, color: AppTheme.accent(context), size: 32),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text('Paperline', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: txt)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Material(
             color: AppTheme.fill(context),
             borderRadius: BorderRadius.circular(18),

@@ -1056,7 +1056,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _view = widget.file;
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
     RecentStore.add(widget.file.path, widget.title);
-    OpenDocs.register(widget.file.path, widget.title);
     _controller = PdfViewerController();
     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
@@ -5741,9 +5740,11 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   Future<void> _openDocs() async {
-    final r = await OpenDocs.sheet(context, widget.file.path);
+    final r = await OpenDocs.sheet(context, widget.file.path, widget.title);
     if (r == null || !mounted) return;
     if (r.$1 == 'go' && r.$2 != null) {
+      OpenDocs.register(widget.file.path, widget.title);
+      OpenDocs.register(r.$2!.path, r.$2!.title);
       await _goDoc(r.$2!);
     } else if (r.$1 == 'close') {
       if (_dirty) {

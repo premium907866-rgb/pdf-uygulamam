@@ -180,22 +180,12 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: InkWell(
-              onTap: () => _snack('Giriş yakında eklenecek.'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Misafir Kullanıcı', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
-                  const SizedBox(height: 2),
-                  Text('Giriş yap — cihazlar arası senkron', style: TextStyle(fontSize: 11.5, color: AppTheme.sub(context))),
-                ],
-              ),
-            ),
+            child: Text('Premium Kullanıcı', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
           ),
           const SizedBox(width: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Image.memory(base64Decode(kPremiumBadgeB64.replaceAll(RegExp(r'\s+'), '')), height: 36, fit: BoxFit.contain, gaplessPlayback: true),
+            child: Image.memory(base64Decode(kPremiumBadgeB64.replaceAll(RegExp(r'\s+'), '')), height: 58, fit: BoxFit.contain, gaplessPlayback: true),
           ),
         ],
       ),
