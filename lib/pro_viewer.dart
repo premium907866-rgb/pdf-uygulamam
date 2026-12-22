@@ -316,10 +316,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
   }
 
   Future<void> _handlePageTap(PdfGestureDetails details) async {
-    if (_activeTool == _ProTool.none) {
-      _toggleFs();
-      return;
-    }
+    if (_activeTool == _ProTool.none) return;
     final pIdx = details.pageNumber - 1;
     final pos = details.pagePosition;
 
@@ -715,13 +712,6 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
       await _reloadViewerWith(res.bytes, targetPage: _pageNotifier.value);
       _showSnack('Optimize edildi: $beforeKb KB -> $afterKb KB');
     }
-  }
-
-  void _toggleFs() {
-    setState(() => _fs = !_fs);
-    SystemChrome.setEnabledSystemUIMode(
-      _fs ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
-    );
   }
 
   Future<void> _jumpToPageDialog() async {
