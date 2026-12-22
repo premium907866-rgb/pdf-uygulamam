@@ -1,0 +1,87 @@
+diff --git a/lib/app_theme.dart b/lib/app_theme.dart
+index fb312ae..d4ab1ce 100644
+--- a/lib/app_theme.dart
++++ b/lib/app_theme.dart
+@@ -10,7 +10,7 @@ class IosScrollBehavior extends MaterialScrollBehavior {
+ 
+   @override
+   ScrollPhysics getScrollPhysics(BuildContext context) =>
+-      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
++      const ClampingScrollPhysics();
+ 
+   @override
+   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
+diff --git a/lib/files_screen.dart b/lib/files_screen.dart
+index a8c6f0d..365077b 100644
+--- a/lib/files_screen.dart
++++ b/lib/files_screen.dart
+@@ -1369,6 +1369,7 @@ class _FilesScreenState extends State<FilesScreen> {
+       body: RefreshIndicator(
+         onRefresh: _load,
+         child: ListView(
++          physics: const AlwaysScrollableScrollPhysics(),
+           padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+           children: [
+             if (_sel)
+diff --git a/lib/home_hero.dart b/lib/home_hero.dart
+index 391763b..6486656 100644
+--- a/lib/home_hero.dart
++++ b/lib/home_hero.dart
+@@ -947,6 +947,7 @@ class _HomeDashState extends State<HomeDash> {
+         await _loadCols();
+       },
+       child: ListView(
++        physics: const AlwaysScrollableScrollPhysics(),
+         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+         children: [
+           Material(
+diff --git a/lib/pdf_pen_toolbar.dart b/lib/pdf_pen_toolbar.dart
+index 2a94f21..b856970 100644
+--- a/lib/pdf_pen_toolbar.dart
++++ b/lib/pdf_pen_toolbar.dart
+@@ -1151,14 +1151,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+           const SizedBox(height: 10),
+           ConstrainedBox(
+             constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
+-            // Android'in esnetme efekti paneldeki yazilari oynatiyordu: kapali.
+-            child: ScrollConfiguration(
+-              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+-              child: SingleChildScrollView(
+-                physics: const ClampingScrollPhysics(),
+-                child: RepaintBoundary(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
+-              ),
+-            ),
++            child: SingleChildScrollView(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
+           ),
+         ],
+       ),
+@@ -1412,7 +1405,17 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+           ),
+         ],
+         if (!isTape) _advToggle(),
+-        if (_adv && !isTape) ...[
++        // Ayrintilar yumusakca acilip kapanir.
++        AnimatedSize(
++          duration: const Duration(milliseconds: 240),
++          curve: Curves.easeOutCubic,
++          alignment: Alignment.topCenter,
++          child: !(_adv && !isTape)
++              ? const SizedBox(width: double.infinity)
++              : Column(
++                  mainAxisSize: MainAxisSize.min,
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
+           _optRow(isPen),
+           if (isPen) ...[
+             Row(
+@@ -1504,7 +1507,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+           ],
+           const SizedBox(height: 10),
+           _barRow(),
+-        ],
++                  ],
++                ),
++        ),
+       ],
+     );
+   }
