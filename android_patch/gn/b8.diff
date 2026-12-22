@@ -1,0 +1,705 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index c21630f..37d5ade 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -935,7 +935,6 @@ class BigPdfViewerScreen extends StatefulWidget {
+ }
+ 
+ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+-  static const double _thumbExtent = 72;
+   static const List<double> _penW = [0.0022, 0.0035, 0.006];
+   static const List<double> _hlW = [0.02, 0.03, 0.045];
+   static const List<double> _lineW = [0.0025, 0.004, 0.0065];
+@@ -960,15 +959,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   bool _searchOpen = false;
+   bool _searched = false;
+   String _lastQ = '';
+-  final ScrollController _strip = ScrollController();
+   final ValueNotifier<int> _page = ValueNotifier<int>(1);
+   final ValueNotifier<int> _total = ValueNotifier<int>(0);
+   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+   late final PostItController _postits = PostItController(widget.file.path)..load();
+-  final ValueNotifier<bool> _scrolling = ValueNotifier<bool>(false);
+-  Timer? _idleTimer;
+-  bool _scrollQueued = false;
+-  bool _showStrip = false;
+   bool _fs = false;
+   Offset? _down;
+   int _downMs = 0;
+@@ -1034,15 +1028,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   int _tapStart = 0;
+   int _tapMax = 0;
+   double _tapMove = 0;
+-  bool _zoomOn = false;
+-  bool _hideInk = false;
+   bool _snapHl = true;
+   Offset? _eRing;
+   double _eRingR = 0;
+-  final Set<_Item> _locked = Set<_Item>.identity();
+-  double _zx = 0.0;
+-  double _zy = 0.03;
+-  double _zoomZ = 3.0;
+ 
+   VelocityTracker? _vt;
+   int _fb = 1;
+@@ -1074,9 +1062,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     _searcher.dispose();
+     _q.dispose();
+     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+-    _idleTimer?.cancel();
+-    _scrolling.dispose();
+-    _strip.dispose();
+     _page.dispose();
+     _total.dispose();
+     if (_editingInk && _preEdit != null) {
+@@ -1202,7 +1187,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   Timer? _saveT;
+ 
+   void _syncPage() {
+-    _noteScroll();
+     _saveT?.cancel();
+     _saveT = Timer(const Duration(milliseconds: 700), () {
+       if (mounted) ResumeStore.saveFrom(widget.file.path, _controller);
+@@ -1217,29 +1201,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     } catch (_) {}
+   }
+ 
+-  // Kaydirma sirasinda alt serit onizlemeleri cizilmez (ana sayfalara oncelik).
+-  void _noteScroll() {
+-    if (!_showStrip) return;
+-    if (!_scrolling.value && !_scrollQueued) {
+-      _scrollQueued = true;
+-      WidgetsBinding.instance.addPostFrameCallback((_) {
+-        _scrollQueued = false;
+-        if (mounted) _scrolling.value = true;
+-      });
+-    }
+-    _idleTimer?.cancel();
+-    _idleTimer = Timer(const Duration(milliseconds: 250), () {
+-      if (mounted) _scrolling.value = false;
+-    });
+-  }
+-
+   void _setPage(int p) {
+     _page.value = p;
+-    if (_showStrip && _strip.hasClients) {
+-      final target = ((p - 1) * _thumbExtent - 100)
+-          .clamp(0.0, _strip.position.maxScrollExtent);
+-      _strip.jumpTo(target);
+-    }
+   }
+ 
+   void _notesSheet() {
+@@ -1652,18 +1615,35 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     return Align(
+       alignment: Alignment.topRight,
+       child: Padding(
+-        padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 8, right: 10),
+-        child: ClipOval(
+-          child: BackdropFilter(
+-            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+-            child: Material(
+-              color: Colors.black.withValues(alpha: 0.28),
+-              shape: CircleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.35))),
+-              child: IconButton(
+-                tooltip: 'Menü',
+-                color: Colors.white,
+-                icon: const Icon(Icons.more_horiz_rounded),
+-                onPressed: _docMenu,
++        padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 4, right: 6),
++        child: Semantics(
++          button: true,
++          label: 'Menü',
++          child: GestureDetector(
++            behavior: HitTestBehavior.opaque,
++            onTap: _docMenu,
++            child: Padding(
++              padding: const EdgeInsets.all(6),
++              child: DecoratedBox(
++                decoration: const BoxDecoration(
++                  shape: BoxShape.circle,
++                  boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 10, offset: Offset(0, 2))],
++                ),
++                child: ClipOval(
++                  child: BackdropFilter(
++                    filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
++                    child: Container(
++                      width: 36,
++                      height: 36,
++                      decoration: BoxDecoration(
++                        shape: BoxShape.circle,
++                        color: Colors.white.withValues(alpha: 0.55),
++                        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
++                      ),
++                      child: Icon(Icons.more_horiz_rounded, size: 20, color: Colors.black.withValues(alpha: 0.72)),
++                    ),
++                  ),
++                ),
+               ),
+             ),
+           ),
+@@ -2698,7 +2678,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     final box = Rect.fromLTRB(minX - 0.01, minY - 0.01, maxX + 0.01, maxY + 0.01);
+     bool hits(_Item it) {
+       if (it is! _BStroke) return false;
+-      if (_locked.contains(it)) return false;
+       for (final o in it.pts) {
+         if (box.contains(o)) return true;
+       }
+@@ -3204,7 +3183,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+               fit: StackFit.expand,
+               children: [
+                 RepaintBoundary(
+-                  child: CustomPaint(painter: _BInkPainter(_hideInk ? const <_Item>[] : items, _hideInk ? -1 : _ver)),
++                  child: CustomPaint(painter: _BInkPainter(items, _ver)),
+                 ),
+                 CustomPaint(
+                   painter: _BLivePainter(
+@@ -3848,101 +3827,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     }
+   }
+ 
+-  Widget _readBar(BuildContext context) {
+-    final accent = AppTheme.accent(context);
+-    final mut = AppTheme.sub(context);
+-    Widget item(IconData ic, String label, VoidCallback tap, {bool on = false}) => Expanded(
+-          child: InkWell(
+-            onTap: tap,
+-            child: Column(
+-              mainAxisAlignment: MainAxisAlignment.center,
+-              children: [
+-                Icon(ic, size: 22, color: on ? accent : mut),
+-                const SizedBox(height: 5),
+-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: on ? accent : mut)),
+-              ],
+-            ),
+-          ),
+-        );
+-    return Container(
+-      decoration: BoxDecoration(
+-        color: AppTheme.bg(context),
+-        border: Border(top: BorderSide(color: AppTheme.line(context))),
+-      ),
+-      child: SafeArea(
+-        top: false,
+-        child: SizedBox(
+-          height: 62,
+-          child: Row(
+-            children: [
+-              item(Icons.bookmark_border_rounded, 'İçindekiler', () => _menu('marks')),
+-              item(Icons.chat_bubble_outline_rounded, 'Notlar', () => _menu('notes')),
+-              item(Icons.edit_outlined, 'Kalem', () => _setTool(_Tool.pen), on: true),
+-              item(Icons.search, 'Ara', _openSearch),
+-              item(Icons.grid_view_rounded, 'Sayfalar', () => setState(() => _showStrip = !_showStrip), on: _showStrip),
+-            ],
+-          ),
+-        ),
+-      ),
+-    );
+-  }
+-
+-  Widget _thumbStrip() {
+-    return PdfDocumentViewBuilder.file(
+-      _view.path,
+-      builder: (context, document) {
+-        final n = document?.pages.length ?? 0;
+-        return SizedBox(
+-          height: 96,
+-          child: ListView.builder(
+-            controller: _strip,
+-            scrollDirection: Axis.horizontal,
+-            itemExtent: _thumbExtent,
+-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+-            itemCount: n,
+-            itemBuilder: (context, i) {
+-              return ValueListenableBuilder<int>(
+-                valueListenable: _page,
+-                builder: (context, cp, _) => GestureDetector(
+-                onTap: () => _go(i + 1),
+-                child: AnimatedContainer(
+-                  duration: const Duration(milliseconds: 220),
+-                  curve: Curves.easeOutCubic,
+-                  margin: EdgeInsets.symmetric(horizontal: 3, vertical: cp == i + 1 ? 0 : 3),
+-                  decoration: BoxDecoration(
+-                    border: Border.all(
+-                      color: cp == i + 1 ? AppTheme.accent(context) : Colors.white24,
+-                      width: cp == i + 1 ? 2.5 : 1,
+-                    ),
+-                    borderRadius: BorderRadius.circular(8),
+-                  ),
+-                  clipBehavior: Clip.antiAlias,
+-                  child: Column(
+-                    children: [
+-                      Expanded(
+-                        child: ValueListenableBuilder<bool>(
+-                          valueListenable: _scrolling,
+-                          builder: (context, sc, _) => sc
+-                              ? const SizedBox.expand()
+-                              : PdfPageView(
+-                                  document: document,
+-                                  pageNumber: i + 1,
+-                                  alignment: Alignment.center,
+-                                ),
+-                        ),
+-                      ),
+-                      Text('${i + 1}', style: const TextStyle(fontSize: 10)),
+-                    ],
+-                  ),
+-                ),
+-              ));
+-            },
+-          ),
+-        );
+-      },
+-    );
+-  }
+-
+   Widget _hb(IconData icon, String tip, VoidCallback? onPressed,
+       {bool active = false}) {
+     return IconButton(
+@@ -4061,7 +3945,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
+       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
+       ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
+-      ('Görünüm ve tercihler', Icons.visibility_outlined, blue, ['zoomwin', 'stylusonly', 'snaphl', 'hideink', 'inklock', 'thumbs']),
+     ];
+     int? open;
+     showGeneralDialog<void>(
+@@ -4154,10 +4037,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+             double? openY;
+             for (var gi = 0; gi < groups.length; gi++) {
+               final g = groups[gi];
+-              if (gi == groups.length - 1) {
+-                kids.add(div());
+-                y += divH;
+-              }
+               if (g.$4.where((k) => all[k] != null).isEmpty) continue;
+               // okuma modunda belgeyi degistiren gruplar gizlenir
+               if (_ro && (g.$1 == 'Sayfaları düzenle' || g.$1 == 'Döndür ve kırp' || g.$1 == 'Gelişmiş')) continue;
+@@ -4540,43 +4419,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+         ('crop', Icons.crop_rounded, 'Sayfaları Kırp', () => _menu('crop')),
+         ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
+         ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
+-        ('zoomwin', Icons.zoom_in_rounded, _zoomOn ? 'Yakınlaştırma Penceresini Kapat' : 'Yakınlaştırma Penceresi', () {
+-          if (_tool == _Tool.off) _setTool(_Tool.pen);
+-          setState(() => _zoomOn = !_zoomOn);
+-        }),
+         ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
+         ('tpl', Icons.grid_on_rounded, 'Şablonu Uygula', () => _menu('tpl')),
+-        ('stylusonly', Icons.draw_outlined, _stylusOnly ? 'Parmakla da çiz' : 'Sadece kalemle çiz', () {
+-          setState(() => _stylusOnly = !_stylusOnly);
+-          _snack(_stylusOnly ? 'Sadece kalem çizer; parmak sayfayı kaydırır.' : 'Parmak da çizer.');
+-        }),
+-        ('thumbs', Icons.grid_view_rounded, _showStrip ? 'Küçük resimleri gizle' : 'Küçük resimleri göster', () => setState(() => _showStrip = !_showStrip)),
+         ('exporthl', Icons.format_quote_rounded, 'Vurguları dışa aktar (.md)', _exportHighlights),
+-        ('snaphl', Icons.text_fields_rounded, _snapHl ? 'Fosforlu kelimeye yapışmasın' : 'Fosforlu kelimeye yapışsın', () {
+-          setState(() => _snapHl = !_snapHl);
+-          _snack(_snapHl ? 'Fosforlu kelimelere yapışır.' : 'Fosforlu serbest çizer.');
+-        }),
+-        ('hideink', _hideInk ? Icons.visibility_outlined : Icons.visibility_off_outlined, _hideInk ? 'Çizimleri göster' : 'Çizimleri gizle', () {
+-          setState(() {
+-            _hideInk = !_hideInk;
+-            _nav = _hideInk && _tool != _Tool.off;
+-            _ver++;
+-          });
+-          _tick.value++;
+-          _snack(_hideInk ? 'Çizimler gizlendi (dosyaya dokunulmaz).' : 'Çizimler gösteriliyor.');
+-        }),
+-        ('inklock', _locked.isEmpty ? Icons.lock_outline_rounded : Icons.lock_open_rounded, _locked.isEmpty ? 'Mevcut çizimleri kilitle' : 'Çizim kilidini aç', () {
+-          if (_locked.isEmpty) {
+-            for (final l in _items.values) {
+-              _locked.addAll(l);
+-            }
+-            _snack(_locked.isEmpty ? 'Kilitlenecek çizim yok.' : 'Mevcut çizimler kilitlendi: silinmez, seçilip taşınmaz.');
+-          } else {
+-            _locked.clear();
+-            _snack('Kilit açıldı.');
+-          }
+-          setState(() {});
+-        }),
+         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
+         ('clearpage', Icons.layers_clear_outlined, 'Bu sayfadaki \u00e7izimleri sil', _confirmClearPage),
+         ('pdfinfo', Icons.info_outline_rounded, 'PDF Bilgisi ve Temizleme', () => _menu('pdfinfo')),
+@@ -4761,7 +4606,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   }
+ 
+   bool _eraseOk(_Item it) {
+-    if (_locked.contains(it)) return false;
+     if (it is _BStroke) {
+       final bit = it.kind == 0 ? 1 : (it.kind == 1 ? 2 : (it.kind == 3 ? 4 : 8));
+       return (_eraseKinds & bit) != 0;
+@@ -4802,7 +4646,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     final poly = lp.map((p) => Offset(p.dx * sz.width, p.dy * sz.height)).toList();
+     final list = _items[pn] ?? const <_Item>[];
+     for (final it in list) {
+-      if (_locked.contains(it)) continue;
+       if (it is _BStroke) {
+         if ((_selKinds & 1) == 0) continue;
+         var inside = 0;
+@@ -5420,6 +5263,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+           setState(() => _eraseBack = n.endsWith('1'));
+         } else if (n == 'SayfaTemizle') {
+           _confirmClearPage();
++        } else if (n.startsWith('Yapisma:')) {
++          setState(() => _snapHl = n.endsWith('1'));
+         } else if (n.startsWith('SadeceKalem:')) {
+           setState(() => _stylusOnly = n.endsWith('1'));
+         } else if (n.startsWith('CubukKonum:')) {
+@@ -5436,132 +5281,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     }
+   }
+ 
+-  Widget _zoomWindow(BuildContext context) {
+-    return Positioned(
+-      left: 12,
+-      right: 12,
+-      bottom: 12 + MediaQuery.of(context).padding.bottom,
+-      child: ValueListenableBuilder<int>(
+-        valueListenable: _page,
+-        builder: (context, pn, _) {
+-          final sz = _pageSz[pn] ?? const Size(595, 842);
+-          final winW = MediaQuery.of(context).size.width - 24;
+-          const winH = 150.0;
+-          final wz = winW * _zoomZ;
+-          final hz = wz * sz.height / sz.width;
+-          final maxX = math.max(0.0, wz - winW);
+-          final maxY = math.max(0.0, hz - winH);
+-          final dx = (_zx * wz).clamp(0.0, maxX).toDouble();
+-          final dy = (_zy * hz).clamp(0.0, maxY).toDouble();
+-          final pageSize = Size(wz, hz);
+-          void move(double ax, double ay) {
+-            setState(() {
+-              _zx = (_zx + ax / wz).clamp(0.0, 1.0).toDouble();
+-              _zy = (_zy + ay / hz).clamp(0.0, 1.0).toDouble();
+-            });
+-          }
+-          Widget btn(IconData ic, VoidCallback f) => InkResponse(
+-                onTap: f,
+-                radius: 20,
+-                child: SizedBox(width: 36, height: 36, child: Icon(ic, size: 20, color: Colors.white)),
+-              );
+-          return Material(
+-            color: Colors.white,
+-            elevation: 10,
+-            borderRadius: BorderRadius.circular(18),
+-            clipBehavior: Clip.antiAlias,
+-            child: Column(
+-              mainAxisSize: MainAxisSize.min,
+-              children: [
+-                Container(
+-                  height: 36,
+-                  color: const Color(0xFF1A2347),
+-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+-                  child: Row(
+-                    children: [
+-                      btn(Icons.chevron_left_rounded, () => move(-winW * 0.4, 0)),
+-                      btn(Icons.chevron_right_rounded, () => move(winW * 0.4, 0)),
+-                      btn(Icons.keyboard_return_rounded, () {
+-                        setState(() {
+-                          _zx = 0;
+-                          _zy = (_zy + (winH * 0.7) / hz).clamp(0.0, 1.0).toDouble();
+-                        });
+-                      }),
+-                      btn(Icons.keyboard_arrow_up_rounded, () => move(0, -winH * 0.7)),
+-                      btn(Icons.keyboard_arrow_down_rounded, () => move(0, winH * 0.7)),
+-                      const Spacer(),
+-                      btn(Icons.remove_rounded, () => setState(() => _zoomZ = (_zoomZ - 0.5).clamp(1.5, 6.0).toDouble())),
+-                      Text('${_zoomZ.toStringAsFixed(1)}x', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+-                      btn(Icons.add_rounded, () => setState(() => _zoomZ = (_zoomZ + 0.5).clamp(1.5, 6.0).toDouble())),
+-                      btn(Icons.close_rounded, () => setState(() => _zoomOn = false)),
+-                    ],
+-                  ),
+-                ),
+-                SizedBox(
+-                  width: winW,
+-                  height: winH,
+-                  child: Stack(
+-                    clipBehavior: Clip.hardEdge,
+-                    children: [
+-                      Positioned(
+-                        left: -dx,
+-                        top: -dy,
+-                        width: wz,
+-                        height: hz,
+-                        child: Stack(
+-                          fit: StackFit.expand,
+-                          children: [
+-                            const ColoredBox(color: Colors.white),
+-                            IgnorePointer(
+-                              child: PdfDocumentViewBuilder.file(
+-                                _view.path,
+-                                builder: (c2, document) {
+-                                  if (document == null) return const SizedBox.shrink();
+-                                  return PdfPageView(document: document, pageNumber: pn, alignment: Alignment.center);
+-                                },
+-                              ),
+-                            ),
+-                            ValueListenableBuilder<int>(
+-                              valueListenable: _tick,
+-                              builder: (c3, _, __) {
+-                                final items = _items[pn] ?? const <_Item>[];
+-                                return Listener(
+-                                  behavior: HitTestBehavior.opaque,
+-                                  onPointerDown: (e) => _pDown(e, pn, pageSize),
+-                                  onPointerMove: (e) => _pMove(e, pageSize),
+-                                  onPointerUp: (e) => _pUp(e),
+-                                  onPointerCancel: _pCancel,
+-                                  child: Stack(
+-                                    fit: StackFit.expand,
+-                                    children: [
+-                                      RepaintBoundary(child: CustomPaint(painter: _BInkPainter(_hideInk ? const <_Item>[] : items, _hideInk ? -1 : _ver))),
+-                                      CustomPaint(
+-                                        painter: _BLivePainter(
+-                                          () => _livePage == pn ? _live : null,
+-                                          () => _livePage == pn ? _liveRect : null,
+-                                          _tick,
+-                                          () => (_tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
+-                                        ),
+-                                      ),
+-                                    ],
+-                                  ),
+-                                );
+-                              },
+-                            ),
+-                          ],
+-                        ),
+-                      ),
+-                    ],
+-                  ),
+-                ),
+-              ],
+-            ),
+-          );
+-        },
+-      ),
+-    );
+-  }
+-
+   Widget _penTop(BuildContext context) {
+     final active = _aux == 3 ? 'Lazer' : (_tool == _Tool.hl && _tape) ? 'Bant' : _aux == 1
+         ? 'Seçim'
+@@ -5592,6 +5311,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+             onPressureChanged: (v) => _pressOn = v,
+             onSmoothingChanged: (v) => _smoothOn = v,
+             stylusOnly: _stylusOnly,
++            snapHl: _snapHl,
+             navOn: _nav,
+             eraseMode: _eraseMode,
+             onColorChanged: _penColor,
+@@ -5765,7 +5485,6 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+   Widget build(BuildContext context) {
+     const dur = Duration(milliseconds: 260);
+     const curve = Curves.easeInOutCubic;
+-    final showBar = _tool != _Tool.off;
+     return PopScope(
+       canPop: !_dirty && !_searchOpen,
+       onPopInvokedWithResult: (didPop, _) {
+@@ -5905,91 +5624,6 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                 ),
+               ),
+             ),
+-            if (showBar || _showStrip)
+-              Positioned(
+-                bottom: 0,
+-                left: 0,
+-                right: 0,
+-                child: IgnorePointer(
+-                  ignoring: _fs,
+-                  child: AnimatedSlide(
+-                    offset: _fs ? const Offset(0, 1.3) : Offset.zero,
+-                    duration: dur,
+-                    curve: curve,
+-                    child: AnimatedOpacity(
+-                      opacity: _fs ? 0.0 : 1.0,
+-                      duration: dur,
+-                      child: showBar
+-                          ? const SizedBox.shrink()
+-                          : Material(
+-                              color: Theme.of(context)
+-                                  .colorScheme
+-                                  .surfaceContainer
+-                                  .withValues(alpha: 0.96),
+-                              child: SafeArea(top: false, child: _thumbStrip()),
+-                            ),
+-                    ),
+-                  ),
+-                ),
+-              ),
+-            if (false)
+-              Positioned(
+-                left: 0,
+-                right: 0,
+-                bottom: 0,
+-                child: IgnorePointer(
+-                  ignoring: _fs,
+-                  child: AnimatedSlide(
+-                    offset: _fs ? const Offset(0, 1.3) : Offset.zero,
+-                    duration: dur,
+-                    curve: curve,
+-                    child: AnimatedOpacity(
+-                      opacity: _fs ? 0.0 : 1.0,
+-                      duration: dur,
+-                      child: _readBar(context),
+-                    ),
+-                  ),
+-                ),
+-              ),
+-            Positioned(
+-              left: 0,
+-              right: 0,
+-              bottom: 18 + MediaQuery.of(context).padding.bottom,
+-              child: IgnorePointer(
+-                child: Center(
+-                  child: ValueListenableBuilder<bool>(
+-                    valueListenable: _scrolling,
+-                    builder: (c, sc, _) => AnimatedOpacity(
+-                      opacity: (sc && _fs) ? 1.0 : 0.0,
+-                      duration: const Duration(milliseconds: 200),
+-                      child: ValueListenableBuilder<int>(
+-                        valueListenable: _page,
+-                        builder: (c2, p, _) => ValueListenableBuilder<int>(
+-                          valueListenable: _total,
+-                          builder: (c3, t, _) => Container(
+-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+-                            decoration: BoxDecoration(
+-                              color: Colors.black.withValues(alpha: 0.62),
+-                              borderRadius: BorderRadius.circular(20),
+-                            ),
+-                            child: Text(
+-                              t > 0 ? '$p / $t' : '$p',
+-                              style: const TextStyle(
+-                                color: Colors.white,
+-                                fontSize: 13,
+-                                fontWeight: FontWeight.w600,
+-                                fontFeatures: [FontFeature.tabularFigures()],
+-                              ),
+-                            ),
+-                          ),
+-                        ),
+-                      ),
+-                    ),
+-                  ),
+-                ),
+-              ),
+-            ),
+-            if (_zoomOn && _tool != _Tool.off) _zoomWindow(context),
+             if (_busy)
+               Positioned.fill(
+                 child: Container(
+diff --git a/lib/page_add.dart b/lib/page_add.dart
+index 1022df2..4b6ec06 100644
+--- a/lib/page_add.dart
++++ b/lib/page_add.dart
+@@ -75,7 +75,6 @@ class PageAdd {
+     return Isolate.run(() async {
+       final doc = sf.PdfDocument(inputBytes: bytes);
+       try {
+-        doc.fileStructure.incrementalUpdate = false;
+         final n = doc.pages.count;
+         final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
+         final size = doc.pages[ref].size;
+@@ -140,7 +139,6 @@ class PageAdd {
+     return Isolate.run(() async {
+       final doc = sf.PdfDocument(inputBytes: bytes);
+       try {
+-        doc.fileStructure.incrementalUpdate = false;
+         final n = doc.pages.count;
+         for (var i = 0; i < n; i++) {
+           if (!all && i != idx) continue;
+diff --git a/lib/pdf_pen_toolbar.dart b/lib/pdf_pen_toolbar.dart
+index a8ac6ef..30a7b4e 100644
+--- a/lib/pdf_pen_toolbar.dart
++++ b/lib/pdf_pen_toolbar.dart
+@@ -30,6 +30,7 @@ class PdfPenToolbar extends StatefulWidget {
+   final bool canUndo;
+   final bool canRedo;
+   final bool stylusOnly;
++  final bool snapHl;
+   final bool navOn;
+   final int eraseMode;
+   final String activeName;
+@@ -48,6 +49,7 @@ class PdfPenToolbar extends StatefulWidget {
+     this.canUndo = true,
+     this.canRedo = true,
+     this.stylusOnly = false,
++    this.snapHl = true,
+     this.navOn = false,
+     this.eraseMode = 0,
+     this.activeName = 'Kalem',
+@@ -603,6 +605,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+   void _moreSheet() {
+     showModalBottomSheet<void>(
+       context: context,
++      isScrollControlled: true,
+       builder: (ctx) {
+         Widget tile(IconData ic, String label, String ev, {VoidCallback? onTap}) => Expanded(
+               child: InkWell(
+@@ -631,7 +634,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+               ),
+             );
+         return SafeArea(
+-          child: Padding(
++          child: SingleChildScrollView(
+             padding: const EdgeInsets.all(16),
+             child: Column(
+               mainAxisSize: MainAxisSize.min,
+@@ -657,6 +660,28 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+                   ],
+                 ),
+                 const SizedBox(height: 6),
++                SwitchListTile(
++                  contentPadding: EdgeInsets.zero,
++                  secondary: Icon(Icons.draw_outlined, color: AppTheme.accent(ctx)),
++                  title: const Text('Sadece kalemle çiz'),
++                  value: widget.stylusOnly,
++                  onChanged: (v) {
++                    Navigator.pop(ctx);
++                    _sty = v;
++                    widget.onToolChanged?.call('SadeceKalem:${v ? 1 : 0}');
++                    _persist();
++                  },
++                ),
++                SwitchListTile(
++                  contentPadding: EdgeInsets.zero,
++                  secondary: Icon(Icons.text_fields_rounded, color: AppTheme.accent(ctx)),
++                  title: const Text('Fosforlu kelimeye yapışsın'),
++                  value: widget.snapHl,
++                  onChanged: (v) {
++                    Navigator.pop(ctx);
++                    widget.onToolChanged?.call('Yapisma:${v ? 1 : 0}');
++                  },
++                ),
+                 ListTile(
+                   contentPadding: EdgeInsets.zero,
+                   leading: Icon(Icons.tune_rounded, color: AppTheme.accent(ctx)),
+@@ -1133,17 +1158,10 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+     );
+   }
+ 
+-  // Çubuk seçenekleri: sadece kalem, küçült, sol el.
++  // Çubuk seçenekleri: sol el.
+   Widget _barRow() {
+     return Row(
+       children: [
+-        _toggle(Icons.draw_outlined, 'Sadece kalem', widget.stylusOnly, () {
+-          final nv = !widget.stylusOnly;
+-          _sty = nv;
+-          widget.onToolChanged?.call('SadeceKalem:${nv ? 1 : 0}');
+-          _persist();
+-        }),
+-        const SizedBox(width: 8),
+         _toggle(Icons.front_hand_outlined, 'Sol el', leftHand, () {
+           setState(() => leftHand = !leftHand);
+           _persist();
+diff --git a/lib/pro_viewer_ops.dart b/lib/pro_viewer_ops.dart
+index 355f07b..94f8512 100644
+--- a/lib/pro_viewer_ops.dart
++++ b/lib/pro_viewer_ops.dart
+@@ -176,7 +176,6 @@ class ProViewerOps {
+         if (doc.pages.count <= 1) {
+           throw Exception('Tek sayfalik PDF belgesinin son sayfasi silinemez.');
+         }
+-        doc.fileStructure.incrementalUpdate = false;
+         doc.pages.removeAt(pageIndex);
+         return Uint8List.fromList(await doc.save());
+       } finally {
