@@ -1,0 +1,193 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index c9637e8..d32f6ef 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -1056,7 +1056,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     _view = widget.file;
+     WidgetsBinding.instance.addPostFrameCallback((_) => _checkDraft());
+     RecentStore.add(widget.file.path, widget.title);
+-    OpenDocs.register(widget.file.path, widget.title);
+     _controller = PdfViewerController();
+     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
+     // Kaydirma ve Sayfa Git sonrasi sayac her zaman ekrandaki sayfayla esitlenir.
+@@ -5741,9 +5740,11 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+   }
+ 
+   Future<void> _openDocs() async {
+-    final r = await OpenDocs.sheet(context, widget.file.path);
++    final r = await OpenDocs.sheet(context, widget.file.path, widget.title);
+     if (r == null || !mounted) return;
+     if (r.$1 == 'go' && r.$2 != null) {
++      OpenDocs.register(widget.file.path, widget.title);
++      OpenDocs.register(r.$2!.path, r.$2!.title);
+       await _goDoc(r.$2!);
+     } else if (r.$1 == 'close') {
+       if (_dirty) {
+diff --git a/lib/create_hub.dart b/lib/create_hub.dart
+index 64be6fd..c86f1fc 100644
+--- a/lib/create_hub.dart
++++ b/lib/create_hub.dart
+@@ -80,7 +80,6 @@ class CreateHub {
+               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
+               const Divider(height: 8),
+               row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Word, Excel, Slayt, Belge yaz', next: true),
+-              row('drafts', 'Taslaklarım', Icons.folder_special_outlined),
+             ];
+           }
+           return SafeArea(
+@@ -133,8 +132,6 @@ class CreateHub {
+           await _openPdf(context);
+         case 'slides':
+           await Navigator.push(context, MaterialPageRoute(builder: (_) => const SlideEditorScreen()));
+-        case 'drafts':
+-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()));
+         case 'wdoc':
+           await Navigator.push(context, MaterialPageRoute(builder: (_) => const DocProScreen()));
+         case 'doc':
+diff --git a/lib/doc_pro.dart b/lib/doc_pro.dart
+index 3a525f5..cdbe903 100644
+--- a/lib/doc_pro.dart
++++ b/lib/doc_pro.dart
+@@ -657,69 +657,3 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+     );
+   }
+ }
+-
+-// Kayıtlı belge taslakları
+-class DraftsScreen extends StatefulWidget {
+-  const DraftsScreen({super.key});
+-
+-  @override
+-  State<DraftsScreen> createState() => _DraftsScreenState();
+-}
+-
+-class _DraftsScreenState extends State<DraftsScreen> {
+-  List<(String, String, DateTime)> _items = [];
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    _load();
+-  }
+-
+-  Future<void> _load() async {
+-    final out = <(String, String, DateTime)>[];
+-    try {
+-      final d = await DocStore.dir();
+-      await for (final e in d.list()) {
+-        if (e is File && e.path.endsWith('.json')) {
+-          final id = e.uri.pathSegments.last.replaceAll('.json', '');
+-          final m = await DocStore.load(id);
+-          out.add((id, ((m?['title'] as String?) ?? '').isEmpty ? 'Başlıksız belge' : m!['title'] as String, (await e.stat()).modified));
+-        }
+-      }
+-    } catch (_) {}
+-    out.sort((a, b) => b.$3.compareTo(a.$3));
+-    if (mounted) setState(() => _items = out);
+-  }
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return Scaffold(
+-      appBar: AppBar(title: const Text('Belge Taslaklarım')),
+-      body: _items.isEmpty
+-          ? const Center(child: Text('Henüz taslak yok.'))
+-          : ListView(
+-              children: [
+-                for (final it in _items)
+-                  ListTile(
+-                    leading: const Icon(Icons.article_outlined),
+-                    title: Text(it.$2, maxLines: 1, overflow: TextOverflow.ellipsis),
+-                    subtitle: Text('${it.$3.day}.${it.$3.month}.${it.$3.year}'),
+-                    trailing: IconButton(
+-                      icon: const Icon(Icons.delete_outline),
+-                      onPressed: () async {
+-                        try {
+-                          await File('${(await DocStore.dir()).path}/${it.$1}.json').delete();
+-                        } catch (_) {}
+-                        _load();
+-                      },
+-                    ),
+-                    onTap: () async {
+-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => DocProScreen(draftId: it.$1)));
+-                      _load();
+-                    },
+-                  ),
+-              ],
+-            ),
+-    );
+-  }
+-}
+diff --git a/lib/home_hero.dart b/lib/home_hero.dart
+index d48120b..3768385 100644
+--- a/lib/home_hero.dart
++++ b/lib/home_hero.dart
+@@ -947,16 +947,6 @@ class _HomeDashState extends State<HomeDash> {
+       child: ListView(
+         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+         children: [
+-          Row(
+-            children: [
+-              Icon(Icons.menu_book_rounded, color: AppTheme.accent(context), size: 32),
+-              const SizedBox(width: 9),
+-              Expanded(
+-                child: Text('Paperline', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: txt)),
+-              ),
+-            ],
+-          ),
+-          const SizedBox(height: 14),
+           Material(
+             color: AppTheme.fill(context),
+             borderRadius: BorderRadius.circular(18),
+diff --git a/lib/pdf_tabs.dart b/lib/pdf_tabs.dart
+index 9b6ad42..73cbd9a 100644
+--- a/lib/pdf_tabs.dart
++++ b/lib/pdf_tabs.dart
+@@ -49,7 +49,7 @@ class OpenDocs {
+   }
+ 
+   // Acik belgeler listesi. Sonuc: ('go', belge) = o belgeye gec, ('close', belge) = su anki belgeyi kapat.
+-  static Future<(String, OpenDoc?)?> sheet(BuildContext context, String current) async {
++  static Future<(String, OpenDoc?)?> sheet(BuildContext context, String current, String currentTitle) async {
+     final recent = await RecentStore.load();
+     if (!context.mounted) return null;
+     return showModalBottomSheet<(String, OpenDoc?)>(
+@@ -58,7 +58,8 @@ class OpenDocs {
+       useSafeArea: true,
+       builder: (ctx) => ValueListenableBuilder<List<OpenDoc>>(
+         valueListenable: list,
+-        builder: (ctx, docs, _) {
++        builder: (ctx, added, _) {
++          final docs = added.any((e) => e.path == current) ? added : [OpenDoc(current, clean(currentTitle)), ...added];
+           final open = docs.map((e) => e.path).toSet();
+           final more = recent
+               .where((e) => !open.contains(e.path) && e.path.toLowerCase().endsWith('.pdf'))
+diff --git a/lib/settings_page.dart b/lib/settings_page.dart
+index bcc0c20..d4ffc22 100644
+--- a/lib/settings_page.dart
++++ b/lib/settings_page.dart
+@@ -180,22 +180,12 @@ class _SettingsPageState extends State<SettingsPage> {
+           ),
+           const SizedBox(width: 12),
+           Expanded(
+-            child: InkWell(
+-              onTap: () => _snack('Giriş yakında eklenecek.'),
+-              child: Column(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: [
+-                  Text('Misafir Kullanıcı', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+-                  const SizedBox(height: 2),
+-                  Text('Giriş yap — cihazlar arası senkron', style: TextStyle(fontSize: 11.5, color: AppTheme.sub(context))),
+-                ],
+-              ),
+-            ),
++            child: Text('Premium Kullanıcı', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+           ),
+           const SizedBox(width: 8),
+           ClipRRect(
+             borderRadius: BorderRadius.circular(14),
+-            child: Image.memory(base64Decode(kPremiumBadgeB64.replaceAll(RegExp(r'\s+'), '')), height: 36, fit: BoxFit.contain, gaplessPlayback: true),
++            child: Image.memory(base64Decode(kPremiumBadgeB64.replaceAll(RegExp(r'\s+'), '')), height: 58, fit: BoxFit.contain, gaplessPlayback: true),
+           ),
+         ],
+       ),
