@@ -248,11 +248,11 @@ class _OcrScreenState extends State<_OcrScreen> {
     if (items.isEmpty) return const SizedBox.shrink();
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: Duration(milliseconds: 320 + idx * 80),
+      duration: const Duration(milliseconds: 150),
       curve: Curves.easeOutCubic,
       builder: (c, v, ch) => Opacity(
         opacity: v,
-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: ch),
+        child: Transform.translate(offset: Offset.zero, child: ch),
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 12),

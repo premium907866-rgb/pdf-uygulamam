@@ -314,7 +314,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             AnimatedScale(
               scale: on ? 1.12 : 1.0,
               duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               child: Icon(i, size: 22, color: col),
             ),
             Text(

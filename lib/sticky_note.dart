@@ -138,7 +138,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                         },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutBack,
+                          curve: Curves.easeOutCubic,
                           width: ci == i ? 42 : 34,
                           height: ci == i ? 42 : 34,
                           decoration: BoxDecoration(

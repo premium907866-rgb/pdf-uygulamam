@@ -228,7 +228,7 @@ class _NotesScreenState extends State<_NotesScreen> {
 
   Widget _card(BuildContext context, _Note e, int i) {
     final c = _color(e.kind);
-    final ms = 280 + (i < 8 ? i : 8) * 55;
+    const ms = 150;
     return TweenAnimationBuilder<double>(
       key: ValueKey('$i-$_filter'),
       tween: Tween<double>(begin: 0, end: 1),
@@ -236,7 +236,7 @@ class _NotesScreenState extends State<_NotesScreen> {
       curve: Curves.easeOutCubic,
       builder: (context, v, child) => Opacity(
         opacity: v,
-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: child),
+        child: Transform.translate(offset: Offset.zero, child: child),
       ),
       child: Container(
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),

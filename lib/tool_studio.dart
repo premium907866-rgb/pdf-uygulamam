@@ -79,11 +79,11 @@ class _Enter extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: Duration(milliseconds: 300 + (i < 8 ? i : 8) * 55),
+      duration: const Duration(milliseconds: 150),
       curve: Curves.easeOutCubic,
       builder: (c, v, ch) => Opacity(
         opacity: v,
-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: ch),
+        child: Transform.translate(offset: Offset.zero, child: ch),
       ),
       child: child,
     );
@@ -171,7 +171,7 @@ class _EmptyPick extends StatelessWidget {
             TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 0.6, end: 1),
               duration: const Duration(milliseconds: 600),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               builder: (c, v, ch) => Transform.scale(scale: v, child: ch),
               child: Container(
                 width: 92,
@@ -280,7 +280,7 @@ class _ResultScreen extends StatelessWidget {
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 650),
-                curve: Curves.easeOutBack,
+                curve: Curves.easeOutCubic,
                 builder: (c, v, ch) => Transform.scale(scale: v, child: ch),
                 child: Container(
                   width: 104,

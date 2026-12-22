@@ -548,7 +548,7 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
             AnimatedScale(
               scale: on ? 1.15 : 1.0,
               duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               child: Icon(f.icon, size: 18, color: on ? accent : AppTheme.sub(context)),
             ),
             const SizedBox(width: 6),

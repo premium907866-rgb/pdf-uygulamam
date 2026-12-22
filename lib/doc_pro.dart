@@ -194,7 +194,7 @@ class _DocProScreenState extends State<DocProScreen> {
                       TweenAnimationBuilder<double>(
                         tween: Tween<double>(begin: 0, end: 1),
                         duration: Duration(milliseconds: 300 + i * 60),
-                        curve: Curves.easeOutBack,
+                        curve: Curves.easeOutCubic,
                         builder: (c, v, ch) => Opacity(
                           opacity: v.clamp(0.0, 1.0).toDouble(),
                           child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch),

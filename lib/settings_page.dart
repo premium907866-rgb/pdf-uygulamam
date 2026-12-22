@@ -25,12 +25,6 @@ class _SRow {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  static const _names = ['Hassas', 'Dengeli', 'Akıcı'];
-  static const _desc = [
-    'Parmağı bırakınca hızlı durur, tam kontrol.',
-    'Ne çok kayar ne çok durur.',
-    'Uzun süzülür, hızlı gezinmek için.',
-  ];
   static const _themes = ['Açık', 'Koyu', 'Sistem'];
 
   bool _searching = false;
@@ -105,57 +99,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  void _scrollSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) {
-          final p = AppSettings.profile;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Kaydırma Hissi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, children: [
-                    for (var i = 0; i < 3; i++)
-                      ChoiceChip(
-                        label: Text(_names[i]),
-                        selected: p == i,
-                        onSelected: (_) {
-                          set(() {
-                            AppSettings.profile = i;
-                            AppSettings.scrollMul = AppSettings.profileMul[i];
-                          });
-                          setState(() {});
-                          AppSettings.save();
-                        },
-                      ),
-                  ]),
-                  const SizedBox(height: 8),
-                  Text(_desc[p], style: TextStyle(color: AppTheme.sub(context))),
-                  const SizedBox(height: 10),
-                  Text('İnce ayar: ${AppSettings.scrollMul.toStringAsFixed(2)}x'),
-                  Slider(
-                    value: AppSettings.scrollMul.clamp(0.2, 3.0).toDouble(),
-                    min: 0.2,
-                    max: 3.0,
-                    onChanged: (v) => set(() => AppSettings.scrollMul = v),
-                    onChangeEnd: (_) => AppSettings.save(),
-                  ),
-                  Text('Değişiklik PDF’i yeniden açtığınızda geçerli olur.', style: TextStyle(color: AppTheme.sub(context), fontSize: 12)),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -369,9 +312,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pref = <_SRow>[
-      _SRow(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', _scrollSheet, value: _names[AppSettings.profile]),
-    ];
     final docs = <_SRow>[
       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
     ];
@@ -424,8 +364,6 @@ class _SettingsPageState extends State<SettingsPage> {
             _head('Görünüm'),
             _themeCard(),
           ],
-          if (q.isEmpty) _head('Yazma ve Kaydırma') else const SizedBox(height: 14),
-          _card(pref),
           if (q.isEmpty) _head('Belgeler') else const SizedBox(height: 14),
           _card(docs),
           if (q.isEmpty) _head('Güvenlik ve Dil') else const SizedBox(height: 14),

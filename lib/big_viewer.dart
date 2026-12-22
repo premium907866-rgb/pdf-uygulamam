@@ -1038,9 +1038,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   Offset? _eRing;
   double _eRingR = 0;
 
-  VelocityTracker? _vt;
-  int _fb = 1;
-  int _fbAt = 0;
 
   bool get _drawing => _tool != _Tool.off && !_nav;
   bool get _dirty => _items.values.any((l) => l.isNotEmpty);
@@ -1358,7 +1355,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 .toList();
             if (strokes.isEmpty) continue;
             final dots = <int>{for (final e in strokes) e.color.toARGB32()}.take(4).toList();
-            final ms = 260 + (idx < 6 ? idx : 6) * 60;
+            const ms = 150;
             rows.add(
               TweenAnimationBuilder<double>(
                 key: ValueKey('$k-$sel'),
@@ -1367,7 +1364,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 curve: Curves.easeOutCubic,
                 builder: (c, v, ch) => Opacity(
                   opacity: v,
-                  child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: ch),
+                  child: Transform.translate(offset: Offset.zero, child: ch),
                 ),
                 child: ListTile(
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -1461,7 +1458,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                               onTap: () => setS(() => sel = c),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutBack,
+                                curve: Curves.easeOutCubic,
                                 margin: const EdgeInsets.only(right: 8),
                                 width: sel == c ? 38 : 30,
                                 height: sel == c ? 38 : 30,
@@ -4367,7 +4364,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             AnimatedScale(
               scale: on ? 1.12 : 1.0,
               duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               child: iconWidget ?? Icon(icon, size: 22, color: col),
             ),
             Text(
@@ -5630,30 +5627,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
                   _tapMove += e.delta.distance;
-                  final vt = _vt;
-                  if (vt == null || _drawing) return;
-                  vt.addPosition(e.timeStamp, e.position);
-                  final now = e.timeStamp.inMilliseconds;
-                  if (now - _fbAt < 150) return;
-                  final v = vt.getVelocity().pixelsPerSecond.distance;
-                  int b = _fb;
-                  if (v > 2000) {
-                    b = 2;
-                  } else if (v < 450) {
-                    b = 0;
-                  } else if (_fb == 2 && v < 1600) {
-                    b = 1;
-                  } else if (_fb == 0 && v > 700) {
-                    b = 1;
-                  }
-                  if (b != _fb) {
-                    _fbAt = now;
-                    setState(() => _fb = b);
-                  }
                 },
                 onPointerDown: (e) {
-                  _vt = VelocityTracker.withKind(e.kind);
-                  _vt!.addPosition(e.timeStamp, e.position);
                   _pointers++;
                   if (_pointers == 1) {
                     _tapStart = e.timeStamp.inMilliseconds;
@@ -5710,8 +5685,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     onPageChanged: _onPage,
                     calculateInitialPageNumber: (doc, c) =>
                         math.min(_page.value, doc.pages.length),
-                    // Yuksek deger = parmak birakildiktan sonra daha uzun suzulme.
-                    interactionEndFrictionCoefficient: ((_fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06)) * AppSettings.scrollMul).clamp(0.01, 0.9).toDouble(),
+                    // Sabit kaydirma hassasiyeti.
+                    interactionEndFrictionCoefficient: 0.15,
                     verticalCacheExtent: 2.0,
                     horizontalCacheExtent: 1.0,
                     maxImageBytesCachedOnMemory: 160 * 1024 * 1024,

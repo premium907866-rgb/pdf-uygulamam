@@ -1019,7 +1019,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                                 child: AnimatedRotation(
                                   turns: e.spin / 4.0,
                                   duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeOutBack,
+                                  curve: Curves.easeOutCubic,
                                   child: Image.memory(e.thumb, fit: BoxFit.contain),
                                 ),
                               ),

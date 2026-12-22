@@ -581,7 +581,7 @@ class _PaperScreenState extends State<_PaperScreen> {
       child: AnimatedScale(
         scale: on ? 1.0 : 0.93,
         duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutBack,
+        curve: Curves.easeOutCubic,
         child: Padding(
           padding: const EdgeInsets.only(right: 12),
           child: Column(
@@ -639,7 +639,7 @@ class _PaperScreenState extends State<_PaperScreen> {
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               width: on ? 50 : 44,
               height: on ? 50 : 44,
               margin: EdgeInsets.symmetric(vertical: on ? 0 : 3),
@@ -673,7 +673,7 @@ class _PaperScreenState extends State<_PaperScreen> {
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutBack,
+        curve: Curves.easeOutCubic,
         width: on ? 44 : 38,
         height: on ? 44 : 38,
         decoration: BoxDecoration(

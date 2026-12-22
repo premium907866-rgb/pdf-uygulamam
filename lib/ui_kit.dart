@@ -39,19 +39,8 @@ class SoftCard extends StatefulWidget {
   State<SoftCard> createState() => _SoftCardState();
 }
 
-class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin {
+class _SoftCardState extends State<SoftCard> {
   bool _down = false;
-  late final AnimationController _in =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 460))..forward();
-  late final Animation<double> _fade = CurvedAnimation(parent: _in, curve: Curves.easeOut);
-  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
-      .animate(CurvedAnimation(parent: _in, curve: Curves.easeOutCubic));
-
-  @override
-  void dispose() {
-    _in.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,14 +79,14 @@ class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin
                 w.onLongPress!();
               },
         child: AnimatedScale(
-          scale: _down ? 0.962 : 1.0,
-          duration: Duration(milliseconds: _down ? 90 : 260),
-          curve: _down ? Curves.easeOut : Curves.easeOutBack,
+          scale: _down ? 0.98 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
           child: card,
         ),
       );
     }
-    return FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: card));
+    return card;
   }
 }
 
