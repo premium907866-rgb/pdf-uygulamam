@@ -1151,7 +1151,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           const SizedBox(height: 10),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
-            child: SingleChildScrollView(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
+            // Android'in esnetme efekti paneldeki yazilari oynatiyordu: kapali.
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: RepaintBoundary(child: _k == 'er' ? _eraserPanel() : _penPanelBody()),
+              ),
+            ),
           ),
         ],
       ),
