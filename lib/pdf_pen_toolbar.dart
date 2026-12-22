@@ -644,7 +644,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                     tile(Icons.text_fields_rounded, 'Yazı', 'Metin'),
                     tile(Icons.category_outlined, 'Şekil', 'Şekiller'),
                     tile(Icons.image_outlined, 'Görsel', 'Resim'),
-                    tile(Icons.sticky_note_2_outlined, 'Yapışkan', 'Yapışkan'),
+                    tile(Icons.sticky_note_2_outlined, 'Post-it', 'Yapışkan'),
                   ],
                 ),
                 const SizedBox(height: 8),

@@ -1480,9 +1480,26 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Gecmis (Geri Al / Yinele) ----
 
-  Map<int, List<_Item>> _snapshot() => {
-        for (final e in _items.entries) e.key: List<_Item>.of(e.value),
-      };
+  final Expando<Map<PNote, List<PStroke>>> _noteSnap = Expando<Map<PNote, List<PStroke>>>();
+
+  Map<int, List<_Item>> _snapshot() {
+    final m = <int, List<_Item>>{
+      for (final e in _items.entries) e.key: List<_Item>.of(e.value),
+    };
+    _noteSnap[m] = {for (final n in _postits.notes) n: List<PStroke>.of(n.strokes)};
+    return m;
+  }
+
+  void _restoreNotes(Map<int, List<_Item>> m) {
+    final snap = _noteSnap[m];
+    if (snap == null) return;
+    for (final e in snap.entries) {
+      e.key.strokes
+        ..clear()
+        ..addAll(e.value);
+    }
+    _postits.changed();
+  }
 
   void _pushHist() {
     _hist.add(_snapshot());
@@ -1568,6 +1585,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _redo.add(_snapshot());
     setState(() {
       _items = _hist.removeLast();
+      _restoreNotes(_items);
       _ver++;
     });
     _tick.value++;
@@ -1578,6 +1596,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _hist.add(_snapshot());
     setState(() {
       _items = _redo.removeLast();
+      _restoreNotes(_items);
       _ver++;
     });
     _tick.value++;
@@ -2253,6 +2272,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
       if (inside * 100 >= st.pts.length * 60) {
         final hl = st.kind == 1;
+        _pushHist();
         n.strokes.add(PStroke(
           st.color.toARGB32(),
           st.widthFrac * sz.width / side / (hl ? 3.0 : 1.0),
@@ -2802,6 +2822,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             fin = _BStroke([a, Offset(b.dx, a.dy)], s.color, s.widthFrac, 2);
           }
+          if (_dropOnPostIt(pn, fin)) {
+            _tick.value++;
+            if (mounted) setState(() => _ver++);
+            return;
+          }
           if (_snapHl && fin.kind == 1 && fin.pts.length > 1) {
             final snapped = await _snapHighlight(pn, fin);
             if (snapped != null && snapped.isNotEmpty) {
@@ -2811,11 +2836,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               if (mounted) setState(() => _ver++);
               return;
             }
-          }
-          if (_dropOnPostIt(pn, fin)) {
-            _tick.value++;
-            if (mounted) setState(() => _ver++);
-            return;
           }
           if (s.kind != 1 && s.kind != 2 && _isScribble(s) && _scribbleErase(pn, s)) {
             HapticFeedback.heavyImpact();
@@ -3016,7 +3036,40 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return false;
   }
 
+  void _eraseOnPostIt(int pn, Offset p, Size size) {
+    for (final n in _postits.forPage(pn)) {
+      final side = n.s * size.width;
+      if (side <= 0) continue;
+      final rad = _eraseR[_sizeIdx] * _eraseMul * size.width / side;
+      final vx = p.dx - (n.fx * size.width + side / 2);
+      final vy = p.dy - (n.fy * size.height + side / 2);
+      final cs = math.cos(n.rot);
+      final sn = math.sin(n.rot);
+      final q = Offset((vx * cs + vy * sn) / side + 0.5, (-vx * sn + vy * cs) / side + 0.5);
+      final before = n.strokes.length;
+      n.strokes.removeWhere((st) {
+        if ((_eraseKinds & (st.kind == 2 ? 2 : 1)) == 0) return false;
+        final r = rad + st.w / 2;
+        for (var i = 0; i < st.pts.length; i++) {
+          final a = st.pts[i];
+          final b = i + 1 < st.pts.length ? st.pts[i + 1] : a;
+          final ab = b - a;
+          final len = ab.distanceSquared;
+          final t = len == 0 ? 0.0 : (((q - a).dx * ab.dx + (q - a).dy * ab.dy) / len).clamp(0.0, 1.0).toDouble();
+          if ((a + ab * t - q).distance < r) return true;
+        }
+        return false;
+      });
+      if (n.strokes.length != before) {
+        _erased = true;
+        _ver++;
+        _postits.changed();
+      }
+    }
+  }
+
   void _eraseAt(int pn, Offset p, Size size) {
+    _eraseOnPostIt(pn, p, size);
     final list = _items[pn];
     if (list == null || list.isEmpty) return;
     final rad = _eraseR[_sizeIdx] * _eraseMul * size.width;
@@ -3270,7 +3323,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           onFix: () {
             if (_nav) setState(() => _nav = false);
           },
-          onEdit: (n) => PostItUi.edit(context, _postits, n),
         ),
       ),
       Positioned.fill(
@@ -3497,7 +3549,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return out;
   }
 
-  void _addPostIt(int ci) {
+  void _addPostIt(int ci, [int? color]) {
     final k = _postits.notes.length % 5;
     _postits.add(PNote(
       id: '${DateTime.now().microsecondsSinceEpoch}',
@@ -3506,10 +3558,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       fy: 0.30 + k * 0.03,
       s: 0.42,
       ci: ci,
+      color: color,
     ));
     setState(() => _nav = true);
     _cancelLive();
-    _snack('Post-it eklendi: parmağınla sürükle, yeşil ✓ ile sabitle, sonra dokunup üstüne yaz.');
+    _snack('Post-it eklendi: parmağınla sürükle, yeşil ✓ ile sabitle, sonra kalemle üstüne yaz.');
   }
 
   Future<void> _saveInk() async {
@@ -4582,6 +4635,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   _addPostIt(i);
                 },
               ),
+            ListTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('Diğer renkler'),
+              onTap: () async {
+                Navigator.pop(c2);
+                final col = await showColorPalette(context, kPaper[0]);
+                if (col != null && mounted) _addPostIt(0, col.toARGB32());
+              },
+            ),
           ],
         ),
       ),

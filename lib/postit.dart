@@ -5,13 +5,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'color_palette.dart' show showColorPalette;
 import 'package:flutter/services.dart' show HapticFeedback, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 // Gercek dijital post-it: sayfa uzerinde canli durur, tasinir, boyutlanir, doner;
-// klavye + parmak/kalem ile el yazisi; kalici (dosya basina kaydedilir).
+// parmak/kalem ile uzerine el yazisi; kalici (dosya basina kaydedilir).
 
 class PostItHub {
   // Post-it'e dokunuldugunda okuyucunun "tek dokunus = tam ekran" davranisini susturur.
@@ -28,16 +27,6 @@ const List<Color> kPaper = [
   Color(0xFFDAC6FF), // mor
 ];
 const List<String> kPaperNames = ['Sarı', 'Krem', 'Pembe', 'Mavi', 'Yeşil', 'Mor'];
-
-const List<int> kInk = [
-  0xFF1B1B1B,
-  0xFF1E56D9,
-  0xFFD32F2F,
-  0xFF2E7D32,
-  0xFFEF6C00,
-  0xFF7B1FA2,
-  0xFFFFFFFF,
-];
 
 class PStroke {
   final int color;
@@ -348,7 +337,6 @@ class PostItLayer extends StatelessWidget {
   final int page;
   final Size pageSize;
   final double Function() zoom;
-  final void Function(PNote) onEdit;
   final int total;
   final VoidCallback? onFix;
 
@@ -358,7 +346,6 @@ class PostItLayer extends StatelessWidget {
     required this.page,
     required this.pageSize,
     required this.zoom,
-    required this.onEdit,
     this.total = 99999,
     this.onFix,
   });
@@ -381,7 +368,6 @@ class PostItLayer extends StatelessWidget {
                 n: n,
                 pageSize: pageSize,
                 zoom: zoom,
-                onEdit: onEdit,
                 total: total,
                 onFix: onFix,
               ),
@@ -397,7 +383,6 @@ class _NoteView extends StatefulWidget {
   final PNote n;
   final Size pageSize;
   final double Function() zoom;
-  final void Function(PNote) onEdit;
   final int total;
   final VoidCallback? onFix;
 
@@ -407,7 +392,6 @@ class _NoteView extends StatefulWidget {
     required this.n,
     required this.pageSize,
     required this.zoom,
-    required this.onEdit,
     required this.total,
     this.onFix,
   });
@@ -521,9 +505,6 @@ class _NoteViewState extends State<_NoteView> {
           onPointerCancel: _up,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (n.locked) widget.onEdit(n);
-            },
             onScaleStart: (_) {},
             onScaleUpdate: (_) {},
             child: Stack(
@@ -554,9 +535,38 @@ class _NoteViewState extends State<_NoteView> {
                 ),
                 if (n.locked)
                   Positioned(
+                    top: 0,
+                    right: 0,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        n.locked = false;
+                        widget.c.changed();
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.all(side * 0.04),
+                        child: Icon(Icons.lock, size: side * 0.1, color: n.textColor.withValues(alpha: 0.55)),
+                      ),
+                    ),
+                  ),
+                if (!n.locked)
+                  Positioned(
                     top: side * 0.02,
-                    right: side * 0.04,
-                    child: Icon(Icons.lock, size: side * 0.09, color: Colors.black45),
+                    left: side * 0.02,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        widget.c.remove(n);
+                      },
+                      child: Container(
+                        width: hs * 1.15,
+                        height: hs * 1.15,
+                        decoration: const BoxDecoration(color: Color(0xFFD32F2F), shape: BoxShape.circle),
+                        child: Icon(Icons.close_rounded, size: hs * 0.8, color: Colors.white),
+                      ),
+                    ),
                   ),
                 if (!n.locked)
                   Positioned(
@@ -617,507 +627,9 @@ class _NoteViewState extends State<_NoteView> {
   }
 }
 
-// ---------------- Duzenleme penceresi (ayni pencerede alt panel) ----------------
-
-class _Snap {
-  final String text;
-  final List<PStroke> strokes;
-  _Snap(this.text, this.strokes);
-}
-
-class _Editor extends StatefulWidget {
-  final PostItController c;
-  final PNote n;
-  final bool isNew;
-  const _Editor({required this.c, required this.n, required this.isNew});
-
-  @override
-  State<_Editor> createState() => _EditorState();
-}
-
-class _EditorState extends State<_Editor> {
-  late final TextEditingController _tc = TextEditingController(text: widget.n.text);
-  final FocusNode _fn = FocusNode();
-  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
-  final List<_Snap> _hist = [];
-  int _hi = -1;
-  Timer? _ht;
-  int _mode = 1; // 0 klavye, 1 kalem, 2 kursun, 3 fosforlu, 4 silgi
-  int _ci = 0;
-  double _tw = 4;
-  List<Offset>? _cur;
-  bool _erased = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _push();
-  }
-
-  @override
-  void dispose() {
-    _ht?.cancel();
-    _tc.dispose();
-    _fn.dispose();
-    _tick.dispose();
-    if (widget.isNew && widget.n.text.trim().isEmpty && widget.n.strokes.isEmpty) {
-      widget.c.remove(widget.n);
-    }
-    super.dispose();
-  }
-
-  void _push() {
-    if (_hi < _hist.length - 1) _hist.removeRange(_hi + 1, _hist.length);
-    _hist.add(_Snap(widget.n.text, List<PStroke>.of(widget.n.strokes)));
-    _hi = _hist.length - 1;
-  }
-
-  void _apply(_Snap s) {
-    widget.n.text = s.text;
-    _tc.text = s.text;
-    widget.n.strokes
-      ..clear()
-      ..addAll(s.strokes);
-    widget.c.changed();
-    setState(() {});
-  }
-
-  void _undo() {
-    if (_hi > 0) {
-      _hi--;
-      _apply(_hist[_hi]);
-    }
-  }
-
-  void _redo() {
-    if (_hi < _hist.length - 1) {
-      _hi++;
-      _apply(_hist[_hi]);
-    }
-  }
-
-  void _clear() {
-    widget.n.text = '';
-    _tc.text = '';
-    widget.n.strokes.clear();
-    _push();
-    widget.c.changed();
-    setState(() {});
-  }
-
-  Offset _norm(PointerEvent e, double side) => Offset(
-        (e.localPosition.dx / side).clamp(0.0, 1.0).toDouble(),
-        (e.localPosition.dy / side).clamp(0.0, 1.0).toDouble(),
-      );
-
-  void _erase(Offset p) {
-    const r = 0.045;
-    final before = widget.n.strokes.length;
-    widget.n.strokes.removeWhere(
-      (s) => s.pts.any((q) => (q - p).distance < r + s.w / 2),
-    );
-    if (widget.n.strokes.length != before) {
-      _erased = true;
-      _tick.value++;
-      widget.c.changed();
-    }
-  }
-
-  void _down(PointerDownEvent e, double side) {
-    final p = _norm(e, side);
-    if (_mode == 4) {
-      _erased = false;
-      _erase(p);
-      return;
-    }
-    _cur = [p];
-    _tick.value++;
-  }
-
-  void _move(PointerMoveEvent e, double side) {
-    final p = _norm(e, side);
-    if (_mode == 4) {
-      _erase(p);
-      return;
-    }
-    final c = _cur;
-    if (c == null) return;
-    if ((p - c.last).distance < 0.0025) return;
-    c.add(p);
-    _tick.value++;
-  }
-
-  void _up() {
-    if (_mode == 4) {
-      if (_erased) {
-        _push();
-        widget.c.changed();
-      }
-      _erased = false;
-      return;
-    }
-    final c = _cur;
-    _cur = null;
-    if (c != null && c.isNotEmpty) {
-      widget.n.strokes.add(PStroke(kInk[_ci], _tw / 340, _mode == 3 ? 2 : (_mode == 2 ? 1 : 0), c));
-      _push();
-      widget.c.changed();
-      setState(() {});
-    }
-    _tick.value++;
-  }
-
-  PStroke? _live() {
-    final c = _cur;
-    if (c == null) return null;
-    return PStroke(kInk[_ci], _tw / 340, _mode == 3 ? 2 : (_mode == 2 ? 1 : 0), c);
-  }
-
-  Widget _dot(Color c, bool sel, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutBack,
-        width: sel ? 36 : 30,
-        height: sel ? 36 : 30,
-        margin: EdgeInsets.only(right: 8, top: sel ? 0 : 3, bottom: sel ? 0 : 3),
-        decoration: BoxDecoration(
-          color: c,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: sel ? const Color(0xFFB388FF) : Colors.white24,
-            width: sel ? 3 : 1,
-          ),
-        ),
-        child: sel
-            ? Icon(
-                Icons.check_rounded,
-                size: 17,
-                color: c.computeLuminance() > 0.6 ? Colors.black87 : Colors.white,
-              )
-            : null,
-      ),
-    );
-  }
-
-  Widget _toolPill(int id, IconData icon, String label) {
-    final on = _mode == id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _mode = id);
-        if (id == 0) {
-          _fn.requestFocus();
-        } else {
-          _fn.unfocus();
-        }
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: on ? const Color(0xFF6D4AFF) : Colors.white10,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 19, color: on ? Colors.white : Colors.white70),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              child: on
-                  ? Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final n = widget.n;
-    final mq = MediaQuery.of(context);
-    final side = (mq.size.width - 32).clamp(240.0, 360.0).toDouble();
-    final inkMode = _mode >= 1 && _mode <= 3;
-    return Padding(
-      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Row(
-                children: [
-                  const Text(
-                    'Post-it',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Geri al',
-                    color: Colors.white,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.undo_rounded),
-                    onPressed: _hi > 0 ? _undo : null,
-                  ),
-                  IconButton(
-                    tooltip: 'Yinele',
-                    color: Colors.white,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.redo_rounded),
-                    onPressed: _hi < _hist.length - 1 ? _redo : null,
-                  ),
-                  IconButton(
-                    tooltip: 'Temizle',
-                    color: Colors.white,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_sweep_rounded),
-                    onPressed: _clear,
-                  ),
-                  IconButton(
-                    tooltip: 'Kilidi aç ve taşı',
-                    color: Colors.white,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.lock_open_rounded),
-                    onPressed: () {
-                      n.locked = false;
-                      widget.c.changed();
-                      Navigator.pop(context);
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'Post-it\'i sil',
-                    color: Colors.redAccent,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () {
-                      widget.c.remove(n);
-                      Navigator.pop(context);
-                    },
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      Navigator.pop(context);
-                    },
-                    child: const Text('Kaydet'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _toolPill(0, Icons.keyboard_rounded, 'Klavye'),
-                    _toolPill(1, Icons.edit_rounded, 'Kalem'),
-                    _toolPill(2, Icons.create_rounded, 'Kurşun'),
-                    _toolPill(3, Icons.highlight_rounded, 'Fosforlu'),
-                    _toolPill(4, Icons.cleaning_services_rounded, 'Silgi'),
-                  ],
-                ),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: inkMode
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < kInk.length; i++)
-                                _dot(Color(kInk[i]), _ci == i, () => setState(() => _ci = i)),
-                              SizedBox(
-                                width: 150,
-                                child: Slider(
-                                  value: _tw,
-                                  min: 1,
-                                  max: 16,
-                                  onChanged: (v) => setState(() => _tw = v),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: side,
-                height: side,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(painter: _PaperPainter(n.paper)),
-                    ),
-                    Positioned.fill(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(side * 0.07, side * 0.12, side * 0.07, side * 0.1),
-                        child: _mode == 0
-                            ? TextField(
-                                controller: _tc,
-                                focusNode: _fn,
-                                maxLines: null,
-                                expands: true,
-                                textAlignVertical: TextAlignVertical.top,
-                                style: TextStyle(
-                                  fontSize: side * 0.085,
-                                  height: 1.2,
-                                  color: n.textColor,
-                                ),
-                                cursorColor: n.textColor,
-                                decoration: const InputDecoration.collapsed(
-                                  hintText: 'Notunu yaz…',
-                                ),
-                                onChanged: (t) {
-                                  n.text = t;
-                                  widget.c.changed();
-                                  _ht?.cancel();
-                                  _ht = Timer(const Duration(milliseconds: 700), () {
-                                    if (_hist[_hi].text != n.text) _push();
-                                    if (mounted) setState(() {});
-                                  });
-                                },
-                              )
-                            : IgnorePointer(
-                                child: ClipRect(
-                                  child: Text(
-                                    n.text,
-                                    style: TextStyle(
-                                      fontSize: side * 0.085,
-                                      height: 1.2,
-                                      color: n.textColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: _InkPainter(n.strokes, _live, repaint: _tick),
-                        ),
-                      ),
-                    ),
-                    if (_mode != 0)
-                      Positioned.fill(
-                        child: Listener(
-                          behavior: HitTestBehavior.opaque,
-                          onPointerDown: (e) => _down(e, side),
-                          onPointerMove: (e) => _move(e, side),
-                          onPointerUp: (_) => _up(),
-                          onPointerCancel: (_) => _up(),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    const Text('Kâğıt', style: TextStyle(color: Colors.white70)),
-                    const SizedBox(width: 10),
-                    for (var i = 0; i < kPaper.length; i++)
-                      _dot(kPaper[i], n.color == null && n.ci == i, () {
-                        n.ci = i;
-                        n.color = null;
-                        widget.c.changed();
-                        setState(() {});
-                      }),
-                    if (n.color != null) _dot(n.paper, true, () {}),
-                    IconButton(
-                      tooltip: 'Renk paleti',
-                      color: Colors.white,
-                      icon: const Icon(Icons.palette_outlined),
-                      onPressed: () async {
-                        final col = await showColorPalette(context, n.paper);
-                        if (col == null || !mounted) return;
-                        n.color = col.toARGB32();
-                        widget.c.changed();
-                        setState(() {});
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ---------------- Disaridan kullanilan islemler ----------------
 
 class PostItUi {
-  static Future<void> edit(BuildContext context, PostItController c, PNote n, {bool isNew = false}) {
-    return showModalBottomSheet<void>(
-sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 220)),
-      context: context,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: const Color(0xFF16102E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => _Editor(c: c, n: n, isNew: isNew),
-    );
-  }
-
-  // Yeni post-it'i bulunulan sayfaya koyar ve ayni pencerede duzenleme panelini acar.
-  static Future<void> addNew(BuildContext context, PostItController c, int page) async {
-    final k = c.notes.length % 5;
-    final n = PNote(
-      id: '${DateTime.now().microsecondsSinceEpoch}',
-      page: page,
-      fx: 0.29 + k * 0.03,
-      fy: 0.30 + k * 0.03,
-      s: 0.42,
-    );
-    c.add(n);
-    await edit(context, c, n, isNew: true);
-  }
-
   // Tum post-it'leri PDF sayfalarina kalici olarak isler (baska uygulamalarda da gorunur).
   static Future<Uint8List?> burn(File file, PostItController c, {List<PNote>? done}) async {
     if (c.notes.isEmpty) return null;
