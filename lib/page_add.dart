@@ -75,7 +75,6 @@ class PageAdd {
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
       try {
-        doc.fileStructure.incrementalUpdate = false;
         final n = doc.pages.count;
         final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
         final size = doc.pages[ref].size;
@@ -140,7 +139,6 @@ class PageAdd {
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
       try {
-        doc.fileStructure.incrementalUpdate = false;
         final n = doc.pages.count;
         for (var i = 0; i < n; i++) {
           if (!all && i != idx) continue;

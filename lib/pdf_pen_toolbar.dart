@@ -30,6 +30,7 @@ class PdfPenToolbar extends StatefulWidget {
   final bool canUndo;
   final bool canRedo;
   final bool stylusOnly;
+  final bool snapHl;
   final bool navOn;
   final int eraseMode;
   final String activeName;
@@ -48,6 +49,7 @@ class PdfPenToolbar extends StatefulWidget {
     this.canUndo = true,
     this.canRedo = true,
     this.stylusOnly = false,
+    this.snapHl = true,
     this.navOn = false,
     this.eraseMode = 0,
     this.activeName = 'Kalem',
@@ -603,6 +605,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   void _moreSheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) {
         Widget tile(IconData ic, String label, String ev, {VoidCallback? onTap}) => Expanded(
               child: InkWell(
@@ -631,7 +634,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
               ),
             );
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -657,6 +660,28 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                   ],
                 ),
                 const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.draw_outlined, color: AppTheme.accent(ctx)),
+                  title: const Text('Sadece kalemle çiz'),
+                  value: widget.stylusOnly,
+                  onChanged: (v) {
+                    Navigator.pop(ctx);
+                    _sty = v;
+                    widget.onToolChanged?.call('SadeceKalem:${v ? 1 : 0}');
+                    _persist();
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.text_fields_rounded, color: AppTheme.accent(ctx)),
+                  title: const Text('Fosforlu kelimeye yapışsın'),
+                  value: widget.snapHl,
+                  onChanged: (v) {
+                    Navigator.pop(ctx);
+                    widget.onToolChanged?.call('Yapisma:${v ? 1 : 0}');
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.tune_rounded, color: AppTheme.accent(ctx)),
@@ -1133,17 +1158,10 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  // Çubuk seçenekleri: sadece kalem, küçült, sol el.
+  // Çubuk seçenekleri: sol el.
   Widget _barRow() {
     return Row(
       children: [
-        _toggle(Icons.draw_outlined, 'Sadece kalem', widget.stylusOnly, () {
-          final nv = !widget.stylusOnly;
-          _sty = nv;
-          widget.onToolChanged?.call('SadeceKalem:${nv ? 1 : 0}');
-          _persist();
-        }),
-        const SizedBox(width: 8),
         _toggle(Icons.front_hand_outlined, 'Sol el', leftHand, () {
           setState(() => leftHand = !leftHand);
           _persist();

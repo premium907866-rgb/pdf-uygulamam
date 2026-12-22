@@ -176,7 +176,6 @@ class ProViewerOps {
         if (doc.pages.count <= 1) {
           throw Exception('Tek sayfalik PDF belgesinin son sayfasi silinemez.');
         }
-        doc.fileStructure.incrementalUpdate = false;
         doc.pages.removeAt(pageIndex);
         return Uint8List.fromList(await doc.save());
       } finally {
