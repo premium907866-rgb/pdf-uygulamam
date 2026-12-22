@@ -1,0 +1,459 @@
+diff --git a/lib/app_settings.dart b/lib/app_settings.dart
+index 4f28908..b4fe65d 100644
+--- a/lib/app_settings.dart
++++ b/lib/app_settings.dart
+@@ -4,17 +4,11 @@ import 'dart:io';
+ import 'package:flutter/foundation.dart';
+ import 'package:path_provider/path_provider.dart';
+ 
+-// Uygulama ayarları (kaydırma hissi, tema). settings.json içinde saklanır.
++// Uygulama ayarları (tema). settings.json içinde saklanır.
+ class AppSettings {
+-  // 0 Hassas, 1 Dengeli, 2 Akıcı
+-  static int profile = 1;
+-  // Süzülme katsayısı çarpanı: küçük = hızlı durur (hassas), büyük = uzun süzülür.
+-  static double scrollMul = 1.0;
+   // Tema: 0 Açık, 1 Koyu, 2 Sistem
+   static final ValueNotifier<int> themeMode = ValueNotifier<int>(0);
+ 
+-  static const List<double> profileMul = [0.4, 1.0, 1.9];
+-
+   static Future<File> _file() async {
+     final d = await getApplicationDocumentsDirectory();
+     return File('${d.path}/settings.json');
+@@ -26,11 +20,7 @@ class AppSettings {
+       if (!await f.exists()) return;
+       final m = jsonDecode(await f.readAsString());
+       if (m is Map) {
+-        final p = m['profile'];
+-        final s = m['scrollMul'];
+         final t = m['theme'];
+-        if (p is int && p >= 0 && p <= 2) profile = p;
+-        if (s is num) scrollMul = s.toDouble().clamp(0.2, 3.0).toDouble();
+         if (t is int && t >= 0 && t <= 2) themeMode.value = t;
+       }
+     } catch (_) {}
+@@ -40,8 +30,6 @@ class AppSettings {
+     try {
+       final f = await _file();
+       await f.writeAsString(jsonEncode({
+-        'profile': profile,
+-        'scrollMul': scrollMul,
+         'theme': themeMode.value,
+       }));
+     } catch (_) {}
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 6d0c1f0..561cc8c 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -1038,9 +1038,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   Offset? _eRing;
+   double _eRingR = 0;
+ 
+-  VelocityTracker? _vt;
+-  int _fb = 1;
+-  int _fbAt = 0;
+ 
+   bool get _drawing => _tool != _Tool.off && !_nav;
+   bool get _dirty => _items.values.any((l) => l.isNotEmpty);
+@@ -1358,7 +1355,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 .toList();
+             if (strokes.isEmpty) continue;
+             final dots = <int>{for (final e in strokes) e.color.toARGB32()}.take(4).toList();
+-            final ms = 260 + (idx < 6 ? idx : 6) * 60;
++            const ms = 150;
+             rows.add(
+               TweenAnimationBuilder<double>(
+                 key: ValueKey('$k-$sel'),
+@@ -1367,7 +1364,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 curve: Curves.easeOutCubic,
+                 builder: (c, v, ch) => Opacity(
+                   opacity: v,
+-                  child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: ch),
++                  child: Transform.translate(offset: Offset.zero, child: ch),
+                 ),
+                 child: ListTile(
+                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+@@ -1461,7 +1458,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                               onTap: () => setS(() => sel = c),
+                               child: AnimatedContainer(
+                                 duration: const Duration(milliseconds: 220),
+-                                curve: Curves.easeOutBack,
++                                curve: Curves.easeOutCubic,
+                                 margin: const EdgeInsets.only(right: 8),
+                                 width: sel == c ? 38 : 30,
+                                 height: sel == c ? 38 : 30,
+@@ -4367,7 +4364,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+             AnimatedScale(
+               scale: on ? 1.12 : 1.0,
+               duration: const Duration(milliseconds: 260),
+-              curve: Curves.easeOutBack,
++              curve: Curves.easeOutCubic,
+               child: iconWidget ?? Icon(icon, size: 22, color: col),
+             ),
+             Text(
+@@ -5630,30 +5627,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                 behavior: HitTestBehavior.translucent,
+                 onPointerMove: (e) {
+                   _tapMove += e.delta.distance;
+-                  final vt = _vt;
+-                  if (vt == null || _drawing) return;
+-                  vt.addPosition(e.timeStamp, e.position);
+-                  final now = e.timeStamp.inMilliseconds;
+-                  if (now - _fbAt < 150) return;
+-                  final v = vt.getVelocity().pixelsPerSecond.distance;
+-                  int b = _fb;
+-                  if (v > 2000) {
+-                    b = 2;
+-                  } else if (v < 450) {
+-                    b = 0;
+-                  } else if (_fb == 2 && v < 1600) {
+-                    b = 1;
+-                  } else if (_fb == 0 && v > 700) {
+-                    b = 1;
+-                  }
+-                  if (b != _fb) {
+-                    _fbAt = now;
+-                    setState(() => _fb = b);
+-                  }
+                 },
+                 onPointerDown: (e) {
+-                  _vt = VelocityTracker.withKind(e.kind);
+-                  _vt!.addPosition(e.timeStamp, e.position);
+                   _pointers++;
+                   if (_pointers == 1) {
+                     _tapStart = e.timeStamp.inMilliseconds;
+@@ -5710,8 +5685,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                     onPageChanged: _onPage,
+                     calculateInitialPageNumber: (doc, c) =>
+                         math.min(_page.value, doc.pages.length),
+-                    // Yuksek deger = parmak birakildiktan sonra daha uzun suzulme.
+-                    interactionEndFrictionCoefficient: ((_fb == 2 ? 0.3 : (_fb == 1 ? 0.15 : 0.06)) * AppSettings.scrollMul).clamp(0.01, 0.9).toDouble(),
++                    // Sabit kaydirma hassasiyeti.
++                    interactionEndFrictionCoefficient: 0.15,
+                     verticalCacheExtent: 2.0,
+                     horizontalCacheExtent: 1.0,
+                     maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
+diff --git a/lib/doc_pro.dart b/lib/doc_pro.dart
+index 6530048..37e0be9 100644
+--- a/lib/doc_pro.dart
++++ b/lib/doc_pro.dart
+@@ -194,7 +194,7 @@ class _DocProScreenState extends State<DocProScreen> {
+                       TweenAnimationBuilder<double>(
+                         tween: Tween<double>(begin: 0, end: 1),
+                         duration: Duration(milliseconds: 300 + i * 60),
+-                        curve: Curves.easeOutBack,
++                        curve: Curves.easeOutCubic,
+                         builder: (c, v, ch) => Opacity(
+                           opacity: v.clamp(0.0, 1.0).toDouble(),
+                           child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch),
+diff --git a/lib/main.dart b/lib/main.dart
+index f53e57d..eacc02c 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -944,7 +944,7 @@ class _ColorDot extends StatelessWidget {
+       onTap: onTap,
+       child: AnimatedContainer(
+         duration: const Duration(milliseconds: 220),
+-        curve: Curves.easeOutBack,
++        curve: Curves.easeOutCubic,
+         width: selected ? 36 : 28,
+         height: selected ? 36 : 28,
+         decoration: BoxDecoration(
+diff --git a/lib/notes_list.dart b/lib/notes_list.dart
+index c55b3c1..481cb1b 100644
+--- a/lib/notes_list.dart
++++ b/lib/notes_list.dart
+@@ -228,7 +228,7 @@ class _NotesScreenState extends State<_NotesScreen> {
+ 
+   Widget _card(BuildContext context, _Note e, int i) {
+     final c = _color(e.kind);
+-    final ms = 280 + (i < 8 ? i : 8) * 55;
++    const ms = 150;
+     return TweenAnimationBuilder<double>(
+       key: ValueKey('$i-$_filter'),
+       tween: Tween<double>(begin: 0, end: 1),
+@@ -236,7 +236,7 @@ class _NotesScreenState extends State<_NotesScreen> {
+       curve: Curves.easeOutCubic,
+       builder: (context, v, child) => Opacity(
+         opacity: v,
+-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: child),
++        child: Transform.translate(offset: Offset.zero, child: child),
+       ),
+       child: Container(
+         margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+diff --git a/lib/ocr_tool.dart b/lib/ocr_tool.dart
+index 718a7cc..86ac4e9 100644
+--- a/lib/ocr_tool.dart
++++ b/lib/ocr_tool.dart
+@@ -248,11 +248,11 @@ class _OcrScreenState extends State<_OcrScreen> {
+     if (items.isEmpty) return const SizedBox.shrink();
+     return TweenAnimationBuilder<double>(
+       tween: Tween<double>(begin: 0, end: 1),
+-      duration: Duration(milliseconds: 320 + idx * 80),
++      duration: const Duration(milliseconds: 150),
+       curve: Curves.easeOutCubic,
+       builder: (c, v, ch) => Opacity(
+         opacity: v,
+-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: ch),
++        child: Transform.translate(offset: Offset.zero, child: ch),
+       ),
+       child: Padding(
+         padding: const EdgeInsets.only(top: 12),
+diff --git a/lib/paper_tool.dart b/lib/paper_tool.dart
+index b5a4df6..3d53a91 100644
+--- a/lib/paper_tool.dart
++++ b/lib/paper_tool.dart
+@@ -581,7 +581,7 @@ class _PaperScreenState extends State<_PaperScreen> {
+       child: AnimatedScale(
+         scale: on ? 1.0 : 0.93,
+         duration: const Duration(milliseconds: 260),
+-        curve: Curves.easeOutBack,
++        curve: Curves.easeOutCubic,
+         child: Padding(
+           padding: const EdgeInsets.only(right: 12),
+           child: Column(
+@@ -639,7 +639,7 @@ class _PaperScreenState extends State<_PaperScreen> {
+           children: [
+             AnimatedContainer(
+               duration: const Duration(milliseconds: 240),
+-              curve: Curves.easeOutBack,
++              curve: Curves.easeOutCubic,
+               width: on ? 50 : 44,
+               height: on ? 50 : 44,
+               margin: EdgeInsets.symmetric(vertical: on ? 0 : 3),
+@@ -673,7 +673,7 @@ class _PaperScreenState extends State<_PaperScreen> {
+       },
+       child: AnimatedContainer(
+         duration: const Duration(milliseconds: 240),
+-        curve: Curves.easeOutBack,
++        curve: Curves.easeOutCubic,
+         width: on ? 44 : 38,
+         height: on ? 44 : 38,
+         decoration: BoxDecoration(
+diff --git a/lib/scan_studio.dart b/lib/scan_studio.dart
+index 16fb609..fa6234c 100644
+--- a/lib/scan_studio.dart
++++ b/lib/scan_studio.dart
+@@ -548,7 +548,7 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
+             AnimatedScale(
+               scale: on ? 1.15 : 1.0,
+               duration: const Duration(milliseconds: 260),
+-              curve: Curves.easeOutBack,
++              curve: Curves.easeOutCubic,
+               child: Icon(f.icon, size: 18, color: on ? accent : AppTheme.sub(context)),
+             ),
+             const SizedBox(width: 6),
+diff --git a/lib/settings_page.dart b/lib/settings_page.dart
+index d4ffc22..2c02d40 100644
+--- a/lib/settings_page.dart
++++ b/lib/settings_page.dart
+@@ -25,12 +25,6 @@ class _SRow {
+ }
+ 
+ class _SettingsPageState extends State<SettingsPage> {
+-  static const _names = ['Hassas', 'Dengeli', 'Akıcı'];
+-  static const _desc = [
+-    'Parmağı bırakınca hızlı durur, tam kontrol.',
+-    'Ne çok kayar ne çok durur.',
+-    'Uzun süzülür, hızlı gezinmek için.',
+-  ];
+   static const _themes = ['Açık', 'Koyu', 'Sistem'];
+ 
+   bool _searching = false;
+@@ -109,57 +103,6 @@ class _SettingsPageState extends State<SettingsPage> {
+     );
+   }
+ 
+-  void _scrollSheet() {
+-    showModalBottomSheet<void>(
+-      context: context,
+-      builder: (ctx) => StatefulBuilder(
+-        builder: (ctx, set) {
+-          final p = AppSettings.profile;
+-          return SafeArea(
+-            child: Padding(
+-              padding: const EdgeInsets.all(20),
+-              child: Column(
+-                mainAxisSize: MainAxisSize.min,
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: [
+-                  const Text('Kaydırma Hissi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+-                  const SizedBox(height: 12),
+-                  Wrap(spacing: 8, children: [
+-                    for (var i = 0; i < 3; i++)
+-                      ChoiceChip(
+-                        label: Text(_names[i]),
+-                        selected: p == i,
+-                        onSelected: (_) {
+-                          set(() {
+-                            AppSettings.profile = i;
+-                            AppSettings.scrollMul = AppSettings.profileMul[i];
+-                          });
+-                          setState(() {});
+-                          AppSettings.save();
+-                        },
+-                      ),
+-                  ]),
+-                  const SizedBox(height: 8),
+-                  Text(_desc[p], style: TextStyle(color: AppTheme.sub(context))),
+-                  const SizedBox(height: 10),
+-                  Text('İnce ayar: ${AppSettings.scrollMul.toStringAsFixed(2)}x'),
+-                  Slider(
+-                    value: AppSettings.scrollMul.clamp(0.2, 3.0).toDouble(),
+-                    min: 0.2,
+-                    max: 3.0,
+-                    onChanged: (v) => set(() => AppSettings.scrollMul = v),
+-                    onChangeEnd: (_) => AppSettings.save(),
+-                  ),
+-                  Text('Değişiklik PDF’i yeniden açtığınızda geçerli olur.', style: TextStyle(color: AppTheme.sub(context), fontSize: 12)),
+-                ],
+-              ),
+-            ),
+-          );
+-        },
+-      ),
+-    );
+-  }
+-
+   Widget _profileCard() {
+     return Container(
+       margin: const EdgeInsets.only(top: 8),
+@@ -369,9 +312,6 @@ class _SettingsPageState extends State<SettingsPage> {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final pref = <_SRow>[
+-      _SRow(Icons.swipe_vertical_rounded, 'Kaydırma Hissi', _scrollSheet, value: _names[AppSettings.profile]),
+-    ];
+     final docs = <_SRow>[
+       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
+     ];
+@@ -424,8 +364,6 @@ class _SettingsPageState extends State<SettingsPage> {
+             _head('Görünüm'),
+             _themeCard(),
+           ],
+-          if (q.isEmpty) _head('Yazma ve Kaydırma') else const SizedBox(height: 14),
+-          _card(pref),
+           if (q.isEmpty) _head('Belgeler') else const SizedBox(height: 14),
+           _card(docs),
+           if (q.isEmpty) _head('Güvenlik ve Dil') else const SizedBox(height: 14),
+diff --git a/lib/slide_editor.dart b/lib/slide_editor.dart
+index d3abb51..f7dc1ce 100644
+--- a/lib/slide_editor.dart
++++ b/lib/slide_editor.dart
+@@ -314,7 +314,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+             AnimatedScale(
+               scale: on ? 1.12 : 1.0,
+               duration: const Duration(milliseconds: 260),
+-              curve: Curves.easeOutBack,
++              curve: Curves.easeOutCubic,
+               child: Icon(i, size: 22, color: col),
+             ),
+             Text(
+diff --git a/lib/sticky_note.dart b/lib/sticky_note.dart
+index 88096c8..c97ee77 100644
+--- a/lib/sticky_note.dart
++++ b/lib/sticky_note.dart
+@@ -138,7 +138,7 @@ class _NoteEditorState extends State<_NoteEditor> {
+                         },
+                         child: AnimatedContainer(
+                           duration: const Duration(milliseconds: 220),
+-                          curve: Curves.easeOutBack,
++                          curve: Curves.easeOutCubic,
+                           width: ci == i ? 42 : 34,
+                           height: ci == i ? 42 : 34,
+                           decoration: BoxDecoration(
+diff --git a/lib/tool_studio.dart b/lib/tool_studio.dart
+index e668f35..6094230 100644
+--- a/lib/tool_studio.dart
++++ b/lib/tool_studio.dart
+@@ -79,11 +79,11 @@ class _Enter extends StatelessWidget {
+   Widget build(BuildContext context) {
+     return TweenAnimationBuilder<double>(
+       tween: Tween<double>(begin: 0, end: 1),
+-      duration: Duration(milliseconds: 300 + (i < 8 ? i : 8) * 55),
++      duration: const Duration(milliseconds: 150),
+       curve: Curves.easeOutCubic,
+       builder: (c, v, ch) => Opacity(
+         opacity: v,
+-        child: Transform.translate(offset: Offset(0, 18 * (1 - v)), child: ch),
++        child: Transform.translate(offset: Offset.zero, child: ch),
+       ),
+       child: child,
+     );
+@@ -171,7 +171,7 @@ class _EmptyPick extends StatelessWidget {
+             TweenAnimationBuilder<double>(
+               tween: Tween<double>(begin: 0.6, end: 1),
+               duration: const Duration(milliseconds: 600),
+-              curve: Curves.easeOutBack,
++              curve: Curves.easeOutCubic,
+               builder: (c, v, ch) => Transform.scale(scale: v, child: ch),
+               child: Container(
+                 width: 92,
+@@ -280,7 +280,7 @@ class _ResultScreen extends StatelessWidget {
+               TweenAnimationBuilder<double>(
+                 tween: Tween<double>(begin: 0, end: 1),
+                 duration: const Duration(milliseconds: 650),
+-                curve: Curves.easeOutBack,
++                curve: Curves.easeOutCubic,
+                 builder: (c, v, ch) => Transform.scale(scale: v, child: ch),
+                 child: Container(
+                   width: 104,
+diff --git a/lib/tools_screen.dart b/lib/tools_screen.dart
+index 70f11ca..09d7a4b 100644
+--- a/lib/tools_screen.dart
++++ b/lib/tools_screen.dart
+@@ -1019,7 +1019,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
+                                 child: AnimatedRotation(
+                                   turns: e.spin / 4.0,
+                                   duration: const Duration(milliseconds: 320),
+-                                  curve: Curves.easeOutBack,
++                                  curve: Curves.easeOutCubic,
+                                   child: Image.memory(e.thumb, fit: BoxFit.contain),
+                                 ),
+                               ),
+diff --git a/lib/ui_kit.dart b/lib/ui_kit.dart
+index b20e4cf..ad9ce16 100644
+--- a/lib/ui_kit.dart
++++ b/lib/ui_kit.dart
+@@ -39,19 +39,8 @@ class SoftCard extends StatefulWidget {
+   State<SoftCard> createState() => _SoftCardState();
+ }
+ 
+-class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin {
++class _SoftCardState extends State<SoftCard> {
+   bool _down = false;
+-  late final AnimationController _in =
+-      AnimationController(vsync: this, duration: const Duration(milliseconds: 460))..forward();
+-  late final Animation<double> _fade = CurvedAnimation(parent: _in, curve: Curves.easeOut);
+-  late final Animation<Offset> _slide = Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
+-      .animate(CurvedAnimation(parent: _in, curve: Curves.easeOutCubic));
+-
+-  @override
+-  void dispose() {
+-    _in.dispose();
+-    super.dispose();
+-  }
+ 
+   @override
+   Widget build(BuildContext context) {
+@@ -90,14 +79,14 @@ class _SoftCardState extends State<SoftCard> with SingleTickerProviderStateMixin
+                 w.onLongPress!();
+               },
+         child: AnimatedScale(
+-          scale: _down ? 0.962 : 1.0,
+-          duration: Duration(milliseconds: _down ? 90 : 260),
+-          curve: _down ? Curves.easeOut : Curves.easeOutBack,
++          scale: _down ? 0.98 : 1.0,
++          duration: const Duration(milliseconds: 100),
++          curve: Curves.easeOut,
+           child: card,
+         ),
+       );
+     }
+-    return FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: card));
++    return card;
+   }
+ }
+ 
