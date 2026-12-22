@@ -725,7 +725,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         subtitle: Text(kb),
         onTap: () => _openInfo(info),
         trailing: PopupMenuButton<String>(
-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
+          popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
           onSelected: (action) async {
             if (action == 'share') {
               final bytes = await info.file.readAsBytes();

@@ -1147,7 +1147,7 @@ class _StudioFilesState extends State<StudioFilesScreen> {
                                   ),
                                 ),
                                 PopupMenuButton<String>(
-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
+                                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                                   icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context)),
                                   onSelected: (v) {
                                     if (v == 'open') _open(_files[i]);

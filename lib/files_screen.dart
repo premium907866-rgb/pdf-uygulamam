@@ -139,6 +139,7 @@ class DocumentRow extends StatelessWidget {
             if (fav) const Icon(Icons.star_rounded, color: AppTheme.amber, size: 20),
             if (menuItems != null)
               PopupMenuButton<String>(
+                popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
                 onSelected: (v) => onMenu?.call(v),
@@ -202,6 +203,7 @@ class _FolderRowState extends State<FolderRow> {
               ),
             ),
             PopupMenuButton<String>(
+              popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
               key: _mk,
               padding: EdgeInsets.zero,
               icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
@@ -1308,6 +1310,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   width: 28,
                   height: 28,
                   child: PopupMenuButton<String>(
+                    popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 20),
                     onSelected: (v) => _menu(d, v),
@@ -1413,6 +1416,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   ),
                 ),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                   tooltip: 'Oluştur',
                   padding: EdgeInsets.zero,
                   icon: _roundBtn(Icons.create_new_folder_outlined, AppTheme.accent(context)),
@@ -1444,6 +1448,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   ],
                 ),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                   padding: EdgeInsets.zero,
                   icon: _roundBtn(Icons.more_horiz_rounded, txt),
                   onSelected: (v) {
@@ -1495,6 +1500,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 hintText: 'Dosya, klasör veya içerikte ara...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: PopupMenuButton<String>(
+                  popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                   tooltip: 'Sırala',
                   icon: Icon(Icons.tune_rounded, color: AppTheme.text(context)),
                   onSelected: (v) => setState(() => _sort = v),
@@ -1574,6 +1580,7 @@ class _FilesScreenState extends State<FilesScreen> {
                                             ),
                                           ),
                                           PopupMenuButton<String>(
+                                            popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                                             padding: EdgeInsets.zero,
                                             icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 20),
                                             onSelected: (v) {

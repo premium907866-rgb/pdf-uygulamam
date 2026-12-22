@@ -623,6 +623,7 @@ class _HomeDashState extends State<HomeDash> {
                       width: 28,
                       height: 28,
                       child: PopupMenuButton<String>(
+                        popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                         padding: EdgeInsets.zero,
                         icon: Container(
                           width: 24,
@@ -897,6 +898,7 @@ class _HomeDashState extends State<HomeDash> {
                     ),
                   ),
                   PopupMenuButton<String>(
+                    popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
                     onSelected: (v) => _recentAction(v, r),

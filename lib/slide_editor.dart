@@ -463,7 +463,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     _tb(Icons.title, 'Metin', _addText),
                     _tb(Icons.image_outlined, 'Resim', _addImage),
                     PopupMenuButton<int>(
-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
+                      popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
                       tooltip: 'Şekil',
                       onSelected: _addShape,
                       itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('Dikdörtgen')), PopupMenuItem(value: 1, child: Text('Daire / elips'))],
