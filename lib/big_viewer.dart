@@ -987,9 +987,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // Cizim durumu
   _Tool _tool = _Tool.off;
   bool _nav = false; // arac secili ama kaydirma/yakinlastirma modu
-  bool _ro = false; // salt okuma
-  final ValueNotifier<bool> _lockShow = ValueNotifier<bool>(false);
-  Timer? _lockT;
+  bool _ro = false; // okuma modu
   int _sizeIdx = 1;
   int _eraseMode = 0; // 0 cizgi sil, 1 alan sil
   bool _eraseBack = false;
@@ -1076,8 +1074,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _searcher.dispose();
     _q.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    _lockT?.cancel();
-    _lockShow.dispose();
     _idleTimer?.cancel();
     _scrolling.dispose();
     _strip.dispose();
@@ -1207,7 +1203,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   void _syncPage() {
     _noteScroll();
-    _wakeLock();
     _saveT?.cancel();
     _saveT = Timer(const Duration(milliseconds: 700), () {
       if (mounted) ResumeStore.saveFrom(widget.file.path, _controller);
@@ -1639,22 +1634,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _cancelLive();
   }
 
-  // Kilit dugmesi: ekran hareket edince gorunur, bekleyince kaybolur.
-  void _wakeLock() {
-    if (!_ro) return;
-    _lockT?.cancel();
-    _lockT = Timer(const Duration(milliseconds: 2500), () {
-      if (mounted) _lockShow.value = false;
-    });
-    if (!_lockShow.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _ro) _lockShow.value = true;
-      });
-      WidgetsBinding.instance.ensureVisualUpdate();
-    }
-  }
-
-  void _setReadOnly(bool on) {
+  void _setReadMode(bool on) {
     setState(() {
       _ro = on;
       if (on) {
@@ -1665,14 +1645,31 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
     });
     _cancelLive();
-    if (on) {
-      _wakeLock();
-      _snack('Salt okuma açık: çizim ve düzenleme kapalı.');
-    } else {
-      _lockT?.cancel();
-      _lockShow.value = false;
-      _snack('Salt okuma kapatıldı.');
-    }
+  }
+
+  // Okuma modunda ust panel yerine yalniz saydam uc nokta balonu kalir.
+  Widget _readBubble(BuildContext context) {
+    return Align(
+      alignment: Alignment.topRight,
+      child: Padding(
+        padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 8, right: 10),
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.28),
+              shape: CircleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.35))),
+              child: IconButton(
+                tooltip: 'Menü',
+                color: Colors.white,
+                icon: const Icon(Icons.more_horiz_rounded),
+                onPressed: _docMenu,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _toggleNav() {
@@ -4133,12 +4130,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               if (e.$1 == 'search') {
                 void flip() {
                   Navigator.pop(ctx);
-                  _setReadOnly(!_ro);
+                  _setReadMode(!_ro);
                 }
                 kids.add(row(
-                  Icons.lock_outline_rounded,
+                  Icons.chrome_reader_mode_outlined,
                   blue,
-                  'Salt okuma',
+                  'Okuma modu',
                   onTap: flip,
                   trail: SizedBox(
                     width: 40,
@@ -4162,7 +4159,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 y += divH;
               }
               if (g.$4.where((k) => all[k] != null).isEmpty) continue;
-              // salt okumada belgeyi degistiren gruplar gizlenir
+              // okuma modunda belgeyi degistiren gruplar gizlenir
               if (_ro && (g.$1 == 'Sayfaları düzenle' || g.$1 == 'Döndür ve kırp' || g.$1 == 'Gelişmiş')) continue;
               if (open == gi) openY = y;
               kids.add(row(g.$2, g.$3, g.$1, chev: true, sel: open == gi, onTap: () => set(() => open = open == gi ? null : gi)));
@@ -4323,7 +4320,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               onPressed: _openDocs,
             ),
           ),
-          if (!_ro) _pill('Düzenle', true, () => _setTool(_Tool.pen)),
+          _pill('Düzenle', true, () => _setTool(_Tool.pen)),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.more_vert_rounded, size: 22), onPressed: _docMenu),
         ],
       ),
@@ -5787,7 +5784,6 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
                   _tapMove += e.delta.distance;
-                  _wakeLock();
                   final vt = _vt;
                   if (vt == null || _drawing) return;
                   vt.addPosition(e.timeStamp, e.position);
@@ -5904,7 +5900,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                         ? _searchBar(context)
                         : (_tool != _Tool.off
                             ? _penTop(context)
-                            : _header(context)),
+                            : (_ro ? _readBubble(context) : _header(context))),
                   ),
                 ),
               ),
@@ -5994,32 +5990,6 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               ),
             ),
             if (_zoomOn && _tool != _Tool.off) _zoomWindow(context),
-            if (_ro && !_searchOpen)
-              Positioned(
-                left: 16,
-                bottom: MediaQuery.of(context).padding.bottom + 16 + (_showStrip ? 96 : 0),
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: _lockShow,
-                  builder: (c, show, _) => IgnorePointer(
-                    ignoring: !show,
-                    child: AnimatedOpacity(
-                      opacity: show ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 220),
-                      child: Material(
-                        color: Colors.black.withValues(alpha: 0.62),
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          tooltip: 'Kilidi aç',
-                          iconSize: 24,
-                          color: Colors.white,
-                          icon: const Icon(Icons.lock_rounded),
-                          onPressed: () => _setReadOnly(false),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             if (_busy)
               Positioned.fill(
                 child: Container(
