@@ -1,0 +1,167 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 37d5ade..6d0c1f0 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -982,6 +982,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   _Tool _tool = _Tool.off;
+   bool _nav = false; // arac secili ama kaydirma/yakinlastirma modu
+   bool _ro = false; // okuma modu
++  // Sagdaki hizli kaydirma tutamaci (0..1 = belgedeki konum).
++  final ValueNotifier<double> _fsPos = ValueNotifier<double>(0);
++  final ValueNotifier<bool> _fsShow = ValueNotifier<bool>(false);
++  final ValueNotifier<bool> _fsDrag = ValueNotifier<bool>(false);
++  Timer? _fsT;
++  bool _fsQueued = false;
+   int _sizeIdx = 1;
+   int _eraseMode = 0; // 0 cizgi sil, 1 alan sil
+   bool _eraseBack = false;
+@@ -1059,6 +1065,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     ResumeStore.saveFrom(widget.file.path, _controller);
+     _controller.removeListener(_syncPage);
+     _searcher.removeListener(_onSearch);
++    _fsT?.cancel();
++    _fsPos.dispose();
++    _fsShow.dispose();
++    _fsDrag.dispose();
+     _searcher.dispose();
+     _q.dispose();
+     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+@@ -1186,7 +1196,124 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+ 
+   Timer? _saveT;
+ 
++  // Gorunumun ustten kayabilecegi en buyuk mesafe (belge koordinatinda).
++  double _fsMax() {
++    if (!_controller.isReady) return 0;
++    final z = _controller.value.getMaxScaleOnAxis();
++    if (z <= 0) return 0;
++    return _controller.documentSize.height - _controller.viewSize.height / z;
++  }
++
++  void _fsScrolled() {
++    if (_fsQueued) return;
++    _fsQueued = true;
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      _fsQueued = false;
++      if (!mounted) return;
++      final max = _fsMax();
++      if (max <= 1) return;
++      final z = _controller.value.getMaxScaleOnAxis();
++      final f = (-_controller.value.storage[13] / z / max).clamp(0.0, 1.0).toDouble();
++      final moved = (f - _fsPos.value).abs() > 0.00005;
++      _fsPos.value = f;
++      if (moved) _fsWake();
++    });
++    WidgetsBinding.instance.ensureVisualUpdate();
++  }
++
++  void _fsWake() {
++    _fsShow.value = true;
++    _fsT?.cancel();
++    _fsT = Timer(const Duration(milliseconds: 1600), () {
++      if (mounted && !_fsDrag.value) _fsShow.value = false;
++    });
++  }
++
++  void _fsDragBy(double df) {
++    final max = _fsMax();
++    if (max <= 1) return;
++    final f = (_fsPos.value + df).clamp(0.0, 1.0).toDouble();
++    _fsPos.value = f;
++    final z = _controller.value.getMaxScaleOnAxis();
++    final m = Matrix4.copy(_controller.value);
++    m.storage[13] = -f * max * z;
++    _controller.goTo(m, duration: Duration.zero);
++  }
++
++  Widget _fastScroller(BuildContext context) {
++    const thumbH = 56.0;
++    return LayoutBuilder(
++      builder: (context, box) {
++        final track = math.max(1.0, box.maxHeight - thumbH);
++        return AnimatedBuilder(
++          animation: Listenable.merge([_fsPos, _fsShow, _fsDrag, _page, _total]),
++          builder: (context, _) {
++            final show = _fsShow.value || _fsDrag.value;
++            return Stack(
++              children: [
++                Positioned(
++                  right: 0,
++                  top: track * _fsPos.value,
++                  height: thumbH,
++                  child: IgnorePointer(
++                    ignoring: !show,
++                    child: AnimatedOpacity(
++                      opacity: show ? 1.0 : 0.0,
++                      duration: const Duration(milliseconds: 200),
++                      child: Row(
++                        mainAxisSize: MainAxisSize.min,
++                        children: [
++                          if (_fsDrag.value)
++                            Container(
++                              margin: const EdgeInsets.only(right: 12),
++                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
++                              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(18)),
++                              child: Text(
++                                '${_page.value} / ${_total.value}',
++                                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
++                              ),
++                            ),
++                          GestureDetector(
++                            behavior: HitTestBehavior.opaque,
++                            onVerticalDragStart: (_) {
++                              _fsT?.cancel();
++                              _fsDrag.value = true;
++                            },
++                            onVerticalDragUpdate: (d) => _fsDragBy(d.delta.dy / track),
++                            onVerticalDragEnd: (_) {
++                              _fsDrag.value = false;
++                              _fsWake();
++                            },
++                            onVerticalDragCancel: () {
++                              _fsDrag.value = false;
++                              _fsWake();
++                            },
++                            child: Container(
++                              width: 36,
++                              height: thumbH,
++                              decoration: const BoxDecoration(
++                                color: Colors.white,
++                                borderRadius: BorderRadius.horizontal(left: Radius.circular(28)),
++                                boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
++                              ),
++                              child: const Icon(Icons.unfold_more_rounded, color: Color(0xFF444746), size: 24),
++                            ),
++                          ),
++                        ],
++                      ),
++                    ),
++                  ),
++                ),
++              ],
++            );
++          },
++        );
++      },
++    );
++  }
++
+   void _syncPage() {
++    _fsScrolled();
+     _saveT?.cancel();
+     _saveT = Timer(const Duration(milliseconds: 700), () {
+       if (mounted) ResumeStore.saveFrom(widget.file.path, _controller);
+@@ -5601,6 +5728,13 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                 ),
+               ),
+             ),
++            Positioned(
++              top: MediaQuery.of(context).padding.top + 70,
++              bottom: MediaQuery.of(context).padding.bottom + 24,
++              right: 0,
++              width: 160,
++              child: _fastScroller(context),
++            ),
+             Positioned(
+               top: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? null : 0,
+               bottom: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? MediaQuery.of(context).padding.bottom : null,
