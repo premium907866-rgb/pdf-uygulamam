@@ -265,14 +265,24 @@ class PdfThumb extends StatefulWidget {
   static final Map<String, Uint8List?> _cache = {};
   static Future<void> _chain = Future.value();
 
+  // Dosya degisince kucuk resim de yenilenir.
+  static String keyOf(File f) {
+    try {
+      final s = f.statSync();
+      return '${f.path}|${s.size}|${s.modified.millisecondsSinceEpoch}';
+    } catch (_) {
+      return f.path;
+    }
+  }
+
   static Future<Uint8List?> make(File f) {
-    final key = f.path;
+    final key = keyOf(f);
     if (_cache.containsKey(key)) return Future.value(_cache[key]);
     final c = _chain.then((_) async {
       if (_cache.containsKey(key)) return _cache[key];
       Uint8List? out;
       try {
-        if (await f.length() <= 20 * 1024 * 1024) {
+        if (await f.length() <= 60 * 1024 * 1024) {
           final b = await f.readAsBytes();
           await for (final p in Printing.raster(b, pages: [0], dpi: 48)) {
             out = await p.toPng();
@@ -294,12 +304,29 @@ class PdfThumb extends StatefulWidget {
 class _PdfThumbState extends State<PdfThumb> {
   Uint8List? _bytes;
   bool _done = false;
+  String _key = '';
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(PdfThumb old) {
+    super.didUpdateWidget(old);
+    if (PdfThumb.keyOf(widget.file) != _key) {
+      _bytes = null;
+      _done = false;
+      _load();
+    }
+  }
+
+  void _load() {
+    final key = PdfThumb.keyOf(widget.file);
+    _key = key;
     PdfThumb.make(widget.file).then((b) {
-      if (mounted) {
+      if (mounted && key == _key) {
         setState(() {
           _bytes = b;
           _done = true;
@@ -321,7 +348,7 @@ class _PdfThumbState extends State<PdfThumb> {
           duration: const Duration(milliseconds: 320),
           switchInCurve: Curves.easeOut,
           child: _bytes != null
-              ? Image.memory(_bytes!, key: const ValueKey('img'), width: double.infinity, height: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter)
+              ? ColoredBox(key: const ValueKey('img'), color: Colors.white, child: Image.memory(_bytes!, width: double.infinity, height: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter))
               : Center(
                   key: const ValueKey('ph'),
                   child: Icon(

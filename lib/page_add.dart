@@ -158,6 +158,7 @@ class PageAdd {
     try {
       doc.pageSettings.size = sf.PdfPageSize.a4;
       doc.pageSettings.margins.all = 0;
+      doc.documentInformation.subject = 'pm-paper:0,0';
       for (var i = 0; i < 3; i++) {
         final page = doc.pages.add();
         final sz = page.getClientSize();

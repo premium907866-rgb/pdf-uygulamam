@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'dart:typed_data';
@@ -13,6 +14,23 @@ import 'main.dart' show PdfService;
 import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
+
+// Defterin kendi kagidiyla bir sayfa ekler; kagit bilgisi yoksa null doner.
+Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
+  return Isolate.run(() async {
+    final doc = sf.PdfDocument(inputBytes: bytes);
+    try {
+      final m = RegExp(r'^pm-paper:(\d+),(\d+)').firstMatch(doc.documentInformation.subject);
+      if (m == null) return null;
+      final at = afterIdx.clamp(0, doc.pages.count - 1).toInt();
+      final page = doc.pages.insert(at + 1, doc.pages[at].size, sf.PdfMargins()..all = 0);
+      _drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
+      return Uint8List.fromList(await doc.save());
+    } finally {
+      doc.dispose();
+    }
+  });
+}
 
 // Bos defter: cesitli sayfa sablonlari (cizgili, kareli, noktali, Cornell, milimetrik, porte) ve istege bagli kapak.
 class PaperTool {
@@ -152,83 +170,6 @@ class _PaperScreenState extends State<_PaperScreen> {
     );
   }
 
-  void _drawPaper(sf.PdfPage page) {
-    final w = page.getClientSize().width;
-    final h = page.getClientSize().height;
-    final tc = _toneColors[_tone];
-    final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
-    final dark = sf.PdfPen(sf.PdfColor(120, 135, 160), width: 0.9);
-    final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
-    page.graphics.drawRectangle(
-      brush: sf.PdfSolidBrush(sf.PdfColor(tc[0], tc[1], tc[2])),
-      bounds: Rect.fromLTWH(0, 0, w, h),
-    );
-    switch (_kind) {
-      case 0:
-        for (var y = 60.0; y < h - 20; y += 24) {
-          page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
-        }
-      case 7:
-        for (var y = 50.0; y < h - 20; y += 18) {
-          page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
-        }
-      case 1:
-        for (var y = 24.0; y < h - 10; y += 18) {
-          page.graphics.drawLine(pen, Offset(18, y), Offset(w - 18, y));
-        }
-        for (var x = 18.0; x < w - 10; x += 18) {
-          page.graphics.drawLine(pen, Offset(x, 24), Offset(x, h - 24));
-        }
-      case 2:
-        for (var y = 30.0; y < h - 20; y += 20) {
-          for (var x = 30.0; x < w - 20; x += 20) {
-            page.graphics.drawEllipse(Rect.fromLTWH(x - 0.8, y - 0.8, 1.6, 1.6), brush: dot);
-          }
-        }
-      case 4:
-        // Cornell: baslik, ipucu sutunu, ozet alani
-        page.graphics.drawLine(dark, const Offset(24, 70), Offset(w - 24, 70));
-        final cx = w * 0.30;
-        final sy = h - 130;
-        page.graphics.drawLine(dark, Offset(cx, 70), Offset(cx, sy));
-        page.graphics.drawLine(dark, Offset(24, sy), Offset(w - 24, sy));
-        for (var y = 94.0; y < sy - 8; y += 24) {
-          page.graphics.drawLine(pen, Offset(cx + 6, y), Offset(w - 24, y));
-        }
-        for (var y = sy + 24; y < h - 24; y += 24) {
-          page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
-        }
-      case 5:
-        // Milimetrik: 1 mm, 5 mm, 10 mm cizgileri
-        const mm = 2.8346;
-        final p1 = sf.PdfPen(sf.PdfColor(215, 228, 215), width: 0.2);
-        final p5 = sf.PdfPen(sf.PdfColor(170, 200, 170), width: 0.4);
-        final p10 = sf.PdfPen(sf.PdfColor(110, 160, 110), width: 0.7);
-        var n = 0;
-        for (var x = 14.0; x < w - 10; x += mm) {
-          page.graphics.drawLine(n % 10 == 0 ? p10 : (n % 5 == 0 ? p5 : p1), Offset(x, 14), Offset(x, h - 14));
-          n++;
-        }
-        n = 0;
-        for (var y = 14.0; y < h - 10; y += mm) {
-          page.graphics.drawLine(n % 10 == 0 ? p10 : (n % 5 == 0 ? p5 : p1), Offset(14, y), Offset(w - 14, y));
-          n++;
-        }
-      case 6:
-        // Porte: 5 cizgili dizek
-        final sp = sf.PdfPen(sf.PdfColor(90, 95, 110), width: 0.7);
-        for (var y = 56.0; y < h - 70; y += 78) {
-          for (var k = 0; k < 5; k++) {
-            page.graphics.drawLine(sp, Offset(26, y + k * 8), Offset(w - 26, y + k * 8));
-          }
-          page.graphics.drawLine(sp, Offset(26, y), Offset(26, y + 32));
-          page.graphics.drawLine(sp, Offset(w - 26, y), Offset(w - 26, y + 32));
-        }
-      default:
-        break;
-    }
-  }
-
   Future<void> _make() async {
     setState(() => _busy = true);
     _saveDefault();
@@ -242,8 +183,10 @@ class _PaperScreenState extends State<_PaperScreen> {
         }
         if (_cover) _drawCover(doc);
         for (var i = 0; i < _pages; i++) {
-          _drawPaper(doc.pages.add());
+          _drawPaperOn(doc.pages.add(), _kind, _tone);
         }
+        // Sonradan "sayfa ekle" ayni kagidi cizebilsin.
+        doc.documentInformation.subject = 'pm-paper:$_kind,$_tone';
         final bytes = Uint8List.fromList(await doc.save());
         if (!mounted) return;
         final stamp = DateTime.now();
@@ -510,61 +453,47 @@ class _PaperScreenState extends State<_PaperScreen> {
     final pw = _landscape ? 250.0 : 178.0;
     final ph = _landscape ? 178.0 : 250.0;
     final c = _covers[_coverColor];
+    final paper = CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape));
+    final face = Container(
+      width: pw,
+      height: ph,
+      color: Color.fromARGB(255, c[0], c[1], c[2]),
+      alignment: const Alignment(0.1, -0.3),
+      child: Container(
+        width: pw * 0.68,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        color: Colors.white,
+        child: Text(
+          _coverTitle.text.trim().isEmpty ? 'Defter' : _coverTitle.text.trim(),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF1E1E28), fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+      ),
+    );
+    Widget sheet(Widget child) => Container(
+          width: pw,
+          height: ph,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6))],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        );
     return SizedBox(
       height: 290,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          AnimatedOpacity(
-            opacity: _cover ? 1 : 0,
-            duration: const Duration(milliseconds: 300),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeOutCubic,
+          if (_cover)
+            Transform(
               transform: Matrix4.translationValues(-16, 10, 0)..rotateZ(-0.07),
-              transformAlignment: Alignment.center,
-              width: pw,
-              height: ph,
-              decoration: BoxDecoration(
-                color: Color.fromARGB(255, c[0], c[1], c[2]),
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 6)),
-                ],
-              ),
               alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  _coverTitle.text.trim().isEmpty ? 'Defter' : _coverTitle.text.trim(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
+              child: sheet(paper),
             ),
-          ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOutCubic,
-            width: pw,
-            height: ph,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: const [
-                BoxShadow(color: Color(0x44402E96), blurRadius: 24, offset: Offset(0, 10)),
-              ],
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: CustomPaint(
-              painter: _PaperPreview(_kind, _toneColors[_tone], _landscape),
-            ),
-          ),
+          sheet(_cover ? face : paper),
         ],
       ),
     );
@@ -787,4 +716,81 @@ class _PaperPreview extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PaperPreview old) =>
       old.kind != kind || old.land != land || old.tone[0] != tone[0] || old.tone[1] != tone[1] || old.tone[2] != tone[2];
+}
+
+void _drawPaperOn(sf.PdfPage page, int kind, int tone) {
+  final w = page.getClientSize().width;
+  final h = page.getClientSize().height;
+  final tc = _PaperScreenState._toneColors[tone];
+  final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
+  final dark = sf.PdfPen(sf.PdfColor(120, 135, 160), width: 0.9);
+  final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
+  page.graphics.drawRectangle(
+    brush: sf.PdfSolidBrush(sf.PdfColor(tc[0], tc[1], tc[2])),
+    bounds: Rect.fromLTWH(0, 0, w, h),
+  );
+  switch (kind) {
+    case 0:
+      for (var y = 60.0; y < h - 20; y += 24) {
+        page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
+      }
+    case 7:
+      for (var y = 50.0; y < h - 20; y += 18) {
+        page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
+      }
+    case 1:
+      for (var y = 24.0; y < h - 10; y += 18) {
+        page.graphics.drawLine(pen, Offset(18, y), Offset(w - 18, y));
+      }
+      for (var x = 18.0; x < w - 10; x += 18) {
+        page.graphics.drawLine(pen, Offset(x, 24), Offset(x, h - 24));
+      }
+    case 2:
+      for (var y = 30.0; y < h - 20; y += 20) {
+        for (var x = 30.0; x < w - 20; x += 20) {
+          page.graphics.drawEllipse(Rect.fromLTWH(x - 0.8, y - 0.8, 1.6, 1.6), brush: dot);
+        }
+      }
+    case 4:
+      // Cornell: baslik, ipucu sutunu, ozet alani
+      page.graphics.drawLine(dark, const Offset(24, 70), Offset(w - 24, 70));
+      final cx = w * 0.30;
+      final sy = h - 130;
+      page.graphics.drawLine(dark, Offset(cx, 70), Offset(cx, sy));
+      page.graphics.drawLine(dark, Offset(24, sy), Offset(w - 24, sy));
+      for (var y = 94.0; y < sy - 8; y += 24) {
+        page.graphics.drawLine(pen, Offset(cx + 6, y), Offset(w - 24, y));
+      }
+      for (var y = sy + 24; y < h - 24; y += 24) {
+        page.graphics.drawLine(pen, Offset(24, y), Offset(w - 24, y));
+      }
+    case 5:
+      // Milimetrik: 1 mm, 5 mm, 10 mm cizgileri
+      const mm = 2.8346;
+      final p1 = sf.PdfPen(sf.PdfColor(215, 228, 215), width: 0.2);
+      final p5 = sf.PdfPen(sf.PdfColor(170, 200, 170), width: 0.4);
+      final p10 = sf.PdfPen(sf.PdfColor(110, 160, 110), width: 0.7);
+      var n = 0;
+      for (var x = 14.0; x < w - 10; x += mm) {
+        page.graphics.drawLine(n % 10 == 0 ? p10 : (n % 5 == 0 ? p5 : p1), Offset(x, 14), Offset(x, h - 14));
+        n++;
+      }
+      n = 0;
+      for (var y = 14.0; y < h - 10; y += mm) {
+        page.graphics.drawLine(n % 10 == 0 ? p10 : (n % 5 == 0 ? p5 : p1), Offset(14, y), Offset(w - 14, y));
+        n++;
+      }
+    case 6:
+      // Porte: 5 cizgili dizek
+      final sp = sf.PdfPen(sf.PdfColor(90, 95, 110), width: 0.7);
+      for (var y = 56.0; y < h - 70; y += 78) {
+        for (var k = 0; k < 5; k++) {
+          page.graphics.drawLine(sp, Offset(26, y + k * 8), Offset(w - 26, y + k * 8));
+        }
+        page.graphics.drawLine(sp, Offset(26, y), Offset(26, y + 32));
+        page.graphics.drawLine(sp, Offset(w - 26, y), Offset(w - 26, y + 32));
+      }
+    default:
+      break;
+  }
 }

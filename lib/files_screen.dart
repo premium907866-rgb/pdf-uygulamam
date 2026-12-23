@@ -1115,7 +1115,7 @@ class _FilesScreenState extends State<FilesScreen> {
           scrollDirection: Axis.horizontal,
           children: [
             _chip('Tümü', Icons.grid_view_rounded, _filter == 'Tümü', () => _setChip('Tümü', 0)),
-            _chip(_selMode ? 'Bitti' : 'Seç', Icons.check_circle_outline_rounded, _selMode, () => setState(() {
+            _chip(_selMode ? 'Bitti' : 'Seç', Icons.check_circle_outline_rounded, false, () => setState(() {
                   _selMode = !_selMode;
                   if (!_selMode) _selSet.clear();
                 })),

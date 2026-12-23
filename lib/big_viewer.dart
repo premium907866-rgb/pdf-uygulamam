@@ -5,6 +5,7 @@ import 'pdf_to_images.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'page_add.dart';
+import 'paper_tool.dart' show paperInsert;
 import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
@@ -2158,6 +2159,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!_selMoved) {
         _pushHist();
         _selMoved = true;
+      }
+      if (gb != null) {
+        d = Offset(
+          math.max(math.min(0.0, -gb.left), math.min(d.dx, math.max(0.0, 1 - gb.right))),
+          math.max(math.min(0.0, -gb.top), math.min(d.dy, math.max(0.0, 1 - gb.bottom))),
+        );
       }
       _applyToSel((p) => p + d);
       return;
@@ -4370,6 +4377,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               ],
             ),
           ),
+          _addPageBtn(),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.undo_rounded, size: 21), onPressed: _hist.isEmpty ? null : _undo),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.redo_rounded, size: 21), onPressed: _redo.isEmpty ? null : _redoAct),
           const SizedBox(width: 2),
@@ -4408,6 +4416,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               ],
             ),
           ),
+          _addPageBtn(),
           ValueListenableBuilder<List<OpenDoc>>(
             valueListenable: OpenDocs.list,
             builder: (_, docs, __) => IconButton(
@@ -4426,6 +4435,40 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ],
       ),
     );
+  }
+
+  Widget _addPageBtn() => IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: 'Sayfa ekle',
+        icon: const Icon(Icons.note_add_outlined, size: 22),
+        onPressed: _busy ? null : _quickAddPage,
+      );
+
+  // Bu sayfadan sonra ayni kagitla sayfa ekler; kagit bilgisi yoksa sablon sorulur.
+  Future<void> _quickAddPage() async {
+    if (_dirty) {
+      await _saveInk();
+      if (!mounted || _dirty) return;
+    }
+    var ask = false;
+    await _busyRun(() async {
+      final bytes = await _readEditable();
+      if (bytes == null) return;
+      final idx = _page.value - 1;
+      final out = await paperInsert(bytes, idx);
+      if (out == null) {
+        ask = true;
+        return;
+      }
+      final nb = await _inkBaseEdit((b) async => (await paperInsert(b, idx))!);
+      for (final q in _postits.notes) {
+        if (q.page > idx + 1) q.page++;
+      }
+      _postits.changed();
+      _page.value = idx + 2;
+      await _applyBytes(out, 'Sayfa eklendi.', base: nb, ink: _shiftInk(idx + 2, 1));
+    });
+    if (ask && mounted) await _menu('addpage');
   }
 
   Widget _toolBtn(
@@ -5546,10 +5589,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.96),
+                color: AppTheme.card(context),
                 borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppTheme.line(context)),
               ),
-              child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _auxRow()),
+              child: _auxRow(),
             ),
         ],
           ),
@@ -5722,6 +5766,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         body: Stack(
           children: [
             Positioned.fill(
+              top: _ro ? MediaQuery.of(context).padding.top : 0,
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
@@ -5782,6 +5827,9 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                       } catch (_) {}
                     },
                     onPageChanged: _onPage,
+                    // Onizleme kucuk cizilir, sayfa hemen gorunur; netlik ardindan gelir.
+                    getPageRenderingScale: (context, page, controller, estimatedScale) =>
+                        math.min(math.min(estimatedScale, 1.4), 2000 / math.max(page.width, page.height)),
                     calculateInitialPageNumber: (doc, c) =>
                         math.min(_page.value, doc.pages.length),
                     // Sabit kaydirma hassasiyeti.
