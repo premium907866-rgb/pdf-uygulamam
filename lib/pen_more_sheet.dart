@@ -20,7 +20,7 @@ const Set<String> _hidden = {
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
 const List<String> _pref = [
   'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'tape', 'erasemode',
-  'fixtext', 'search', 'jump', 'clip', 'marks', 'notes', 'editink', 'form', 'crop',
+  'fixtext', 'search', 'jump', 'clip', 'marks', 'notes', 'form', 'crop',
   'rotate', 'delete', 'compress', 'word', 'print', 'saveas', 'share', 'sticker',
   'postitburn', 'kaydir',
 ];
