@@ -1,0 +1,788 @@
+diff --git a/lib/sheet_view.dart b/lib/sheet_view.dart
+index a43ca6c..b4dd36d 100644
+--- a/lib/sheet_view.dart
++++ b/lib/sheet_view.dart
+@@ -1006,7 +1006,7 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+ 
+   void _snack(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), margin: const EdgeInsets.fromLTRB(16, 0, 16, 88), content: Text(t)));
+   }
+ 
+   String get _base {
+diff --git a/lib/sticky_note.dart b/lib/sticky_note.dart
+index c97ee77..87ab3fe 100644
+--- a/lib/sticky_note.dart
++++ b/lib/sticky_note.dart
+@@ -261,7 +261,7 @@ class _NoteEditorState extends State<_NoteEditor> {
+       if (!mounted) return;
+       setState(() => _saving = false);
+       ScaffoldMessenger.of(context).showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydedilemedi: $e')),
+       );
+     }
+   }
+diff --git a/lib/tool_studio.dart b/lib/tool_studio.dart
+index 6094230..9f2b54d 100644
+--- a/lib/tool_studio.dart
++++ b/lib/tool_studio.dart
+@@ -21,7 +21,7 @@ String _stem(String n) {
+ }
+ 
+ void _snack(BuildContext c, String t) {
+-  ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++  ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+ }
+ 
+ Future<_Pdf?> _pickOne() async {
+diff --git a/lib/tools_screen.dart b/lib/tools_screen.dart
+index 09d7a4b..1e7737b 100644
+--- a/lib/tools_screen.dart
++++ b/lib/tools_screen.dart
+@@ -173,7 +173,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
+ 
+   void _msg(String text) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
+   }
+ 
+   Future<T?> _busy<T>(Future<T> Function() job) async {
+diff --git a/lib/trash_view.dart b/lib/trash_view.dart
+index a35124c..c1c4540 100644
+--- a/lib/trash_view.dart
++++ b/lib/trash_view.dart
+@@ -42,7 +42,7 @@ class _TrashScreenState extends State<TrashScreen> {
+ 
+   void _msg(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   Future<void> _restoreOne(File f) async {
+diff --git a/lib/viewer_extras.dart b/lib/viewer_extras.dart
+index 663c0f2..3c7afb6 100644
+--- a/lib/viewer_extras.dart
++++ b/lib/viewer_extras.dart
+@@ -200,7 +200,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+     await PdfService.saveBytesToLibrary(out, 'Dolu_${picked.name}');
+     if (!context.mounted) return;
+     ScaffoldMessenger.of(context).showSnackBar(
+-      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Doldurulan form kütüphaneye kaydedildi.')),
++      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Doldurulan form kütüphaneye kaydedildi.')),
+     );
+   }
+ }
+@@ -351,7 +351,7 @@ class _FormFillScreenState extends State<FormFillScreen> {
+       if (!mounted) return;
+       setState(() => _saving = false);
+       ScaffoldMessenger.of(context).showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydedilemedi: $e')),
+       );
+     }
+   }
+diff --git a/lib/word_doc.dart b/lib/word_doc.dart
+index a9196f0..4a3f662 100644
+--- a/lib/word_doc.dart
++++ b/lib/word_doc.dart
+@@ -12,7 +12,7 @@ class _Seg {
+   final String text;
+   final _Rpr r;
+   final _Img? img;
+-  final String rpr; // orijinal <w:rPr> xml'i (kaydederken korunur)
++  final String rpr; // orijinal <w:rPr> xml'i
+   final int mark; // 0 normal, 1 eklenen, 2 silinen (izlenen degisiklik)
+   final String? link;
+   final String? cid; // yorum numarasi
+@@ -21,18 +21,6 @@ class _Seg {
+       _Seg(t, r ?? this.r, img: img, rpr: rpr ?? this.rpr, mark: mark, link: link, cid: cid);
+ }
+ 
+-class _Raw {
+-  final String start, ppr;
+-  _Raw(this.start, this.ppr);
+-}
+-
+-class _Ed {
+-  int s;
+-  int e;
+-  String xml;
+-  _Ed(this.s, this.e, this.xml);
+-}
+-
+ abstract class _Block {}
+ 
+ class _Para extends _Block {
+@@ -47,12 +35,8 @@ class _Para extends _Block {
+   int hl = 0;
+   String? label;
+   double hang = 0;
+-  bool hasImg = false, inCell = false, edited = false, hasTrack = false;
++  bool hasTrack = false;
+   final List<_Block> extra = <_Block>[];
+-  List<_Block> owner = <_Block>[];
+-  _N? node;
+-  _Raw? raw;
+-  _Ed? ed;
+ }
+ 
+ class _Cell {
+@@ -154,7 +138,6 @@ class _DocParser {
+     for (final x in cont.c) {
+       if (x.t == 'p') {
+         final p = _para(x, inCell);
+-        p.owner = out;
+         out.add(p);
+       } else if (x.t == 'tbl') {
+         out.add(_tbl(x));
+@@ -187,56 +170,8 @@ class _DocParser {
+     cr.b ??= true;
+   }
+ 
+-  _Rpr refmt(_Rpr base, String raw, String? link) {
+-    final f = base.copy();
+-    if (raw.isNotEmpty) {
+-      final rp = _parseXml(raw).first('rPr');
+-      final rs = rp?.first('rStyle')?.at('val');
+-      if (rs != null) f.merge(st.chainR(rs));
+-      f.merge(_rpr(rp));
+-    }
+-    if (link != null) {
+-      f.color ??= const Color(0xFF0563C1);
+-      f.u ??= true;
+-    }
+-    return f;
+-  }
+-
+-  /// Paragraf stilini degistirir (Normal, Baslik 1...). Numarali paragraflarin girintisi korunur.
+-  void restyle(_Para p, String? sid) {
+-    final eff = _Ppr()
+-      ..merge(st.defP)
+-      ..merge(st.chainP(sid))
+-      ..merge(p.direct);
+-    if (p.label != null) {
+-      eff.left = p.eff.left;
+-      eff.first = null;
+-    }
+-    final cr = st.chainR(sid).copy();
+-    _headingFallback(sid, cr);
+-    final base = st.defR.copy()..merge(cr);
+-    p.eff = eff;
+-    p.base = base;
+-    p.sid = sid;
+-    p.hl = _hlevel(sid);
+-    for (var i = 0; i < p.segs.length; i++) {
+-      final s = p.segs[i];
+-      if (s.img != null || s.text.isEmpty) continue;
+-      p.segs[i] = s.cp(s.text, r: refmt(base, s.rpr, s.link));
+-    }
+-    p.firstFmt = base;
+-    for (final s in p.segs) {
+-      if (s.text.isNotEmpty) {
+-        p.firstFmt = s.r;
+-        break;
+-      }
+-    }
+-  }
+-
+   _Para _para(_N p, bool inCell) {
+     final para = _Para();
+-    para.node = p;
+-    para.inCell = inCell;
+     final ppr = p.first('pPr');
+     final dp = _ppr(ppr);
+     final sid = ppr?.first('pStyle')?.at('val') ?? st.defPara;
+@@ -424,7 +359,6 @@ class _DocParser {
+         final img = _loadImg(id, w, h);
+         if (img != null) {
+           out.add(_Seg('', fmt, img: img));
+-          para.hasImg = true;
+         }
+       }
+       for (final z in x.c) {
+diff --git a/lib/word_find.dart b/lib/word_find.dart
+index 84b3d89..98142c7 100644
+--- a/lib/word_find.dart
++++ b/lib/word_find.dart
+@@ -1,6 +1,6 @@
+ part of 'word_view.dart';
+ 
+-// Arama, degistirme ve belgede gezinme.
++// Arama ve belgede gezinme.
+ 
+ extension _WordFind on _WordViewScreenState {
+   void _toggleFind() {
+@@ -10,7 +10,6 @@ extension _WordFind on _WordViewScreenState {
+         _q = '';
+         _matches.clear();
+         _pm.clear();
+-        _replOn = false;
+       }
+     });
+   }
+@@ -79,54 +78,6 @@ extension _WordFind on _WordViewScreenState {
+     });
+   }
+ 
+-  void _replaceCur() {
+-    if (_matches.isEmpty) return;
+-    final old = _cur;
+-    final m = _matches[_cur];
+-    final p = m.p;
+-    if (!_canEdit(p)) {
+-      _snack('Bu paragraf değiştirilemez (resim veya izlenen değişiklik içeriyor).');
+-      return;
+-    }
+-    final t = p.text;
+-    final nt = t.substring(0, m.start) + _replC.text + t.substring(m.start + _q.length);
+-    final before = _buildBytes();
+-    final wasDirty = _dirty;
+-    final rev = _rev;
+-    _setText(p, nt);
+-    _finishChange(before, wasDirty, rev);
+-    if (_matches.isNotEmpty) _goto(math.min(old, _matches.length - 1));
+-  }
+-
+-  void _replaceAll() {
+-    if (_matches.isEmpty) return;
+-    final ps = <_Para>[];
+-    for (final m in _matches) {
+-      if (!ps.contains(m.p)) ps.add(m.p);
+-    }
+-    var done = 0;
+-    var skipped = 0;
+-    final before = _buildBytes();
+-    final wasDirty = _dirty;
+-    final rev = _rev;
+-    for (final p in ps) {
+-      final starts = _pm[p];
+-      if (starts == null) continue;
+-      if (!_canEdit(p)) {
+-        skipped++;
+-        continue;
+-      }
+-      var t = p.text;
+-      for (final st in starts.reversed) {
+-        t = t.substring(0, st) + _replC.text + t.substring(st + _q.length);
+-        done++;
+-      }
+-      _setText(p, t);
+-    }
+-    _finishChange(before, wasDirty, rev);
+-    _snack(skipped == 0 ? '$done değişiklik yapıldı.' : '$done değişiklik yapıldı, $skipped paragraf atlandı.');
+-  }
+-
+   Widget _findBar() {
+     return Container(
+       padding: const EdgeInsets.symmetric(horizontal: 8),
+@@ -156,32 +107,9 @@ extension _WordFind on _WordViewScreenState {
+               Text(_matches.isEmpty ? '0/0' : '${_cur + 1}/${_matches.length}', style: TextStyle(color: AppTheme.sub(context))),
+               IconButton(icon: const Icon(Icons.keyboard_arrow_up_rounded), onPressed: () => _goto(_cur - 1)),
+               IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => _goto(_cur + 1)),
+-              IconButton(
+-                icon: Icon(Icons.find_replace_rounded, color: _replOn ? AppTheme.accent(context) : null),
+-                tooltip: 'Değiştir',
+-                onPressed: () => setState(() => _replOn = !_replOn),
+-              ),
+               IconButton(icon: const Icon(Icons.close_rounded), onPressed: _toggleFind),
+             ],
+           ),
+-          if (_replOn)
+-            Row(
+-              children: [
+-                Expanded(
+-                  child: TextField(
+-                    controller: _replC,
+-                    decoration: const InputDecoration(
+-                      hintText: 'Şuyla değiştir',
+-                      isDense: true,
+-                      border: InputBorder.none,
+-                      prefixIcon: Icon(Icons.edit_outlined),
+-                    ),
+-                  ),
+-                ),
+-                TextButton(onPressed: _replaceCur, child: const Text('Değiştir')),
+-                TextButton(onPressed: _replaceAll, child: const Text('Tümü')),
+-              ],
+-            ),
+         ],
+       ),
+     );
+diff --git a/lib/word_tools.dart b/lib/word_tools.dart
+index bc2eb6e..c3e2817 100644
+--- a/lib/word_tools.dart
++++ b/lib/word_tools.dart
+@@ -1,66 +1,11 @@
+ part of 'word_view.dart';
+ 
+-// Araclar: kaydet, paylas, PDF, icindekiler, belge bilgisi, yorumlar.
++// Araclar: paylas, PDF, icindekiler, belge bilgisi, yorumlar.
+ 
+ extension _WordTools on _WordViewScreenState {
+-  Uint8List _buildBytes() {
+-    if (_eds.isEmpty && _styleAdds.isEmpty) return _src;
+-    final list = <MapEntry<int, _Ed>>[];
+-    for (var i = 0; i < _eds.length; i++) {
+-      list.add(MapEntry<int, _Ed>(i, _eds[i]));
+-    }
+-    list.sort((a, b) {
+-      final c = b.value.s.compareTo(a.value.s);
+-      return c != 0 ? c : b.key.compareTo(a.key);
+-    });
+-    var x = _xml;
+-    for (final en in list) {
+-      final d = en.value;
+-      x = x.substring(0, d.s) + d.xml + x.substring(d.e);
+-    }
+-    final files = Map<String, Uint8List>.from(_files!);
+-    files['word/document.xml'] = Uint8List.fromList(utf8.encode(x));
+-    if (_styleAdds.isNotEmpty) {
+-      final sb = files['word/styles.xml'];
+-      if (sb != null) {
+-        var sx = utf8.decode(sb, allowMalformed: true);
+-        final k = sx.lastIndexOf('</w:styles>');
+-        if (k >= 0) {
+-          sx = sx.substring(0, k) + _styleAdds.join() + sx.substring(k);
+-          files['word/styles.xml'] = Uint8List.fromList(utf8.encode(sx));
+-        }
+-      }
+-    }
+-    return DocxUtils.writeZip(files);
+-  }
+-
+-  Future<void> _save() async {
+-    try {
+-      final bytes = _buildBytes();
+-      File f;
+-      final have = _savedAs;
+-      if (have != null) {
+-        f = have;
+-      } else {
+-        final dir = widget.file?.parent ?? await PdfService.getSavedPdfsDir();
+-        f = File('${dir.path}/$_base (düzenlendi).docx');
+-      }
+-      await f.writeAsBytes(bytes);
+-      _savedAs = f;
+-      for (final s in _undo.followedBy(_redo)) {
+-        s.dirty = true;
+-      }
+-      _draftDrop();
+-      if (mounted) setState(() => _dirty = false);
+-      _snack('Kaydedildi: ${f.path.split('/').last}');
+-    } catch (e) {
+-      _snack('Kaydedilemedi: $e');
+-    }
+-  }
+-
+   Future<void> _share() async {
+     try {
+-      await PdfService.sharePdf(_buildBytes(), '$_base.docx');
++      await PdfService.sharePdf(widget.bytes, '$_base.docx');
+     } catch (e) {
+       _snack('Paylaşılamadı: $e');
+     }
+@@ -110,27 +55,6 @@ extension _WordTools on _WordViewScreenState {
+     }
+   }
+ 
+-  Future<bool> _confirmLeave() async {
+-    if (!_dirty) return true;
+-    final r = await showDialog<String>(
+-      context: context,
+-      builder: (ctx) => AlertDialog(
+-        title: const Text('Değişiklikler kaydedilsin mi?'),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('Kaydetme')),
+-          TextButton(onPressed: () => Navigator.pop(ctx, 'cancel'), child: const Text('İptal')),
+-          FilledButton(onPressed: () => Navigator.pop(ctx, 'yes'), child: const Text('Kaydet')),
+-        ],
+-      ),
+-    );
+-    if (r == 'yes') {
+-      await _save();
+-      return !_dirty;
+-    }
+-    if (r == 'no') _draftDrop();
+-    return r == 'no';
+-  }
+-
+   void _outline() {
+     final doc = _doc;
+     if (doc == null) return;
+diff --git a/lib/word_view.dart b/lib/word_view.dart
+index 508d721..c06b468 100644
+--- a/lib/word_view.dart
++++ b/lib/word_view.dart
+@@ -1,6 +1,6 @@
+-// Word (.docx) goruntuleyici / duzenleyici.
++// Word (.docx) salt okunur goruntuleyici.
+ // Modul parcalara ayrildi (ayni kutuphane): word_xml (XML+bicim), word_doc (belge modeli),
+-// word_ops (bicim islemleri), word_editui (duzenleme), word_find (arama), word_tools (araclar).
++// word_find (arama), word_tools (araclar).
+ import 'dart:convert';
+ import 'dart:io';
+ import 'dart:math' as math;
+@@ -9,19 +9,15 @@ import 'dart:typed_data';
+ import 'package:flutter/gestures.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/services.dart';
+-import 'package:image_picker/image_picker.dart';
+ import 'package:path_provider/path_provider.dart';
+ 
+ import 'app_theme.dart';
+-import 'color_palette.dart' show showColorPalette;
+ import 'docx_utils.dart';
+ import 'main.dart' show PdfService;
+ import 'pro_viewer.dart' show ProPdfViewerScreen;
+ 
+ part 'word_xml.dart';
+ part 'word_doc.dart';
+-part 'word_ops.dart';
+-part 'word_editui.dart';
+ part 'word_find.dart';
+ part 'word_tools.dart';
+ 
+@@ -39,20 +35,9 @@ class _M {
+   _M(this.p, this.start, this.top);
+ }
+ 
+-// Yeniden yazilinca kaybolacak icerik tasiyan paragraflar.
+-final RegExp _lockRe = RegExp(
+-    r'<w:(hyperlink|fldSimple|fldChar|instrText|footnoteReference|endnoteReference|commentReference|sym|sdt|drawing|pict|object|ptab)\b'
+-    r'|<m:oMath|<mc:AlternateContent|<w:br [^>]*w:type="(page|column)"');
+-
+ // Turkce buyuk/kucuk harf esitligi (uzunluk degismez).
+ String _fold(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+ 
+-class _Snap {
+-  final Uint8List bytes;
+-  bool dirty;
+-  _Snap(this.bytes, this.dirty);
+-}
+-
+ class WordViewScreen extends StatefulWidget {
+   final Uint8List bytes;
+   final String name;
+@@ -68,30 +53,16 @@ class _WordViewScreenState extends State<WordViewScreen> {
+   static const List<Color> _inkCols = <Color>[Color(0xFF1B1B1B), Color(0xFF3B2F1E), Color(0xFFDDE0E6)];
+ 
+   _Doc? _doc;
+-  _DocParser? _pr;
+   String? _error;
+-  Map<String, Uint8List>? _files;
+-  String _xml = '';
+-  final List<String> _styleAdds = <String>[];
+ 
+   double _zoom = 1.0;
+   int _mode = 0; // 0 mobil, 1 sayfa
+   int _theme = 0;
+-  bool _edit = false;
+-  bool _dirty = false;
+   bool _showTrack = true;
+-  File? _savedAs;
+-  final List<_Ed> _eds = <_Ed>[];
+-  late Uint8List _src = widget.bytes; // son yuklenen surum
+-  int _rev = 0;
+-  final List<_Snap> _undo = <_Snap>[];
+-  final List<_Snap> _redo = <_Snap>[];
+-  String? _store; // taslak ve okuma konumu dosyalarinin kok yolu
++  String? _store; // okuma konumu dosyasinin kok yolu
+ 
+   bool _finding = false;
+-  bool _replOn = false;
+   final TextEditingController _findC = TextEditingController();
+-  final TextEditingController _replC = TextEditingController();
+   String _q = '';
+   final List<_M> _matches = <_M>[];
+   final Map<_Para, List<int>> _pm = <_Para, List<int>>{};
+@@ -124,7 +95,6 @@ class _WordViewScreenState extends State<WordViewScreen> {
+     }
+     _sc.dispose();
+     _findC.dispose();
+-    _replC.dispose();
+     super.dispose();
+   }
+ 
+@@ -138,81 +108,19 @@ class _WordViewScreenState extends State<WordViewScreen> {
+     if (_error == null) _restore();
+   }
+ 
+-  /// Belgeyi verilen surumden yeniden kurar.
+   void _reload(Uint8List bytes) {
+     final files = DocxUtils.readZip(bytes);
+     final dx = files['word/document.xml'];
+     if (dx == null) throw const FormatException('document.xml yok');
+     final xml = utf8.decode(dx, allowMalformed: true);
+-    final pr = _DocParser(files, xml);
+-    final doc = pr.run();
+-    _files = files;
+-    _xml = xml;
+-    _doc = doc;
+-    _pr = pr;
+-    _src = bytes;
+-    _eds.clear();
+-    _styleAdds.clear();
++    _doc = _DocParser(files, xml).run();
+     _keyPara = null;
+     _matches.clear();
+     _pm.clear();
+     _cur = 0;
+   }
+ 
+-  void _refresh(bool dirty) {
+-    if (!mounted) return;
+-    setState(() => _dirty = dirty);
+-    if (_finding) _doFind(_findC.text);
+-  }
+-
+-  /// Degisiklik olduysa geri alma kaydi tutar, belgeyi yeniler ve taslak yazar.
+-  void _finishChange(Uint8List before, bool wasDirty, int rev) {
+-    if (_rev == rev) return;
+-    _undo.add(_Snap(before, wasDirty));
+-    if (_undo.length > 20) _undo.removeAt(0);
+-    _redo.clear();
+-    try {
+-      _reload(_buildBytes());
+-    } catch (e) {
+-      _reload(before);
+-      _undo.removeLast();
+-      _snack('İşlem uygulanamadı: $e');
+-      _refresh(wasDirty);
+-      return;
+-    }
+-    _refresh(true);
+-    _draftWrite();
+-  }
+-
+-  void _step(List<_Snap> from, List<_Snap> to) {
+-    if (from.isEmpty) return;
+-    to.add(_Snap(_buildBytes(), _dirty));
+-    final s = from.removeLast();
+-    _reload(s.bytes);
+-    _refresh(s.dirty);
+-    if (s.dirty) {
+-      _draftWrite();
+-    } else {
+-      _draftDrop();
+-    }
+-  }
+-
+-  void _draftWrite() {
+-    final st = _store;
+-    if (st == null) return;
+-    File('$st.docx').writeAsBytes(_src).then((_) {}, onError: (_) {});
+-  }
+-
+-  void _draftDrop() {
+-    final st = _store;
+-    if (st == null) return;
+-    try {
+-      final f = File('$st.docx');
+-      if (f.existsSync()) f.deleteSync();
+-    } catch (_) {}
+-  }
+-
+-  /// Kalinan yeri ve kaydedilmemis taslagi geri getirir.
++  /// Kalinan yeri geri getirir.
+   Future<void> _restore() async {
+     try {
+       final dir = Directory('${(await getApplicationSupportDirectory()).path}/word');
+@@ -231,54 +139,12 @@ class _WordViewScreenState extends State<WordViewScreen> {
+           });
+         }
+       }
+-      final draft = File('$_store.docx');
+-      if (!await draft.exists() || !mounted) return;
+-      final yes = await showDialog<bool>(
+-        context: context,
+-        barrierDismissible: false,
+-        builder: (ctx) => AlertDialog(
+-          title: const Text('Kaydedilmemiş değişiklik bulundu'),
+-          content: const Text('Geri yüklensin mi?'),
+-          actions: [
+-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Sil')),
+-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Geri yükle')),
+-          ],
+-        ),
+-      );
+-      if (yes == true) {
+-        final bytes = await draft.readAsBytes();
+-        _undo.add(_Snap(_buildBytes(), _dirty));
+-        _reload(bytes);
+-        _refresh(true);
+-      } else if (yes == false) {
+-        _draftDrop();
+-      }
+     } catch (_) {}
+   }
+ 
+-  /// Belgedeki tum paragraflar, sirasiyla.
+-  List<_Para> _allParas() {
+-    final out = <_Para>[];
+-    void walk(_Block b) {
+-      if (b is _Para) {
+-        out.add(b);
+-        b.extra.forEach(walk);
+-      } else if (b is _Tbl) {
+-        for (final r in b.rows) {
+-          for (final cl in r.cells) {
+-            cl.blocks.forEach(walk);
+-          }
+-        }
+-      }
+-    }
+-
+-    _doc?.blocks.forEach(walk);
+-    return out;
+-  }
+-
+   void _snack(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), margin: const EdgeInsets.fromLTRB(16, 0, 16, 88), content: Text(t)));
+   }
+ 
+   String get _base {
+@@ -523,18 +389,6 @@ class _WordViewScreenState extends State<WordViewScreen> {
+       ]);
+     }
+     if (identical(p, _keyPara)) w = KeyedSubtree(key: _matchKey, child: w);
+-    if (_edit) {
+-      w = GestureDetector(
+-        behavior: HitTestBehavior.opaque,
+-        onTap: () => _editPara(p),
+-        child: p.edited
+-            ? DecoratedBox(
+-                decoration: BoxDecoration(border: Border(left: BorderSide(color: AppTheme.accent(context), width: 3))),
+-                child: w,
+-              )
+-            : w,
+-      );
+-    }
+     return w;
+   }
+ 
+@@ -633,26 +487,6 @@ class _WordViewScreenState extends State<WordViewScreen> {
+     );
+   }
+ 
+-  Widget _banner() {
+-    return Container(
+-      width: double.infinity,
+-      color: AppTheme.accentSoft(context),
+-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+-      child: Row(
+-        children: [
+-          Icon(Icons.edit_note_rounded, color: AppTheme.accent(context)),
+-          const SizedBox(width: 8),
+-          Expanded(
+-            child: Text(
+-              'Düzenleme açık: değiştirmek için bir paragrafa dokun.',
+-              style: TextStyle(color: AppTheme.text(context), fontSize: 13),
+-            ),
+-          ),
+-        ],
+-      ),
+-    );
+-  }
+-
+   double _dist() {
+     if (_pts.length < 2) return 0;
+     final v = _pts.values.toList();
+@@ -685,7 +519,7 @@ class _WordViewScreenState extends State<WordViewScreen> {
+       itemCount: blocks.length,
+       itemBuilder: (ctx, i) => _blockW(blocks[i], c),
+     );
+-    Widget page = _edit ? list : SelectionArea(child: list);
++    Widget page = SelectionArea(child: list);
+     if (_mode == 0) {
+       page = ColoredBox(color: _pageCols[_theme], child: page);
+     } else {
+@@ -715,7 +549,6 @@ class _WordViewScreenState extends State<WordViewScreen> {
+     if (doc == null) return const Center(child: CircularProgressIndicator());
+     return Column(
+       children: [
+-        if (_edit) _banner(),
+         if (_finding) _findBar(),
+         Expanded(
+           child: LayoutBuilder(
+@@ -765,12 +598,10 @@ class _WordViewScreenState extends State<WordViewScreen> {
+                     ),
+                     child: Row(
+                       children: [
+-                        _pillItem(Icons.edit_outlined, 'Düzenle', () => setState(() => _edit = !_edit), hot: _edit),
+                         _pillItem(Icons.search_rounded, 'Bul', _toggleFind, hot: _finding),
+                         _pillItem(_mode == 0 ? Icons.smartphone_rounded : Icons.description_outlined, _mode == 0 ? 'Mobil' : 'Sayfa',
+                             () => setState(() => _mode = _mode == 0 ? 1 : 0)),
+                         _pillItem(Icons.apps_rounded, 'Araçlar', _tools),
+-                        _pillItem(Icons.save_outlined, 'Kaydet', _save, hot: _dirty),
+                       ],
+                     ),
+                   ),
+@@ -785,35 +616,15 @@ class _WordViewScreenState extends State<WordViewScreen> {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return PopScope(
+-      canPop: !_dirty,
+-      onPopInvokedWithResult: (didPop, _) async {
+-        if (didPop) return;
+-        final nav = Navigator.of(context);
+-        if (await _confirmLeave()) nav.pop();
+-      },
+-      child: Scaffold(
+-        backgroundColor: AppTheme.bg(context),
+-        appBar: AppBar(
+-          title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+-          actions: [
+-            if (_edit || _undo.isNotEmpty || _redo.isNotEmpty) ...[
+-              IconButton(
+-                icon: const Icon(Icons.undo_rounded),
+-                tooltip: 'Geri al',
+-                onPressed: _undo.isEmpty ? null : () => _step(_undo, _redo),
+-              ),
+-              IconButton(
+-                icon: const Icon(Icons.redo_rounded),
+-                tooltip: 'Yinele',
+-                onPressed: _redo.isEmpty ? null : () => _step(_redo, _undo),
+-              ),
+-            ],
+-            IconButton(icon: const Icon(Icons.list_alt_rounded), tooltip: 'İçindekiler', onPressed: _outline),
+-          ],
+-        ),
+-        body: _bodyW(),
++    return Scaffold(
++      backgroundColor: AppTheme.bg(context),
++      appBar: AppBar(
++        title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
++        actions: [
++          IconButton(icon: const Icon(Icons.list_alt_rounded), tooltip: 'İçindekiler', onPressed: _outline),
++        ],
+       ),
++      body: _bodyW(),
+     );
+   }
+ }
+diff --git a/lib/word_xml.dart b/lib/word_xml.dart
+index 93eb867..a48ea12 100644
+--- a/lib/word_xml.dart
++++ b/lib/word_xml.dart
+@@ -63,14 +63,6 @@ String _unesc(String s) {
+   });
+ }
+ 
+-String _esc(String s) {
+-  return s
+-      .replaceAll(RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F]'), '')
+-      .replaceAll('&', '&amp;')
+-      .replaceAll('<', '&lt;')
+-      .replaceAll('>', '&gt;');
+-}
+-
+ bool _textTag(String t) => t == 't' || t == 'delText';
+ 
+ _N _parseXml(String s) {
