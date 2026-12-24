@@ -1,0 +1,1075 @@
+diff --git a/lib/add_pages.dart b/lib/add_pages.dart
+index d7f8918..335fe96 100644
+--- a/lib/add_pages.dart
++++ b/lib/add_pages.dart
+@@ -82,10 +82,10 @@ class AddPages {
+       } finally {
+         doc.dispose();
+       }
+-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$count sayfa eklendi.')));
++      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$count sayfa eklendi.')));
+       return true;
+     } catch (e) {
+-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa eklenemedi: $e')));
++      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa eklenemedi: $e')));
+       return false;
+     }
+   }
+diff --git a/lib/app_theme.dart b/lib/app_theme.dart
+index d4ab1ce..2422849 100644
+--- a/lib/app_theme.dart
++++ b/lib/app_theme.dart
+@@ -76,7 +76,7 @@ class AppTheme {
+     fill: Color(0xFF1C1C1F),
+     line: Color(0xFF232326),
+     accent: Color(0xFF2F6BFF),
+-    accentSoft: Color(0xFF314468),
++    accentSoft: Color(0xFF26262B),
+     text: Color(0xFFF5F5F7),
+     text2: Color(0xFFD2D2D8),
+     sub: Color(0xFF98989F),
+@@ -225,12 +225,14 @@ class AppTheme {
+         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: p.accent, width: 1.5)),
+       ),
++      // Material snackbar olculeri: 14 punto, tek satir 48dp, kenarlardan 16dp.
+       snackBarTheme: SnackBarThemeData(
+         behavior: SnackBarBehavior.floating,
+-        backgroundColor: dark ? const Color(0xFF2E3850) : navy,
+-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+-        insetPadding: const EdgeInsets.fromLTRB(40, 0, 40, 88),
++        backgroundColor: dark ? const Color(0xFF2C2C31) : const Color(0xFF2F2F33),
++        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w400),
++        actionTextColor: const Color(0xFF8FB8FF),
++        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
++        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+       ),
+       switchTheme: SwitchThemeData(
+         thumbColor: const WidgetStatePropertyAll(Colors.white),
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 0670b90..5fed627 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -1607,29 +1607,27 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     _hideToast();
+     final entry = OverlayEntry(
+       builder: (ctx) => Positioned(
+-        top: MediaQuery.of(ctx).padding.top + 10,
+-        left: 24,
+-        right: 24,
++        bottom: MediaQuery.of(ctx).padding.bottom + 16,
++        left: 16,
++        right: 16,
+         child: Center(
+           child: GestureDetector(
+             onTap: _hideToast,
+             child: Material(
+               color: Colors.transparent,
+               child: Container(
+-                constraints: const BoxConstraints(maxWidth: 360),
+-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
++                constraints: const BoxConstraints(minHeight: 48),
++                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                 decoration: BoxDecoration(
+-                  color: const Color(0xEE1B1B26),
+-                  borderRadius: BorderRadius.circular(14),
+-                  border: Border.all(color: Colors.white24),
+-                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
++                  color: const Color(0xFF2F2F33),
++                  borderRadius: BorderRadius.circular(8),
++                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10)],
+                 ),
+                 child: Text(
+                   msg,
+                   maxLines: 3,
+                   overflow: TextOverflow.ellipsis,
+-                  textAlign: TextAlign.center,
+-                  style: const TextStyle(color: Colors.white, fontSize: 13),
++                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                 ),
+               ),
+             ),
+@@ -1639,7 +1637,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     );
+     _toast = entry;
+     Overlay.of(context).insert(entry);
+-    _toastT = Timer(const Duration(milliseconds: 2400), () {
++    _toastT = Timer(const Duration(milliseconds: 4000), () {
+       if (identical(_toast, entry)) _hideToast();
+     });
+   }
+@@ -1907,8 +1905,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   bool _hlStraight = false;
+   int _hlStab = 0;
+   int _eraseKinds = 31; // 1 kalem, 2 fosforlu, 4 bant, 8 alt cizgi, 16 yazi/cikartma
+-  bool _lassoRect = false;
+-  int _selKinds = 3; // 1 cizgiler, 2 yazi/cikartma
+   bool _laserDot = false;
+   int _rulerAngle = -1;
+   int _rulerUnit = 0;
+@@ -1997,7 +1993,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+           : null;
+     }
+     if (_aux != 1) return null;
+-    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoRect ? _rectPoly(_lassoPath!) : _lassoPath);
++    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoPath);
+     final list = _items[_selPage];
+     if (list == null) return null;
+     _sel.retainAll(list);
+@@ -2159,7 +2155,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     if (lp != null) {
+       _lassoPath = null;
+       if (lp.length > 4) {
+-        _sel.addAll(_selectInPoly(_selPage, _lassoRect ? _rectPoly(lp) : lp));
++        _sel.addAll(_selectInPoly(_selPage, lp));
+         if (_sel.isEmpty) {
+           _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz.');
+         }
+@@ -2330,33 +2326,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       ));
+     } else if (_aux == 1) {
+       if (_sel.isEmpty) {
+-        for (final m in const [(false, 'Serbest'), (true, 'Dikdörtgen')]) {
+-          children.add(Padding(
+-            padding: const EdgeInsets.only(right: 6),
+-            child: ChoiceChip(
+-              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
+-              visualDensity: VisualDensity.compact,
+-              selected: _lassoRect == m.$1,
+-              onSelected: (_) => setState(() => _lassoRect = m.$1),
+-            ),
+-          ));
+-        }
+-        for (final m in const [(1, 'Çizgiler'), (2, 'Yazı ve çıkartma')]) {
+-          children.add(Padding(
+-            padding: const EdgeInsets.only(right: 6),
+-            child: FilterChip(
+-              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
+-              visualDensity: VisualDensity.compact,
+-              selected: (_selKinds & m.$1) != 0,
+-              onSelected: (v) => setState(() {
+-                final nk = v ? (_selKinds | m.$1) : (_selKinds & ~m.$1);
+-                _selKinds = nk == 0 ? m.$1 : nk;
+-              }),
+-            ),
+-          ));
+-        }
+-        children.add(chip('Öğelerim', _elemSheet, Icons.widgets_outlined));
+-        if (_clip.isNotEmpty) children.add(chip('Yapıştır', _pasteClip, Icons.paste));
++        children.add(chip('Yapıştır', _pasteClip, Icons.paste));
+       } else {
+         children.addAll([
+           chip('Büyüt', () => _selOp(scale: 1.15), Icons.zoom_in),
+@@ -3993,7 +3963,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       if (!mounted || prev == _page.value) return;
+       ScaffoldMessenger.of(context).hideCurrentSnackBar();
+       ScaffoldMessenger.of(context).showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), 
++        SnackBar(persist: false, duration: const Duration(milliseconds: 6000),
+           content: Text('Sayfa $prev konumundan geldin'),
+           action: SnackBarAction(label: 'Geri dön', onPressed: () => _go(prev)),
+         ),
+@@ -4836,16 +4806,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     return out;
+   }
+ 
+-  List<Offset> _rectPoly(List<Offset> lp) {
+-    var l = lp.first.dx, r = l, t = lp.first.dy, b = t;
+-    for (final p in lp) {
+-      l = math.min(l, p.dx);
+-      r = math.max(r, p.dx);
+-      t = math.min(t, p.dy);
+-      b = math.max(b, p.dy);
+-    }
+-    return [Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b), Offset(l, t)];
+-  }
+ 
+   Set<_Item> _selectInPoly(int pn, List<Offset> lp) {
+     final out = <_Item>{};
+@@ -4854,14 +4814,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     final list = _items[pn] ?? const <_Item>[];
+     for (final it in list) {
+       if (it is _BStroke) {
+-        if ((_selKinds & 1) == 0) continue;
+         var inside = 0;
+         for (final p in it.pts) {
+           if (_inPoly(Offset(p.dx * sz.width, p.dy * sz.height), poly)) inside++;
+         }
+         if (inside > 0 && inside * 2 >= it.pts.length) out.add(it);
+       } else if (it is _BText) {
+-        if ((_selKinds & 2) == 0) continue;
+         final r = it.rect;
+         for (final c in [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+           if (_inPoly(Offset(c.dx * sz.width, c.dy * sz.height), poly)) {
+@@ -5038,6 +4996,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 _shotSel();
+               },
+             ),
++            ListTile(
++              leading: const Icon(Icons.collections_bookmark_outlined),
++              title: const Text('Öğelerim'),
++              onTap: () {
++                Navigator.pop(ctx);
++                _elemSheet();
++              },
++            ),
+             ListTile(
+               leading: const Icon(Icons.widgets_outlined),
+               title: const Text('Öğe olarak kaydet'),
+@@ -5380,7 +5346,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       case 'Cetvel':
+         setState(() => _ruler = !_ruler);
+         ScaffoldMessenger.of(context).showSnackBar(
+-          SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
++          SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
+         );
+         break;
+       case 'Fosforlu Kalem':
+@@ -5464,7 +5430,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+         } else if (n.startsWith('Yumusatma:')) {
+           setState(() => _smoothPasses = int.tryParse(n.substring(10)) ?? 2);
+         } else {
+-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$n yakında.')));
++          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$n yakında.')));
+         }
+     }
+   }
+@@ -5510,7 +5476,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+               _toolColor[_tool] = cur.withValues(alpha: v);
+             }),
+           ),
+-          if (_aux != 0 && !(_aux == 1 && _sel.isNotEmpty))
++          if (_aux != 0 && !(_aux == 1 && (_sel.isNotEmpty || _clip.isEmpty)))
+             Container(
+               margin: const EdgeInsets.only(top: 8),
+               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+diff --git a/lib/camscanner_tool.dart b/lib/camscanner_tool.dart
+index 1cd6c1f..6572e7e 100644
+--- a/lib/camscanner_tool.dart
++++ b/lib/camscanner_tool.dart
+@@ -184,7 +184,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
+     if (mounted) {
+       setState(() => _filtering = false);
+       ScaffoldMessenger.of(context).showSnackBar(
+-        const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Seçilen filtre tüm sayfalara uygulandı.')),
++        const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Seçilen filtre tüm sayfalara uygulandı.')),
+       );
+     }
+   }
+@@ -192,7 +192,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
+   void _deleteCurrentPage() {
+     if (_pages.length <= 1) {
+       ScaffoldMessenger.of(context).showSnackBar(
+-        const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Son sayfa silinemez.')),
++        const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Son sayfa silinemez.')),
+       );
+       return;
+     }
+@@ -227,7 +227,7 @@ class _CamScannerScreenState extends State<CamScannerScreen> {
+       if (!mounted) return;
+       setState(() => _saving = false);
+       ScaffoldMessenger.of(context).showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('PDF oluşturma hatası: $e')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('PDF oluşturma hatası: $e')),
+       );
+     }
+   }
+@@ -407,7 +407,7 @@ class CamScannerSection extends StatefulWidget {
+ class _CamScannerSectionState extends State<CamScannerSection> {
+   void _msg(String text) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
+   }
+ 
+   Future<T?> _busy<T>(String message, Future<T> Function() job) async {
+diff --git a/lib/clip_tool.dart b/lib/clip_tool.dart
+index 5d01391..9aca68e 100644
+--- a/lib/clip_tool.dart
++++ b/lib/clip_tool.dart
+@@ -18,7 +18,7 @@ class ClipTool {
+   static Future<void> run(BuildContext context, File pdf, int pageIndex) async {
+     final messenger = ScaffoldMessenger.of(context);
+     try {
+-      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa hazırlanıyor…')));
++      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa hazırlanıyor…')));
+       final bytes = await pdf.readAsBytes();
+       Uint8List? png;
+       await for (final p in Printing.raster(bytes, pages: [pageIndex < 0 ? 0 : pageIndex], dpi: _dpi)) {
+@@ -31,7 +31,7 @@ class ClipTool {
+         MaterialPageRoute(builder: (_) => _ClipScreen(png!)),
+       );
+     } catch (e) {
+-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Parça kesilemedi: $e')));
++      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Parça kesilemedi: $e')));
+     }
+   }
+ }
+@@ -62,7 +62,7 @@ class _ClipScreenState extends State<_ClipScreen> {
+     final img = _img;
+     final s = _sel;
+     if (img == null || s == null || s.width < 0.01 || s.height < 0.01) {
+-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Önce parmağınızla bir alan seçin.')));
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Önce parmağınızla bir alan seçin.')));
+       return null;
+     }
+     final w = img.width.toDouble();
+@@ -104,7 +104,7 @@ class _ClipScreenState extends State<_ClipScreen> {
+         final name = 'Kesit_${DateTime.now().millisecondsSinceEpoch}.pdf';
+         await PdfService.saveBytesToLibrary(out, name);
+         if (!mounted) return;
+-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$name kütüphaneye kaydedildi.')));
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$name kütüphaneye kaydedildi.')));
+         Navigator.pop(context);
+       } finally {
+         doc.dispose();
+@@ -112,7 +112,7 @@ class _ClipScreenState extends State<_ClipScreen> {
+     } catch (e) {
+       if (mounted) {
+         setState(() => _busy = false);
+-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')));
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydedilemedi: $e')));
+       }
+     }
+   }
+@@ -177,12 +177,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+         doc.dispose();
+       }
+       if (!mounted) return;
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('${pick.uri.pathSegments.last} dosyasına yeni sayfa olarak eklendi.')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('${pick.uri.pathSegments.last} dosyasına yeni sayfa olarak eklendi.')));
+       Navigator.pop(context);
+     } catch (e) {
+       if (mounted) {
+         setState(() => _busy = false);
+-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')));
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Eklenemedi: $e')));
+       }
+     }
+   }
+diff --git a/lib/compare_tool.dart b/lib/compare_tool.dart
+index 7c5e0fb..de53448 100644
+--- a/lib/compare_tool.dart
++++ b/lib/compare_tool.dart
+@@ -15,7 +15,7 @@ class CompareTool {
+     );
+     if (a == null || !context.mounted) return;
+     ScaffoldMessenger.of(context).showSnackBar(
+-      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Şimdi karşılaştırılacak ikinci PDF\'i seçin.')),
++      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Şimdi karşılaştırılacak ikinci PDF\'i seçin.')),
+     );
+     final b = await FilePicker.pickFile(
+       type: FileType.custom,
+diff --git a/lib/convert_extra.dart b/lib/convert_extra.dart
+index 9e90727..a9f4dd4 100644
+--- a/lib/convert_extra.dart
++++ b/lib/convert_extra.dart
+@@ -18,7 +18,7 @@ import 'docx_utils.dart';
+ class ConvertExtra {
+   static void _msg(BuildContext c, String t) {
+     if (!c.mounted) return;
+-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   static Future<T?> _busy<T>(
+diff --git a/lib/create_hub.dart b/lib/create_hub.dart
+index ec547d7..6199c87 100644
+--- a/lib/create_hub.dart
++++ b/lib/create_hub.dart
+@@ -9,21 +9,17 @@ import 'package:image_picker/image_picker.dart';
+ import 'app_theme.dart';
+ import 'img_pdf.dart';
+ import 'main.dart' show PdfService;
+-import 'new_docs_ui.dart';
+ import 'open_handler.dart';
+-import 'doc_pro.dart';
+-import 'slide_editor.dart';
+-import 'doc_editor.dart';
+ import 'ocr_tool.dart';
+ import 'paper_tool.dart';
+ import 'pro_viewer.dart' show ProPdfViewerScreen;
+ import 'recent_store.dart';
+ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+ 
+-// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano), Word/Excel olustur ve ac/ice aktar.
++// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano) ve dosya ice aktar.
+ class CreateHub {
+   // Ana sayfadaki "Hızlı Not" ve "Tara" kısayolları için.
+-  static Future<void> quickNote(BuildContext context) => _text(context, '');
++  static Future<void> quickNote(BuildContext context) => _text(context, '', square: true);
+   static Future<void> scan(BuildContext context) => _camera(context);
+ 
+   static Future<void> show(BuildContext context, {String initial = 'root'}) async {
+@@ -43,7 +39,7 @@ class CreateHub {
+                 subtitle: sub == null ? null : Text(sub, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+                 trailing: next ? Icon(Icons.chevron_right_rounded, color: AppTheme.sub(ctx)) : null,
+                 onTap: () {
+-                  if (key == '_import' || key == '_new') {
++                  if (key == '_import') {
+                     set(() => level = key);
+                   } else if (key == '_back') {
+                     set(() => level = 'root');
+@@ -52,7 +48,7 @@ class CreateHub {
+                   }
+                 },
+               );
+-          final title = level == '_import' ? 'İçe aktar' : (level == '_new' ? 'Yeni belge' : 'Oluştur');
++          final title = level == '_import' ? 'İçe aktar' : 'Oluştur';
+           final List<Widget> rows;
+           if (level == '_import') {
+             rows = [
+@@ -62,14 +58,6 @@ class CreateHub {
+               row('clip', 'Panodan', Icons.content_paste, sub: 'Kopyalanan metinden PDF'),
+               row('ocr', 'Metin tara (OCR)', Icons.document_scanner_outlined, sub: 'Resimdeki yazıyı metne çevir'),
+             ];
+-          } else if (level == '_new') {
+-            rows = [
+-              row('_back', 'Geri', Icons.arrow_back_rounded),
+-              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
+-              row('newword', 'Word belgesi', Icons.description),
+-              row('slides', 'Slayt sunusu', Icons.slideshow),
+-              row('wdoc', 'Belge yaz', Icons.article_outlined, sub: 'Biçimli yazı belgesi'),
+-            ];
+           } else {
+             rows = [
+               row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Boş sayfa veya şablonla başla'),
+@@ -78,7 +66,7 @@ class CreateHub {
+               row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
+               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
+               const Divider(height: 8),
+-              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Boş PDF, Word, Slayt, Belge yaz', next: true),
++              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
+             ];
+           }
+           return SafeArea(
+@@ -112,7 +100,7 @@ class CreateHub {
+         case 'files':
+           await _fileImages(context);
+         case 'text':
+-          await _text(context, '');
++          await _text(context, '', square: true);
+         case 'blank':
+           await _blank(context);
+         case 'clip':
+@@ -123,14 +111,8 @@ class CreateHub {
+           } else if (context.mounted) {
+             await _text(context, t);
+           }
+-        case 'newword':
+-          await NewDocs.create(context);
+         case 'open':
+           await _openPdf(context);
+-        case 'slides':
+-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SlideEditorScreen()));
+-        case 'wdoc':
+-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DocProScreen()));
+         case 'doc':
+           await _openDoc(context);
+         case 'ocr':
+@@ -142,7 +124,7 @@ class CreateHub {
+   }
+ 
+   static void _msg(BuildContext c, String t) {
+-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   static Future<void> _finishImages(BuildContext context, List<Uint8List> list) async {
+@@ -199,13 +181,13 @@ class CreateHub {
+     if (context.mounted) await _finishImages(context, list);
+   }
+ 
+-  static Future<void> _text(BuildContext context, String initial) async {
++  static Future<void> _text(BuildContext context, String initial, {bool square = false}) async {
+     final titleCtrl = TextEditingController();
+     final bodyCtrl = TextEditingController(text: initial);
+     final ok = await showDialog<bool>(
+       context: context,
+       builder: (ctx) => AlertDialog(
+-        title: const Text('Metinden PDF'),
++        title: Text(square ? 'Hızlı not' : 'Metinden PDF'),
+         content: SingleChildScrollView(
+           child: Column(
+             mainAxisSize: MainAxisSize.min,
+@@ -229,7 +211,7 @@ class CreateHub {
+       ),
+     );
+     if (ok != true || !context.mounted) return;
+-    final bytes = await PdfService.createPdfFromText(title: titleCtrl.text, body: bodyCtrl.text);
++    final bytes = await PdfService.createPdfFromText(title: titleCtrl.text, body: bodyCtrl.text, square: square);
+     final name = titleCtrl.text.trim().isNotEmpty ? '${titleCtrl.text.trim()}.pdf' : 'Not_${DateTime.now().millisecondsSinceEpoch}.pdf';
+     final file = await PdfService.saveBytesToLibrary(bytes, name);
+     if (!context.mounted) return;
+diff --git a/lib/crop_screen.dart b/lib/crop_screen.dart
+index 2a5531d..a4d8637 100644
+--- a/lib/crop_screen.dart
++++ b/lib/crop_screen.dart
+@@ -255,7 +255,7 @@ class _CropScreenState extends State<CropScreen> {
+       if (mounted) {
+         setState(() => _busy = false);
+         ScaffoldMessenger.of(context)
+-            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Hata: $e')));
++            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Hata: $e')));
+       }
+     }
+   }
+diff --git a/lib/export_sheet.dart b/lib/export_sheet.dart
+index eeb492e..a21b251 100644
+--- a/lib/export_sheet.dart
++++ b/lib/export_sheet.dart
+@@ -61,7 +61,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+         await SharePlus.instance.share(ShareParams(files: [XFile(pdf.path)]));
+         return;
+       }
+-      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfalar resme dönüştürülüyor…')));
++      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfalar resme dönüştürülüyor…')));
+       final bytes = await pdf.readAsBytes();
+       final dir = await getTemporaryDirectory();
+       final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+@@ -76,12 +76,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+         if (i > 60) break;
+       }
+       if (files.isEmpty) {
+-        messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa oluşturulamadı.')));
++        messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa oluşturulamadı.')));
+         return;
+       }
+       await SharePlus.instance.share(ShareParams(files: files));
+     } catch (e) {
+-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Dışa aktarma hatası: $e')));
++      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Dışa aktarma hatası: $e')));
+     }
+   }
+ }
+diff --git a/lib/files_screen.dart b/lib/files_screen.dart
+index edff0b8..3d81273 100644
+--- a/lib/files_screen.dart
++++ b/lib/files_screen.dart
+@@ -611,7 +611,7 @@ class _FilesScreenState extends State<FilesScreen> {
+   }
+ 
+   void _snack(String t) {
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   String _parentOf(String rel) {
+@@ -1246,7 +1246,7 @@ class _FilesScreenState extends State<FilesScreen> {
+                     style: TextStyle(
+                       fontSize: 14,
+                       fontWeight: FontWeight.w700,
+-                      color: _view == i ? AppTheme.onAccent(context) : AppTheme.text(context),
++                      color: _view == i ? AppTheme.bg(context) : AppTheme.text(context),
+                     ),
+                   ),
+                 ),
+diff --git a/lib/home_hero.dart b/lib/home_hero.dart
+index 6486656..2ec8409 100644
+--- a/lib/home_hero.dart
++++ b/lib/home_hero.dart
+@@ -228,7 +228,7 @@ class _HomeDashState extends State<HomeDash> {
+ 
+   void _msg(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   Future<void> _pickFile() async {
+diff --git a/lib/home_page.dart b/lib/home_page.dart
+index 80544d2..e36c08b 100644
+--- a/lib/home_page.dart
++++ b/lib/home_page.dart
+@@ -182,7 +182,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+ 
+   void _showMsg(String text) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
+   }
+ 
+   Future<void> _openViewer(
+@@ -1060,7 +1060,7 @@ class _CustomizeSheetState extends State<_CustomizeSheet> {
+                       final result = _order.where(_on.contains).toList();
+                       if (result.isEmpty) {
+                         ScaffoldMessenger.of(context).showSnackBar(
+-                          const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('En az bir arac secin.')),
++                          const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En az bir arac secin.')),
+                         );
+                         return;
+                       }
+diff --git a/lib/image_place.dart b/lib/image_place.dart
+index cac25e9..e102ccf 100644
+--- a/lib/image_place.dart
++++ b/lib/image_place.dart
+@@ -59,7 +59,7 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
+       if (mounted) setState(() {});
+     } catch (e) {
+       if (mounted) {
+-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa açılamadı: $e')));
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa açılamadı: $e')));
+       }
+     }
+   }
+@@ -137,7 +137,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+     } catch (e) {
+       if (!mounted) return;
+       setState(() => _busy = false);
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Eklenemedi: $e')));
+     }
+   }
+ 
+diff --git a/lib/img_pdf.dart b/lib/img_pdf.dart
+index e060082..f53b336 100644
+--- a/lib/img_pdf.dart
++++ b/lib/img_pdf.dart
+@@ -195,7 +195,7 @@ class _ImgPdfScreenState extends State<_ImgPdfScreen> {
+     } catch (e) {
+       if (!mounted) return;
+       setState(() => _busy = false);
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('PDF oluşturulamadı: $e')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('PDF oluşturulamadı: $e')));
+     }
+   }
+ 
+diff --git a/lib/link_tool.dart b/lib/link_tool.dart
+index 4aa13f3..6da6206 100644
+--- a/lib/link_tool.dart
++++ b/lib/link_tool.dart
+@@ -58,7 +58,7 @@ class _LinkToolScreenState extends State<LinkToolScreen> {
+ 
+   void _snack(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   Future<void> _reload() async {
+diff --git a/lib/main.dart b/lib/main.dart
+index eacc02c..32ac577 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -110,33 +110,9 @@ class PdfService {
+     m.showSnackBar(
+       SnackBar(
+         persist: false,
+-        duration: const Duration(milliseconds: 2500),
+-        content: Row(
+-          children: [
+-            Expanded(
+-              child: Text(
+-                'Kaydedildi: $name',
+-                style: const TextStyle(fontSize: 12.5),
+-                maxLines: 1,
+-                overflow: TextOverflow.ellipsis,
+-              ),
+-            ),
+-            TextButton(
+-              onPressed: () => _renameAfterSave(file),
+-              child: const Text('Ad Değiştir',
+-                  style: TextStyle(color: Color(0xFF8FB8FF), fontSize: 12.5)),
+-            ),
+-          ],
+-        ),
+-        action: SnackBarAction(
+-          textColor: const Color(0xFF8FB8FF),
+-          label: 'Paylaş',
+-          onPressed: () {
+-            SharePlus.instance.share(
+-              ShareParams(files: [XFile(file.path)], subject: name),
+-            );
+-          },
+-        ),
++        duration: const Duration(milliseconds: 6000),
++        content: Text('Kaydedildi: $name', maxLines: 1, overflow: TextOverflow.ellipsis),
++        action: SnackBarAction(label: 'Ad Değiştir', onPressed: () => _renameAfterSave(file)),
+       ),
+     );
+   }
+@@ -177,11 +153,11 @@ class PdfService {
+     try {
+       final renamed = await renameSavedPdf(file, n);
+       pdfMessengerKey.currentState?.showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Yeni ad: ${renamed.path.split('/').last}')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Yeni ad: ${renamed.path.split('/').last}')),
+       );
+     } catch (e) {
+       pdfMessengerKey.currentState?.showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Ad değiştirilemedi: $e')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Ad değiştirilemedi: $e')),
+       );
+     }
+   }
+@@ -336,13 +312,18 @@ class PdfService {
+   static Future<Uint8List> createPdfFromText({
+     required String title,
+     required String body,
++    bool square = false, // hizli not: post-it boyutunda kare sayfa
+   }) async {
+     final document = sfpdf.PdfDocument();
++    if (square) {
++      document.pageSettings.size = const Size(288, 288);
++      document.pageSettings.margins.all = 18;
++    }
+     final page = document.pages.add();
+     final clientSize = page.getClientSize();
+ 
+     final titleFontInfo =
+-        await _loadFont(20, style: sfpdf.PdfFontStyle.bold);
++        await _loadFont(square ? 16 : 20, style: sfpdf.PdfFontStyle.bold);
+     final bodyFontInfo = await _loadFont(12);
+ 
+     final safeTitle = _safeText(title, titleFontInfo.isUnicode);
+@@ -911,7 +892,7 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
+           onPressed: () async {
+             if (_controller.isEmpty) {
+               ScaffoldMessenger.of(context).showSnackBar(
+-                const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Lütfen önce imza çizin.')),
++                const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Lütfen önce imza çizin.')),
+               );
+               return;
+             }
+diff --git a/lib/notes_list.dart b/lib/notes_list.dart
+index 481cb1b..6d86c3c 100644
+--- a/lib/notes_list.dart
++++ b/lib/notes_list.dart
+@@ -256,7 +256,7 @@ class _NotesScreenState extends State<_NotesScreen> {
+                     await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
+                     if (!context.mounted) return;
+                     ScaffoldMessenger.of(context).showSnackBar(
+-                      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı.')),
++                      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı.')),
+                     );
+                   },
+             onTap: () async {
+@@ -270,7 +270,7 @@ class _NotesScreenState extends State<_NotesScreen> {
+               await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
+               if (!context.mounted) return;
+               ScaffoldMessenger.of(context).showSnackBar(
+-                const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı.')),
++                const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı.')),
+               );
+             },
+             child: Padding(
+@@ -364,7 +364,7 @@ class _NotesScreenState extends State<_NotesScreen> {
+                 await Clipboard.setData(ClipboardData(text: _all));
+                 if (!context.mounted) return;
+                 ScaffoldMessenger.of(context).showSnackBar(
+-                  const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Liste kopyalandı.')),
++                  const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Liste kopyalandı.')),
+                 );
+               },
+             ),
+diff --git a/lib/ocr_tool.dart b/lib/ocr_tool.dart
+index 86ac4e9..a809e9e 100644
+--- a/lib/ocr_tool.dart
++++ b/lib/ocr_tool.dart
+@@ -201,7 +201,7 @@ class _OcrScreenState extends State<_OcrScreen> {
+     } catch (e) {
+       if (!mounted) return;
+       setState(() => _saving = false);
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('PDF oluşturulamadı: $e')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('PDF oluşturulamadı: $e')));
+     }
+   }
+ 
+@@ -235,7 +235,7 @@ class _OcrScreenState extends State<_OcrScreen> {
+                 label: Text(t),
+                 onPressed: () {
+                   Clipboard.setData(ClipboardData(text: t));
+-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı')));
++                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı')));
+                 },
+               ),
+           ],
+@@ -285,7 +285,7 @@ class _OcrScreenState extends State<_OcrScreen> {
+                       onTap: () {
+                         HapticFeedback.selectionClick();
+                         Clipboard.setData(ClipboardData(text: t));
+-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı')));
++                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı')));
+                       },
+                       child: Container(
+                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+@@ -437,7 +437,7 @@ class _OcrScreenState extends State<_OcrScreen> {
+             onPressed: () {
+               HapticFeedback.selectionClick();
+               Clipboard.setData(ClipboardData(text: _text));
+-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Metin kopyalandı')));
++              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Metin kopyalandı')));
+             },
+             icon: const Icon(Icons.copy_rounded),
+             label: const Text('Tüm metni kopyala'),
+diff --git a/lib/open_handler.dart b/lib/open_handler.dart
+index d05f3b3..07ae7c3 100644
+--- a/lib/open_handler.dart
++++ b/lib/open_handler.dart
+@@ -34,7 +34,7 @@ class OpenHandler {
+   }
+ 
+   static void _msg(BuildContext c, String t) {
+-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   static Future<void> open(BuildContext context, String path, String name) async {
+diff --git a/lib/page_add.dart b/lib/page_add.dart
+index eb7fe7c..1d39341 100644
+--- a/lib/page_add.dart
++++ b/lib/page_add.dart
+@@ -152,18 +152,14 @@ class PageAdd {
+     });
+   }
+ 
+-  // Hizli not: ad, sablon sormadan cizgili bos defter.
++  // Hizli not: post-it boyutunda tek kare beyaz sayfa.
+   static Future<Uint8List> quickNote() async {
+     final doc = sf.PdfDocument();
+     try {
+-      doc.pageSettings.size = sf.PdfPageSize.a4;
++      doc.pageSettings.size = const Size(288, 288);
+       doc.pageSettings.margins.all = 0;
+       doc.documentInformation.subject = 'pm-paper:0,0';
+-      for (var i = 0; i < 3; i++) {
+-        final page = doc.pages.add();
+-        final sz = page.getClientSize();
+-        _paper(page, sz.width, sz.height, 1);
+-      }
++      doc.pages.add();
+       return Uint8List.fromList(await doc.save());
+     } finally {
+       doc.dispose();
+diff --git a/lib/page_editor.dart b/lib/page_editor.dart
+index d69a766..e241af1 100644
+--- a/lib/page_editor.dart
++++ b/lib/page_editor.dart
+@@ -373,7 +373,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
+       if (mounted) {
+         setState(() => _busy = false);
+         ScaffoldMessenger.of(context)
+-            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Hata: $e')));
++            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Hata: $e')));
+       }
+     }
+   }
+@@ -627,7 +627,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
+ 
+   void _snack(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   Future<void> _onTap(Offset local, Size canvas) async {
+diff --git a/lib/page_numbers.dart b/lib/page_numbers.dart
+index 87774bf..50a6bed 100644
+--- a/lib/page_numbers.dart
++++ b/lib/page_numbers.dart
+@@ -25,7 +25,7 @@ class PageNumberTool {
+     await PdfService.saveBytesToLibrary(out, 'Numarali_${picked.name}');
+     if (!context.mounted) return;
+     ScaffoldMessenger.of(context).showSnackBar(
+-      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa numaralı PDF kütüphaneye kaydedildi.')),
++      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa numaralı PDF kütüphaneye kaydedildi.')),
+     );
+   }
+ }
+@@ -136,7 +136,7 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
+       if (!mounted) return;
+       setState(() => _busy = false);
+       ScaffoldMessenger.of(context).showSnackBar(
+-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')),
++        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Eklenemedi: $e')),
+       );
+     }
+   }
+diff --git a/lib/page_transfer_tool.dart b/lib/page_transfer_tool.dart
+index b09af72..68a09e1 100644
+--- a/lib/page_transfer_tool.dart
++++ b/lib/page_transfer_tool.dart
+@@ -63,7 +63,7 @@ class PageTransferTool {
+ 
+   static void _msg(BuildContext c, String t) {
+     if (!c.mounted) return;
+-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   static Future<void> run(BuildContext context) async {
+diff --git a/lib/paper_tool.dart b/lib/paper_tool.dart
+index bf69744..11d091e 100644
+--- a/lib/paper_tool.dart
++++ b/lib/paper_tool.dart
+@@ -202,7 +202,7 @@ class _PaperScreenState extends State<_PaperScreen> {
+     } catch (e) {
+       if (!mounted) return;
+       setState(() => _busy = false);
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Oluşturulamadı: $e')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Oluşturulamadı: $e')));
+     }
+   }
+ 
+diff --git a/lib/pdf_info.dart b/lib/pdf_info.dart
+index 8dc6f9a..28b2616 100644
+--- a/lib/pdf_info.dart
++++ b/lib/pdf_info.dart
+@@ -137,7 +137,7 @@ class _PdfInfoScreenState extends State<PdfInfoScreen> {
+     } catch (e) {
+       if (mounted) {
+         setState(() => _saving = false);
+-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')));
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydedilemedi: $e')));
+       }
+     }
+   }
+diff --git a/lib/pdf_pen_toolbar.dart b/lib/pdf_pen_toolbar.dart
+index b856970..234d003 100644
+--- a/lib/pdf_pen_toolbar.dart
++++ b/lib/pdf_pen_toolbar.dart
+@@ -464,14 +464,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+ 
+   Future<void> _addFav() async {
+     if (_favs.length >= 3) {
+-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('En fazla 3 kayıtlı kalem.')));
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En fazla 3 kayıtlı kalem.')));
+       return;
+     }
+     final f = FavPen(selectedPen == 4 ? 1 : 0, _cur.toARGB32(), 1, strokeWidth / 3.0);
+     setState(() => _favs = [..._favs, f]);
+     await FavStore.save(_favs);
+     if (mounted) {
+-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Favorilere eklendi.')));
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Favorilere eklendi.')));
+     }
+   }
+ 
+@@ -1680,7 +1680,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
+   Future<void> _addSlot() async {
+     final l = List<int>.of(_palOf(_vk));
+     if (l.length >= 12) {
+-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('En fazla 12 renk.')));
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En fazla 12 renk.')));
+       return;
+     }
+     final c = await showColorPalette(context, _cur);
+diff --git a/lib/pdf_to_images.dart b/lib/pdf_to_images.dart
+index d85db1a..4a795c5 100644
+--- a/lib/pdf_to_images.dart
++++ b/lib/pdf_to_images.dart
+@@ -106,7 +106,7 @@ class PdfToImages {
+     if (!context.mounted) return;
+     Navigator.of(context).pop();
+     if (err != null || files.isEmpty) {
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Resim oluşturulamadı${err == null ? '' : ': $err'}')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Resim oluşturulamadı${err == null ? '' : ': $err'}')));
+       return;
+     }
+     await SharePlus.instance.share(ShareParams(files: files, subject: title));
+diff --git a/lib/pptx_view.dart b/lib/pptx_view.dart
+index d92e0af..c1237ac 100644
+--- a/lib/pptx_view.dart
++++ b/lib/pptx_view.dart
+@@ -686,7 +686,7 @@ class _PptxViewScreenState extends State<PptxViewScreen> {
+               icon: const Icon(Icons.copy),
+               onPressed: () {
+                 Clipboard.setData(ClipboardData(text: _allText()));
+-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('T\u00fcm metin kopyaland\u0131.')));
++                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('T\u00fcm metin kopyaland\u0131.')));
+               },
+             ),
+         ],
+diff --git a/lib/pro_converters.dart b/lib/pro_converters.dart
+index 65eebee..cf4e3f6 100644
+--- a/lib/pro_converters.dart
++++ b/lib/pro_converters.dart
+@@ -27,7 +27,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
+ 
+   void _msg(String text) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
+   }
+ 
+   Future<T?> _busy<T>(String message, Future<T> Function() job) async {
+diff --git a/lib/pro_tools.dart b/lib/pro_tools.dart
+index e270d7b..cdb90b7 100644
+--- a/lib/pro_tools.dart
++++ b/lib/pro_tools.dart
+@@ -102,7 +102,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+ 
+   void _deletePageAt(int index) {
+     if (_pages.length <= 1) {
+-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Son sayfa silinemez.')));
++      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Son sayfa silinemez.')));
+       return;
+     }
+     setState(() { _pages.removeAt(index); });
+@@ -196,7 +196,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+     } catch (e) {
+       if (!mounted) return;
+       setState(() => _saving = false);
+-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydetme hatası: $e')));
++      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydetme hatası: $e')));
+     }
+   }
+ 
+@@ -385,7 +385,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
+ 
+   void _msg(String text) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
+   }
+ 
+   Future<T?> _busy<T>(String message, Future<T> Function() job) async {
+diff --git a/lib/pro_viewer.dart b/lib/pro_viewer.dart
+index 9e4b5f2..39c2896 100644
+--- a/lib/pro_viewer.dart
++++ b/lib/pro_viewer.dart
+@@ -196,7 +196,7 @@ class _ProPdfViewerScreenState extends State<ProPdfViewerScreen> {
+ 
+   void _showSnack(String msg) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(msg)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(msg)));
+   }
+ 
+   Future<Uint8List?> _getFontBytes() async {
+diff --git a/lib/scan_studio.dart b/lib/scan_studio.dart
+index fa6234c..3fc3761 100644
+--- a/lib/scan_studio.dart
++++ b/lib/scan_studio.dart
+@@ -231,7 +231,7 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
+ 
+   void _msg(String t) {
+     if (!mounted) return;
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   Future<void> _addAll(List<Uint8List> list) async {
+diff --git a/lib/settings_page.dart b/lib/settings_page.dart
+index 2c02d40..9497626 100644
+--- a/lib/settings_page.dart
++++ b/lib/settings_page.dart
+@@ -44,7 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
+   }
+ 
+   void _snack(String t) {
+-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
++    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
+   }
+ 
+   String _sz(int b) {
+@@ -254,7 +254,7 @@ class _SettingsPageState extends State<SettingsPage> {
+                         style: TextStyle(
+                           fontSize: 14.5,
+                           fontWeight: FontWeight.w700,
+-                          color: mode == i ? AppTheme.onAccent(context) : AppTheme.text(context),
++                          color: mode == i ? AppTheme.bg(context) : AppTheme.text(context),
+                         ),
+                       ),
+                     ),
