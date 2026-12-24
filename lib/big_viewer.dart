@@ -495,8 +495,7 @@ class _AuxPaint {
   final List<Offset>? lasso;
   final bool laser;
   final double alpha;
-  final List<double> guides;
-  _AuxPaint(this.box, this.lasso, [this.laser = false, this.alpha = 1.0, this.guides = const []]);
+  _AuxPaint(this.box, this.lasso, [this.laser = false, this.alpha = 1.0]);
 }
 
 class _RulerPainter extends CustomPainter {
@@ -645,21 +644,6 @@ class _SelPainter extends CustomPainter {
       canvas.drawLine(Offset(r.center.dx, r.top), rh, hs);
       canvas.drawCircle(rh, 8, hp);
       canvas.drawCircle(rh, 8, hs);
-    }
-    if (a.guides.length == 2) {
-      final gp = Paint()
-        ..strokeWidth = 1.2
-        ..color = const Color(0xFFFF4081);
-      if (a.guides[0] >= 0) {
-        for (var y = 0.0; y < size.height; y += 12) {
-          canvas.drawLine(Offset(a.guides[0] * size.width, y), Offset(a.guides[0] * size.width, y + 6), gp);
-        }
-      }
-      if (a.guides[1] >= 0) {
-        for (var x = 0.0; x < size.width; x += 12) {
-          canvas.drawLine(Offset(x, a.guides[1] * size.height), Offset(x + 6, a.guides[1] * size.height), gp);
-        }
-      }
     }
   }
 
@@ -1929,8 +1913,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _rulerAngle = -1;
   int _rulerUnit = 0;
   List<_Item> _clip = [];
-  List<double> _guides = [];
-  List<Rect>? _alignCache;
   double _rulerCx = 0.5;
   double _rulerCy = 0.5;
   double _rulerRot = 0.0;
@@ -2019,21 +2001,25 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final list = _items[_selPage];
     if (list == null) return null;
     _sel.retainAll(list);
-    if (_sel.isNotEmpty && _selPage == pn) return _AuxPaint(_selBox(), null, false, 1.0, _guides);
+    if (_sel.isNotEmpty && _selPage == pn) return _AuxPaint(_selBox(), null);
     return null;
   }
 
+  /// Sarma sayisi kurali: kement ayni cizimin cevresinde birden fazla tur
+  /// atsa da icerisi "icerde" sayilir.
   bool _inPoly(Offset p, List<Offset> poly) {
-    var inside = false;
+    var w = 0;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      final a = poly[i];
-      final b = poly[j];
-      if (((a.dy > p.dy) != (b.dy > p.dy)) &&
-          (p.dx < (b.dx - a.dx) * (p.dy - a.dy) / (b.dy - a.dy) + a.dx)) {
-        inside = !inside;
+      final a = poly[j];
+      final b = poly[i];
+      final side = (b.dx - a.dx) * (p.dy - a.dy) - (p.dx - a.dx) * (b.dy - a.dy);
+      if (a.dy <= p.dy) {
+        if (b.dy > p.dy && side > 0) w++;
+      } else if (b.dy <= p.dy && side < 0) {
+        w--;
       }
     }
-    return inside;
+    return w != 0;
   }
 
   void _auxDown(PointerDownEvent e, int pn, Size size) {
@@ -2116,45 +2102,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         (e.localPosition.dy - drag.dy) / size.height,
       );
       final gb = _selBox();
-      if (gb != null) {
-        _alignCache ??= _otherBoxes();
-        final sb = gb.shift(d);
-        final xs = <double>[0.5];
-        final ys = <double>[0.5];
-        for (final r in _alignCache!) {
-          xs..add(r.left)..add(r.center.dx)..add(r.right);
-          ys..add(r.top)..add(r.center.dy)..add(r.bottom);
-        }
-        var bx = 0.012;
-        var by = 0.012;
-        var gx = -1.0;
-        var gy = -1.0;
-        var ox = 0.0;
-        var oy = 0.0;
-        for (final t in xs) {
-          for (final m in [sb.left, sb.center.dx, sb.right]) {
-            final df = t - m;
-            if (df.abs() < bx) {
-              bx = df.abs();
-              ox = df;
-              gx = t;
-            }
-          }
-        }
-        for (final t in ys) {
-          for (final m in [sb.top, sb.center.dy, sb.bottom]) {
-            final df = t - m;
-            if (df.abs() < by) {
-              by = df.abs();
-              oy = df;
-              gy = t;
-            }
-          }
-        }
-        if (gx >= 0) d = Offset(d.dx + ox, d.dy);
-        if (gy >= 0) d = Offset(d.dx, d.dy + oy);
-        _guides = [gx, gy];
-      }
       _selDrag = e.localPosition;
       if (!_selMoved) {
         _pushHist();
@@ -2179,8 +2126,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   void _auxUp() {
     _sp.clear();
     _hMode = 0;
-    _guides = [];
-    _alignCache = null;
     if (_aux == 3) {
       _selDrag = null;
       _laserA = 1.0;
@@ -5021,25 +4966,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Ogeler / ekran goruntusu / hizalama / cetvel ----
 
-  List<Rect> _otherBoxes() {
-    final out = <Rect>[];
-    for (final it in _items[_selPage] ?? const <_Item>[]) {
-      if (_sel.contains(it)) continue;
-      if (it is _BStroke && it.pts.isNotEmpty) {
-        var l = it.pts.first.dx, t = it.pts.first.dy, r = l, b = t;
-        for (final p in it.pts) {
-          l = math.min(l, p.dx);
-          t = math.min(t, p.dy);
-          r = math.max(r, p.dx);
-          b = math.max(b, p.dy);
-        }
-        out.add(Rect.fromLTRB(l, t, r, b));
-      } else if (it is _BText) {
-        out.add(it.rect);
-      }
-    }
-    return out;
-  }
 
   _Item _shiftItem(_Item it, Offset d) {
     if (it is _BStroke) {
