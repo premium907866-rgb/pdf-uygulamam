@@ -67,7 +67,6 @@ class CreateHub {
               row('_back', 'Geri', Icons.arrow_back_rounded),
               row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
               row('newword', 'Word belgesi', Icons.description),
-              row('newxlsx', 'Excel tablosu', Icons.grid_on),
               row('slides', 'Slayt sunusu', Icons.slideshow),
               row('wdoc', 'Belge yaz', Icons.article_outlined, sub: 'Biçimli yazı belgesi'),
             ];
@@ -79,7 +78,7 @@ class CreateHub {
               row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
               const Divider(height: 8),
-              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Boş PDF, Word, Excel, Slayt, Belge yaz', next: true),
+              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Boş PDF, Word, Slayt, Belge yaz', next: true),
             ];
           }
           return SafeArea(
@@ -125,9 +124,7 @@ class CreateHub {
             await _text(context, t);
           }
         case 'newword':
-          await NewDocs.create(context, word: true);
-        case 'newxlsx':
-          await NewDocs.create(context, word: false);
+          await NewDocs.create(context);
         case 'open':
           await _openPdf(context);
         case 'slides':
