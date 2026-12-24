@@ -17,7 +17,7 @@ extension _WordFind on _WordViewScreenState {
 
   void _collect(_Block b, int top) {
     if (b is _Para) {
-      final t = b.text.toLowerCase();
+      final t = _fold(b.text);
       var k = t.indexOf(_q);
       while (k >= 0) {
         _matches.add(_M(b, k, top));
@@ -42,7 +42,7 @@ extension _WordFind on _WordViewScreenState {
     _matches.clear();
     _pm.clear();
     _cur = 0;
-    _q = v.toLowerCase();
+    _q = _fold(v);
     final doc = _doc;
     if (doc != null && _q.isNotEmpty) {
       for (var i = 0; i < doc.blocks.length; i++) {
@@ -90,8 +90,11 @@ extension _WordFind on _WordViewScreenState {
     }
     final t = p.text;
     final nt = t.substring(0, m.start) + _replC.text + t.substring(m.start + _q.length);
+    final before = _buildBytes();
+    final wasDirty = _dirty;
+    final rev = _rev;
     _setText(p, nt);
-    _doFind(_findC.text);
+    _finishChange(before, wasDirty, rev);
     if (_matches.isNotEmpty) _goto(math.min(old, _matches.length - 1));
   }
 
@@ -103,6 +106,9 @@ extension _WordFind on _WordViewScreenState {
     }
     var done = 0;
     var skipped = 0;
+    final before = _buildBytes();
+    final wasDirty = _dirty;
+    final rev = _rev;
     for (final p in ps) {
       final starts = _pm[p];
       if (starts == null) continue;
@@ -117,7 +123,7 @@ extension _WordFind on _WordViewScreenState {
       }
       _setText(p, t);
     }
-    _doFind(_findC.text);
+    _finishChange(before, wasDirty, rev);
     _snack(skipped == 0 ? '$done değişiklik yapıldı.' : '$done değişiklik yapıldı, $skipped paragraf atlandı.');
   }
 

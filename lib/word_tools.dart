@@ -4,7 +4,7 @@ part of 'word_view.dart';
 
 extension _WordTools on _WordViewScreenState {
   Uint8List _buildBytes() {
-    if (_eds.isEmpty && _styleAdds.isEmpty) return widget.bytes;
+    if (_eds.isEmpty && _styleAdds.isEmpty) return _src;
     final list = <MapEntry<int, _Ed>>[];
     for (var i = 0; i < _eds.length; i++) {
       list.add(MapEntry<int, _Ed>(i, _eds[i]));
@@ -47,6 +47,10 @@ extension _WordTools on _WordViewScreenState {
       }
       await f.writeAsBytes(bytes);
       _savedAs = f;
+      for (final s in _undo.followedBy(_redo)) {
+        s.dirty = true;
+      }
+      _draftDrop();
       if (mounted) setState(() => _dirty = false);
       _snack('Kaydedildi: ${f.path.split('/').last}');
     } catch (e) {
@@ -123,6 +127,7 @@ extension _WordTools on _WordViewScreenState {
       await _save();
       return !_dirty;
     }
+    if (r == 'no') _draftDrop();
     return r == 'no';
   }
 
@@ -316,14 +321,6 @@ extension _WordTools on _WordViewScreenState {
                   },
                 ),
               ListTile(
-                leading: const Icon(Icons.list_alt_rounded),
-                title: const Text('İçindekiler'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _outline();
-                },
-              ),
-              ListTile(
                 leading: const Icon(Icons.info_outline_rounded),
                 title: const Text('Belge bilgisi (kelime sayısı)'),
                 onTap: () {
@@ -338,14 +335,6 @@ extension _WordTools on _WordViewScreenState {
                   Navigator.pop(ctx);
                   await Clipboard.setData(ClipboardData(text: _allText()));
                   _snack('Metin kopyalandı.');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.save_alt_rounded),
-                title: const Text('Kopya olarak kaydet'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _save();
                 },
               ),
               ListTile(

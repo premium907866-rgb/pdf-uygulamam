@@ -8,7 +8,9 @@ class _FmtOp {
   int? color; // RRGGBB
   double? sz; // pt
   String? hl; // Word vurgu adi
-  bool clearColor = false, clearHl = false;
+  String? font;
+  int? va; // 1 ust, -1 alt simge, 0 normal
+  bool clearColor = false, clearHl = false, clearAll = false;
 }
 
 const List<String> _rprOrder = <String>[
@@ -67,6 +69,17 @@ String _hex6(int c) => (c & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperC
 
 String _modRpr(String raw, _FmtOp op) {
   final m = <String, String?>{};
+  if (op.clearAll) {
+    for (final k in _rprOrder) {
+      if (k != 'rStyle' && k != 'lang') m[k] = null;
+    }
+  }
+  final f = op.font;
+  if (f != null) m['rFonts'] = '<w:rFonts w:ascii="$f" w:hAnsi="$f" w:eastAsia="$f" w:cs="$f"/>';
+  final va = op.va;
+  if (va != null) {
+    m['vertAlign'] = va == 0 ? null : '<w:vertAlign w:val="${va > 0 ? 'superscript' : 'subscript'}"/>';
+  }
   final b = op.b;
   if (b != null) {
     m['b'] = b ? '<w:b/>' : '<w:b w:val="0"/>';
@@ -119,6 +132,8 @@ void _applyOp(_Rpr r, _FmtOp op) {
     r.color = Color(0xFF000000 | op.color!);
   }
   if (op.sz != null) r.sz = op.sz;
+  if (op.font != null) r.font = op.font;
+  if (op.va != null) r.va = op.va;
   if (op.clearHl) {
     r.hl = null;
   } else if (op.hl != null) {
@@ -126,12 +141,4 @@ void _applyOp(_Rpr r, _FmtOp op) {
   }
 }
 
-const List<Color> _palette = <Color>[
-  Color(0xFF000000), Color(0xFFC00000), Color(0xFFFF0000), Color(0xFFFFC000), Color(0xFF00B050),
-  Color(0xFF0070C0), Color(0xFF002060), Color(0xFF7030A0), Color(0xFF7F7F7F),
-];
-const List<String> _paletteNames = <String>[
-  'Siyah', 'Koyu kırmızı', 'Kırmızı', 'Turuncu', 'Yeşil', 'Mavi', 'Lacivert', 'Mor', 'Gri',
-];
-const List<String> _hlPick = <String>['yellow', 'green', 'cyan', 'magenta', 'lightGray', 'red'];
-const List<String> _hlLabels = <String>['Sarı', 'Yeşil', 'Turkuaz', 'Pembe', 'Gri', 'Kırmızı'];
+const List<String> _fonts = <String>['Calibri', 'Arial', 'Times New Roman', 'Cambria', 'Georgia', 'Courier New'];

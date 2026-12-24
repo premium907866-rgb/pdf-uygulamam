@@ -9,8 +9,11 @@ import 'dart:typed_data';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
+import 'color_palette.dart' show showColorPalette;
 import 'docx_utils.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -34,6 +37,20 @@ class _M {
   final int start;
   final int top;
   _M(this.p, this.start, this.top);
+}
+
+// Yeniden yazilinca kaybolacak icerik tasiyan paragraflar.
+final RegExp _lockRe = RegExp(
+    r'<w:(hyperlink|fldSimple|fldChar|instrText|footnoteReference|endnoteReference|commentReference|sym|sdt|drawing|pict|object|ptab)\b'
+    r'|<m:oMath|<mc:AlternateContent|<w:br [^>]*w:type="(page|column)"');
+
+// Turkce buyuk/kucuk harf esitligi (uzunluk degismez).
+String _fold(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+
+class _Snap {
+  final Uint8List bytes;
+  bool dirty;
+  _Snap(this.bytes, this.dirty);
 }
 
 class WordViewScreen extends StatefulWidget {
@@ -65,6 +82,11 @@ class _WordViewScreenState extends State<WordViewScreen> {
   bool _showTrack = true;
   File? _savedAs;
   final List<_Ed> _eds = <_Ed>[];
+  late Uint8List _src = widget.bytes; // son yuklenen surum
+  int _rev = 0;
+  final List<_Snap> _undo = <_Snap>[];
+  final List<_Snap> _redo = <_Snap>[];
+  String? _store; // taslak ve okuma konumu dosyalarinin kok yolu
 
   bool _finding = false;
   bool _replOn = false;
@@ -91,6 +113,12 @@ class _WordViewScreenState extends State<WordViewScreen> {
 
   @override
   void dispose() {
+    final st = _store;
+    if (st != null && _sc.hasClients) {
+      try {
+        File('$st.pos').writeAsStringSync('${_sc.offset};$_mode;$_zoom');
+      } catch (_) {}
+    }
     for (final r in _recs.values) {
       r.dispose();
     }
@@ -102,18 +130,150 @@ class _WordViewScreenState extends State<WordViewScreen> {
 
   void _load() {
     try {
-      final files = DocxUtils.readZip(widget.bytes);
-      final dx = files['word/document.xml'];
-      if (dx == null) throw const FormatException('document.xml yok');
-      _files = files;
-      _xml = utf8.decode(dx, allowMalformed: true);
-      final pr = _DocParser(files, _xml);
-      _doc = pr.run();
-      _pr = pr;
+      _reload(widget.bytes);
     } catch (e) {
       _error = '$e';
     }
     if (mounted) setState(() {});
+    if (_error == null) _restore();
+  }
+
+  /// Belgeyi verilen surumden yeniden kurar.
+  void _reload(Uint8List bytes) {
+    final files = DocxUtils.readZip(bytes);
+    final dx = files['word/document.xml'];
+    if (dx == null) throw const FormatException('document.xml yok');
+    final xml = utf8.decode(dx, allowMalformed: true);
+    final pr = _DocParser(files, xml);
+    final doc = pr.run();
+    _files = files;
+    _xml = xml;
+    _doc = doc;
+    _pr = pr;
+    _src = bytes;
+    _eds.clear();
+    _styleAdds.clear();
+    _keyPara = null;
+    _matches.clear();
+    _pm.clear();
+    _cur = 0;
+  }
+
+  void _refresh(bool dirty) {
+    if (!mounted) return;
+    setState(() => _dirty = dirty);
+    if (_finding) _doFind(_findC.text);
+  }
+
+  /// Degisiklik olduysa geri alma kaydi tutar, belgeyi yeniler ve taslak yazar.
+  void _finishChange(Uint8List before, bool wasDirty, int rev) {
+    if (_rev == rev) return;
+    _undo.add(_Snap(before, wasDirty));
+    if (_undo.length > 20) _undo.removeAt(0);
+    _redo.clear();
+    try {
+      _reload(_buildBytes());
+    } catch (e) {
+      _reload(before);
+      _undo.removeLast();
+      _snack('İşlem uygulanamadı: $e');
+      _refresh(wasDirty);
+      return;
+    }
+    _refresh(true);
+    _draftWrite();
+  }
+
+  void _step(List<_Snap> from, List<_Snap> to) {
+    if (from.isEmpty) return;
+    to.add(_Snap(_buildBytes(), _dirty));
+    final s = from.removeLast();
+    _reload(s.bytes);
+    _refresh(s.dirty);
+    if (s.dirty) {
+      _draftWrite();
+    } else {
+      _draftDrop();
+    }
+  }
+
+  void _draftWrite() {
+    final st = _store;
+    if (st == null) return;
+    File('$st.docx').writeAsBytes(_src).then((_) {}, onError: (_) {});
+  }
+
+  void _draftDrop() {
+    final st = _store;
+    if (st == null) return;
+    try {
+      final f = File('$st.docx');
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
+  /// Kalinan yeri ve kaydedilmemis taslagi geri getirir.
+  Future<void> _restore() async {
+    try {
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/word');
+      await dir.create(recursive: true);
+      _store = '${dir.path}/${widget.bytes.length}_${DocxUtils.crc32(widget.bytes)}';
+      final pos = File('$_store.pos');
+      if (await pos.exists()) {
+        final v = (await pos.readAsString()).split(';');
+        if (mounted && v.length == 3) {
+          setState(() {
+            _mode = int.tryParse(v[1]) ?? 0;
+            _zoom = (double.tryParse(v[2]) ?? 1.0).clamp(0.5, 4.0).toDouble();
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_sc.hasClients) _sc.jumpTo(double.tryParse(v[0]) ?? 0);
+          });
+        }
+      }
+      final draft = File('$_store.docx');
+      if (!await draft.exists() || !mounted) return;
+      final yes = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kaydedilmemiş değişiklik bulundu'),
+          content: const Text('Geri yüklensin mi?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Sil')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Geri yükle')),
+          ],
+        ),
+      );
+      if (yes == true) {
+        final bytes = await draft.readAsBytes();
+        _undo.add(_Snap(_buildBytes(), _dirty));
+        _reload(bytes);
+        _refresh(true);
+      } else if (yes == false) {
+        _draftDrop();
+      }
+    } catch (_) {}
+  }
+
+  /// Belgedeki tum paragraflar, sirasiyla.
+  List<_Para> _allParas() {
+    final out = <_Para>[];
+    void walk(_Block b) {
+      if (b is _Para) {
+        out.add(b);
+        b.extra.forEach(walk);
+      } else if (b is _Tbl) {
+        for (final r in b.rows) {
+          for (final cl in r.cells) {
+            cl.blocks.forEach(walk);
+          }
+        }
+      }
+    }
+
+    _doc?.blocks.forEach(walk);
+    return out;
   }
 
   void _snack(String t) {
@@ -637,8 +797,19 @@ class _WordViewScreenState extends State<WordViewScreen> {
         appBar: AppBar(
           title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
           actions: [
+            if (_edit || _undo.isNotEmpty || _redo.isNotEmpty) ...[
+              IconButton(
+                icon: const Icon(Icons.undo_rounded),
+                tooltip: 'Geri al',
+                onPressed: _undo.isEmpty ? null : () => _step(_undo, _redo),
+              ),
+              IconButton(
+                icon: const Icon(Icons.redo_rounded),
+                tooltip: 'Yinele',
+                onPressed: _redo.isEmpty ? null : () => _step(_redo, _undo),
+              ),
+            ],
             IconButton(icon: const Icon(Icons.list_alt_rounded), tooltip: 'İçindekiler', onPressed: _outline),
-            IconButton(icon: const Icon(Icons.search_rounded), onPressed: _toggleFind),
           ],
         ),
         body: _bodyW(),
