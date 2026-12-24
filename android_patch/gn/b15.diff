@@ -1,0 +1,636 @@
+diff --git a/lib/sheet_view.dart b/lib/sheet_view.dart
+index 96d0acc..a43ca6c 100644
+--- a/lib/sheet_view.dart
++++ b/lib/sheet_view.dart
+@@ -4,6 +4,7 @@ import 'dart:math' as math;
+ import 'dart:typed_data';
+ import 'dart:ui' as ui;
+ 
++import 'package:flutter/foundation.dart' show compute;
+ import 'package:flutter/material.dart';
+ import 'package:flutter/physics.dart';
+ 
+@@ -24,13 +25,6 @@ String _unesc(String s) => s
+     .replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.tryParse(m.group(1)!) ?? 32))
+     .replaceAll('&amp;', '&');
+ 
+-String _esc(String s) => s
+-    .replaceAll(RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F]'), '')
+-    .replaceAll('&', '&amp;')
+-    .replaceAll('<', '&lt;')
+-    .replaceAll('>', '&gt;')
+-    .replaceAll('"', '&quot;');
+-
+ String _texts(String xml) {
+   final b = StringBuffer();
+   for (final m in RegExp(r'<t(?:\s[^>]*)?>(.*?)</t>', dotAll: true).allMatches(xml)) {
+@@ -61,6 +55,8 @@ String _colName(int i) {
+   return String.fromCharCodes(b.reversed);
+ }
+ 
++String _fold(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
++
+ // en buyuk i: p[i] <= v
+ int _lower(List<double> p, double v) {
+   var lo = 0;
+@@ -397,7 +393,7 @@ class _Fmt {
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// XLSX okuma / yama
++// XLSX okuma (salt okunur: dosya asla degistirilmez)
+ // ---------------------------------------------------------------------------
+ 
+ class _Book {
+@@ -678,6 +674,10 @@ class _Book {
+             text = _unesc(v);
+           }
+         }
++        if (text.isEmpty) {
++          final f = RegExp(r'<f(?:\s[^>]*)?>(.*?)</f>', dotAll: true).firstMatch(body)?.group(1);
++          if (f != null) text = '=${_unesc(f)}';
++        }
+         if (text.isEmpty && s == 0) continue;
+         sh.cells[idx * 1000 + ci] = _Cell(text, isNum, n, s);
+         if (text.isNotEmpty || s != 0) {
+@@ -812,78 +812,6 @@ class _Book {
+     }
+     return parts.join('/');
+   }
+-
+-  // Degisiklikleri orijinal XML uzerine isle (bicim korunur).
+-  static String _cellXml(String ref, String? s, String v) {
+-    final sa = s == null ? '' : ' s="$s"';
+-    if (v.isEmpty) return '<c r="$ref"$sa/>';
+-    final t = v.replaceAll(',', '.');
+-    final isNum = RegExp(r'^-?\d+(\.\d+)?$').hasMatch(t) && !(RegExp(r'^-?0\d').hasMatch(t)) && t.length < 16;
+-    if (isNum) return '<c r="$ref"$sa><v>$t</v></c>';
+-    return '<c r="$ref"$sa t="inlineStr"><is><t xml:space="preserve">${_esc(v)}</t></is></c>';
+-  }
+-
+-  static String patchXml(String xml, Map<int, String> edits) {
+-    final byRow = <int, Map<int, String>>{};
+-    edits.forEach((k, v) {
+-      (byRow[k ~/ 1000] ??= <int, String>{})[k % 1000] = v;
+-    });
+-    var out = xml;
+-    final rows = byRow.keys.toList()..sort();
+-    for (final r in rows) {
+-      final n = r + 1;
+-      final re = RegExp('<row\\b(?=[^>]*\\sr="$n")([^>]*?)(?:/>|>(.*?)</row>)', dotAll: true);
+-      final m = re.firstMatch(out);
+-      final ed = byRow[r]!;
+-      final entries = <int, String>{};
+-      var attrs = ' r="$n"';
+-      if (m != null) {
+-        attrs = (m.group(1) ?? '').replaceAll(RegExp(r'\sspans="[^"]*"'), '');
+-        final inner = m.group(2) ?? '';
+-        for (final cm in RegExp(r'<c\b([^>]*?)(?:/>|>(.*?)</c>)', dotAll: true).allMatches(inner)) {
+-          final ca = cm.group(1) ?? '';
+-          final ref = _attr(ca, 'r') ?? '';
+-          final lm = RegExp(r'^[A-Za-z]+').firstMatch(ref);
+-          if (lm == null) continue;
+-          entries[_colIndex(lm.group(0)!)] = cm.group(0)!;
+-        }
+-        for (final e in ed.entries) {
+-          String? sAttr;
+-          final old = entries[e.key];
+-          if (old != null) {
+-            sAttr = _attr(RegExp(r'<c\b([^>]*?)(?:/>|>)').firstMatch(old)?.group(1) ?? '', 's');
+-          }
+-          entries[e.key] = _cellXml('${_colName(e.key)}$n', sAttr, e.value);
+-        }
+-      } else {
+-        for (final e in ed.entries) {
+-          entries[e.key] = _cellXml('${_colName(e.key)}$n', null, e.value);
+-        }
+-      }
+-      final keys = entries.keys.toList()..sort();
+-      final rowXml = '<row$attrs>${keys.map((k) => entries[k]!).join()}</row>';
+-      if (m != null) {
+-        out = out.replaceRange(m.start, m.end, rowXml);
+-      } else {
+-        var pos = -1;
+-        for (final rm in RegExp(r'<row\b[^>]*\sr="(\d+)"').allMatches(out)) {
+-          if (int.parse(rm.group(1)!) > n) {
+-            pos = rm.start;
+-            break;
+-          }
+-        }
+-        if (pos >= 0) {
+-          out = out.replaceRange(pos, pos, rowXml);
+-        } else if (out.contains('</sheetData>')) {
+-          final i = out.indexOf('</sheetData>');
+-          out = out.replaceRange(i, i, rowXml);
+-        } else {
+-          out = out.replaceFirst(RegExp(r'<sheetData\s*/>'), '<sheetData>$rowXml</sheetData>');
+-        }
+-      }
+-    }
+-    return out;
+-  }
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -909,15 +837,12 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+   int _cur = 0;
+   int _selR = -1;
+   int _selC = -1;
+-  bool _dirty = false;
+-  File? _savedAs;
+   double _scale = 1;
+   double _sx = 0;
+   double _sy = 0;
+   double _vw = 360;
+   double _vh = 600;
+   bool _needFit = true;
+-  final Map<int, Map<int, String>> _edits = {};
+   final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+   late final AnimationController _fling = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+   FrictionSimulation? _fx;
+@@ -928,19 +853,13 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+   bool _zooming = false;
+   final Map<String, TextPainter> _tpCache = {};
+   final TextEditingController _findC = TextEditingController();
+-  final TextEditingController _replC = TextEditingController();
+ 
+   _Sheet get _sh => _book!.sheets[_cur];
+ 
+   @override
+   void initState() {
+     super.initState();
+-    try {
+-      _book = _Book.parse(widget.bytes);
+-      _loadPics();
+-    } catch (e) {
+-      _error = '$e';
+-    }
++    _load();
+     _fling.addListener(() {
+       final t = _fling.value * 1.6;
+       if (_fx != null) _sx = _fx!.x(t);
+@@ -955,10 +874,20 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+     _fling.dispose();
+     _tick.dispose();
+     _findC.dispose();
+-    _replC.dispose();
+     super.dispose();
+   }
+ 
++  Future<void> _load() async {
++    try {
++      final book = await compute(_Book.parse, widget.bytes);
++      if (!mounted) return;
++      setState(() => _book = book);
++      _loadPics();
++    } catch (e) {
++      if (mounted) setState(() => _error = '$e');
++    }
++  }
++
+   Future<void> _loadPics() async {
+     final book = _book!;
+     for (final sh in book.sheets) {
+@@ -1061,61 +990,18 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+         break;
+       }
+     }
+-    if (r == _selR && c == _selC) {
+-      _edit(r, c);
+-    } else {
+-      setState(() {
+-        _selR = r;
+-        _selC = c;
+-      });
+-      _tick.value++;
+-    }
++    setState(() {
++      _selR = r;
++      _selC = c;
++    });
++    _tick.value++;
+   }
+ 
+   String _rawAt(int r, int c) => _sh.cells[r * 1000 + c]?.raw ?? '';
+ 
+-  void _setCell(int r, int c, String v) {
+-    final sh = _sh;
+-    final key = r * 1000 + c;
+-    final cell = sh.cells[key] ?? (sh.cells[key] = _Cell('', false, 0, 0));
+-    final t = v.replaceAll(',', '.');
+-    final isNum = RegExp(r'^-?\d+(\.\d+)?$').hasMatch(t) && !RegExp(r'^-?0\d').hasMatch(t) && t.length < 16;
+-    cell.raw = v;
+-    cell.num = isNum;
+-    cell.n = isNum ? (double.tryParse(t) ?? 0) : 0;
+-    cell.disp = null;
+-    (_edits[_cur] ??= <int, String>{})[key] = v;
+-    _dirty = true;
+-  }
+-
+-  Future<void> _edit([int? rr, int? cc]) async {
+-    final r = rr ?? _selR;
+-    final c = cc ?? _selC;
+-    if (r < 0 || c < 0) {
+-      _snack('Önce bir hücre seç.');
+-      return;
+-    }
+-    final tc = TextEditingController(text: _rawAt(r, c));
+-    final v = await showDialog<String>(
+-      context: context,
+-      builder: (ctx) => AlertDialog(
+-        title: Text('${_colName(c)}${r + 1}'),
+-        content: TextField(
+-          controller: tc,
+-          autofocus: true,
+-          minLines: 1,
+-          maxLines: 6,
+-          decoration: const InputDecoration(hintText: 'Değer'),
+-        ),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+-          FilledButton(onPressed: () => Navigator.pop(ctx, tc.text), child: const Text('Tamam')),
+-        ],
+-      ),
+-    );
+-    if (v == null) return;
+-    setState(() => _setCell(r, c, v));
+-    _tick.value++;
++  String _shownAt(int r, int c) {
++    final cell = _sh.cells[r * 1000 + c];
++    return cell == null ? '' : _disp(cell);
+   }
+ 
+   void _snack(String t) {
+@@ -1129,51 +1015,9 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+     return d > 0 ? n.substring(0, d) : n;
+   }
+ 
+-  Uint8List _buildBytes() {
+-    if (_edits.isEmpty) return widget.bytes;
+-    final book = _book!;
+-    final files = Map<String, Uint8List>.from(book.files);
+-    _edits.forEach((i, ed) {
+-      final path = book.sheets[i].path;
+-      final xml = utf8.decode(files[path]!, allowMalformed: true);
+-      files[path] = Uint8List.fromList(utf8.encode(_Book.patchXml(xml, ed)));
+-    });
+-    files.remove('xl/calcChain.xml');
+-    final ct = files['[Content_Types].xml'];
+-    if (ct != null) {
+-      files['[Content_Types].xml'] = Uint8List.fromList(
+-          utf8.encode(utf8.decode(ct, allowMalformed: true).replaceAll(RegExp(r'<Override\b[^>]*calcChain[^>]*/>'), '')));
+-    }
+-    final rl = files['xl/_rels/workbook.xml.rels'];
+-    if (rl != null) {
+-      files['xl/_rels/workbook.xml.rels'] = Uint8List.fromList(
+-          utf8.encode(utf8.decode(rl, allowMalformed: true).replaceAll(RegExp(r'<Relationship\b[^>]*calcChain[^>]*/>'), '')));
+-    }
+-    return DocxUtils.writeZip(files);
+-  }
+-
+-  Future<void> _save() async {
+-    try {
+-      final bytes = _buildBytes();
+-      File f;
+-      if (_savedAs != null) {
+-        f = _savedAs!;
+-      } else {
+-        final dir = widget.file?.parent ?? await PdfService.getSavedPdfsDir();
+-        f = File('${dir.path}/$_base (düzenlendi).xlsx');
+-      }
+-      await f.writeAsBytes(bytes);
+-      _savedAs = f;
+-      if (mounted) setState(() => _dirty = false);
+-      _snack('Kaydedildi: ${f.path.split('/').last}');
+-    } catch (e) {
+-      _snack('Kaydedilemedi: $e');
+-    }
+-  }
+-
+   Future<void> _share() async {
+     try {
+-      await PdfService.sharePdf(_buildBytes(), '$_base.xlsx');
++      await PdfService.sharePdf(widget.bytes, '$_base.xlsx');
+     } catch (e) {
+       _snack('Paylaşılamadı: $e');
+     }
+@@ -1213,26 +1057,6 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+     }
+   }
+ 
+-  Future<bool> _confirmLeave() async {
+-    if (!_dirty) return true;
+-    final r = await showDialog<String>(
+-      context: context,
+-      builder: (ctx) => AlertDialog(
+-        title: const Text('Değişiklikler kaydedilsin mi?'),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('Kaydetme')),
+-          TextButton(onPressed: () => Navigator.pop(ctx, 'cancel'), child: const Text('İptal')),
+-          FilledButton(onPressed: () => Navigator.pop(ctx, 'yes'), child: const Text('Kaydet')),
+-        ],
+-      ),
+-    );
+-    if (r == 'yes') {
+-      await _save();
+-      return true;
+-    }
+-    return r == 'no';
+-  }
+-
+   void _scrollTo(int r, int c) {
+     final sh = _sh;
+     final s = _scale;
+@@ -1256,21 +1080,21 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+   }
+ 
+   bool _findNext() {
+-    final q = _findC.text.toLowerCase();
++    final q = _fold(_findC.text);
+     if (q.isEmpty) return false;
+     final sh = _sh;
+     final keys = sh.cells.keys.toList()..sort();
+     final cur = _selR * 1000 + _selC;
+     int? hit;
+     for (final k in keys) {
+-      if (k > cur && _disp(sh.cells[k]!).toLowerCase().contains(q)) {
++      if (k > cur && _fold(_disp(sh.cells[k]!)).contains(q)) {
+         hit = k;
+         break;
+       }
+     }
+     if (hit == null) {
+       for (final k in keys) {
+-        if (_disp(sh.cells[k]!).toLowerCase().contains(q)) {
++        if (_fold(_disp(sh.cells[k]!)).contains(q)) {
+           hit = k;
+           break;
+         }
+@@ -1290,39 +1114,6 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+     return true;
+   }
+ 
+-  void _replaceOne() {
+-    if (_selR < 0) {
+-      _findNext();
+-      return;
+-    }
+-    final q = _findC.text;
+-    if (q.isEmpty) return;
+-    final cell = _sh.cells[_selR * 1000 + _selC];
+-    if (cell != null && !cell.num && cell.raw.toLowerCase().contains(q.toLowerCase())) {
+-      final nv = cell.raw.replaceAll(RegExp(RegExp.escape(q), caseSensitive: false), _replC.text);
+-      setState(() => _setCell(_selR, _selC, nv));
+-      _tick.value++;
+-    }
+-    _findNext();
+-  }
+-
+-  void _replaceAll() {
+-    final q = _findC.text;
+-    if (q.isEmpty) return;
+-    final re = RegExp(RegExp.escape(q), caseSensitive: false);
+-    final sh = _sh;
+-    var n = 0;
+-    for (final k in sh.cells.keys.toList()) {
+-      final cell = sh.cells[k]!;
+-      if (!cell.num && cell.raw.isNotEmpty && re.hasMatch(cell.raw)) {
+-        setState(() => _setCell(k ~/ 1000, k % 1000, cell.raw.replaceAll(re, _replC.text)));
+-        n++;
+-      }
+-    }
+-    _tick.value++;
+-    _snack('$n hücre değiştirildi.');
+-  }
+-
+   void _findSheet() {
+     showModalBottomSheet<void>(
+       context: context,
+@@ -1330,29 +1121,18 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+       barrierColor: Colors.transparent,
+       builder: (ctx) => Padding(
+         padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+-        child: Column(
+-          mainAxisSize: MainAxisSize.min,
++        child: Row(
+           children: [
+-            TextField(
+-              controller: _findC,
+-              decoration: const InputDecoration(hintText: 'Bul', prefixIcon: Icon(Icons.search_rounded)),
+-              onSubmitted: (_) => _findNext(),
+-            ),
+-            const SizedBox(height: 10),
+-            TextField(
+-              controller: _replC,
+-              decoration: const InputDecoration(hintText: 'Şununla değiştir', prefixIcon: Icon(Icons.find_replace_rounded)),
+-            ),
+-            const SizedBox(height: 12),
+-            Row(
+-              children: [
+-                Expanded(child: OutlinedButton(onPressed: _findNext, child: const Text('Sonraki'))),
+-                const SizedBox(width: 8),
+-                Expanded(child: OutlinedButton(onPressed: _replaceOne, child: const Text('Değiştir'))),
+-                const SizedBox(width: 8),
+-                Expanded(child: FilledButton(onPressed: _replaceAll, child: const Text('Tümü'))),
+-              ],
++            Expanded(
++              child: TextField(
++                controller: _findC,
++                autofocus: true,
++                decoration: const InputDecoration(hintText: 'Bul', prefixIcon: Icon(Icons.search_rounded)),
++                onSubmitted: (_) => _findNext(),
++              ),
+             ),
++            const SizedBox(width: 8),
++            FilledButton(onPressed: _findNext, child: const Text('Sonraki')),
+           ],
+         ),
+       ),
+@@ -1375,14 +1155,6 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+                 _tick.value++;
+               },
+             ),
+-            ListTile(
+-              leading: const Icon(Icons.save_alt_rounded),
+-              title: const Text('Kopya olarak kaydet'),
+-              onTap: () {
+-                Navigator.pop(ctx);
+-                _save();
+-              },
+-            ),
+             ListTile(
+               leading: const Icon(Icons.ios_share_rounded),
+               title: const Text('Paylaş'),
+@@ -1456,10 +1228,8 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+   Widget _formulaBar() {
+     final sub = AppTheme.sub(context);
+     final line = AppTheme.line(context);
+-    return InkWell(
+-      onTap: _selR >= 0 ? () => _edit() : null,
+-      child: Container(
+-        height: 40,
++    return Container(
++        height: 44,
+         padding: const EdgeInsets.symmetric(horizontal: 14),
+         decoration: BoxDecoration(
+           color: AppTheme.card(context),
+@@ -1478,15 +1248,14 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+             const SizedBox(width: 12),
+             Expanded(
+               child: Text(
+-                _selR >= 0 ? _rawAt(_selR, _selC) : 'Bir hücreye dokun',
+-                maxLines: 1,
++                _selR >= 0 ? (_rawAt(_selR, _selC).startsWith('=') ? _rawAt(_selR, _selC) : _shownAt(_selR, _selC)) : 'Bir hücreye dokun',
++                maxLines: 2,
+                 overflow: TextOverflow.ellipsis,
+                 style: TextStyle(color: _selR >= 0 ? AppTheme.text(context) : sub, fontSize: 14),
+               ),
+             ),
+           ],
+         ),
+-      ),
+     );
+   }
+ 
+@@ -1510,80 +1279,72 @@ class _SheetViewScreenState extends State<SheetViewScreen> with SingleTickerProv
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return PopScope(
+-      canPop: !_dirty,
+-      onPopInvokedWithResult: (didPop, _) async {
+-        if (didPop) return;
+-        final nav = Navigator.of(context);
+-        if (await _confirmLeave()) nav.pop();
+-      },
+-      child: Scaffold(
+-        backgroundColor: AppTheme.bg(context),
+-        appBar: AppBar(
+-          title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+-        ),
+-        body: _error != null
+-            ? Center(
+-                child: Padding(
+-                  padding: const EdgeInsets.all(24),
+-                  child: Text('Excel açılamadı: $_error', style: TextStyle(color: AppTheme.sub(context))),
+-                ),
+-              )
+-            : Column(
+-                children: [
+-                  _tabs(),
+-                  _formulaBar(),
+-                  Expanded(
+-                    child: LayoutBuilder(
+-                      builder: (ctx, cons) {
+-                        _vw = cons.maxWidth;
+-                        _vh = cons.maxHeight;
+-                        if (_needFit) _fit();
+-                        return Stack(
+-                          children: [
+-                            Positioned.fill(
+-                              child: GestureDetector(
+-                                behavior: HitTestBehavior.opaque,
+-                                onScaleStart: _onScaleStart,
+-                                onScaleUpdate: _onScaleUpdate,
+-                                onScaleEnd: _onScaleEnd,
+-                                onTapUp: (d) => _tap(d.localPosition),
+-                                child: ClipRect(
+-                                  child: CustomPaint(painter: _SheetPainter(this), size: Size.infinite),
+-                                ),
++    return Scaffold(
++      backgroundColor: AppTheme.bg(context),
++      appBar: AppBar(
++        title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
++      ),
++      body: _error == null && _book == null
++        ? const Center(child: CircularProgressIndicator())
++        : _error != null
++          ? Center(
++              child: Padding(
++                padding: const EdgeInsets.all(24),
++                child: Text('Excel açılamadı: $_error', style: TextStyle(color: AppTheme.sub(context))),
++              ),
++            )
++          : Column(
++              children: [
++                _tabs(),
++                _formulaBar(),
++                Expanded(
++                  child: LayoutBuilder(
++                    builder: (ctx, cons) {
++                      _vw = cons.maxWidth;
++                      _vh = cons.maxHeight;
++                      if (_needFit) _fit();
++                      return Stack(
++                        children: [
++                          Positioned.fill(
++                            child: GestureDetector(
++                              behavior: HitTestBehavior.opaque,
++                              onScaleStart: _onScaleStart,
++                              onScaleUpdate: _onScaleUpdate,
++                              onScaleEnd: _onScaleEnd,
++                              onTapUp: (d) => _tap(d.localPosition),
++                              child: ClipRect(
++                                child: CustomPaint(painter: _SheetPainter(this), size: Size.infinite),
+                               ),
+                             ),
+-                            Positioned(
+-                              left: 14,
+-                              right: 14,
+-                              bottom: 10 + MediaQuery.of(context).padding.bottom,
+-                              child: Container(
+-                                height: 64,
+-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+-                                decoration: BoxDecoration(
+-                                  color: AppTheme.card(context),
+-                                  borderRadius: BorderRadius.circular(32),
+-                                  border: Border.all(color: AppTheme.line(context)),
+-                                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 20, offset: Offset(0, 8))],
+-                                ),
+-                                child: Row(
+-                                  children: [
+-                                    _pillItem(Icons.edit_outlined, 'Düzenle', () => _edit()),
+-                                    _pillItem(Icons.search_rounded, 'Bul ve değiştir', _findSheet),
+-                                    _pillItem(Icons.apps_rounded, 'Araçlar', _tools),
+-                                    _pillItem(Icons.save_outlined, 'Kaydet', _save, hot: _dirty),
+-                                  ],
+-                                ),
++                          ),
++                          Positioned(
++                            left: 14,
++                            right: 14,
++                            bottom: 10 + MediaQuery.of(context).padding.bottom,
++                            child: Container(
++                              height: 64,
++                              padding: const EdgeInsets.symmetric(horizontal: 8),
++                              decoration: BoxDecoration(
++                                color: AppTheme.card(context),
++                                borderRadius: BorderRadius.circular(32),
++                                border: Border.all(color: AppTheme.line(context)),
++                                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 20, offset: Offset(0, 8))],
++                              ),
++                              child: Row(
++                                children: [
++                                  _pillItem(Icons.search_rounded, 'Bul', _findSheet),
++                                  _pillItem(Icons.apps_rounded, 'Araçlar', _tools),
++                                ],
+                               ),
+                             ),
+-                          ],
+-                        );
+-                      },
+-                    ),
++                          ),
++                        ],
++                      );
++                    },
+                   ),
+-                ],
+-              ),
+-      ),
++                ),
++              ],
++            ),
+     );
+   }
+ }
