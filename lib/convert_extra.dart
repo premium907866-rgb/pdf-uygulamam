@@ -18,7 +18,7 @@ import 'docx_utils.dart';
 class ConvertExtra {
   static void _msg(BuildContext c, String t) {
     if (!c.mounted) return;
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   static Future<T?> _busy<T>(

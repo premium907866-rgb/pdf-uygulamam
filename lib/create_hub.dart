@@ -9,21 +9,17 @@ import 'package:image_picker/image_picker.dart';
 import 'app_theme.dart';
 import 'img_pdf.dart';
 import 'main.dart' show PdfService;
-import 'new_docs_ui.dart';
 import 'open_handler.dart';
-import 'doc_pro.dart';
-import 'slide_editor.dart';
-import 'doc_editor.dart';
 import 'ocr_tool.dart';
 import 'paper_tool.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'recent_store.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
-// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano), Word/Excel olustur ve ac/ice aktar.
+// Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano) ve dosya ice aktar.
 class CreateHub {
   // Ana sayfadaki "Hızlı Not" ve "Tara" kısayolları için.
-  static Future<void> quickNote(BuildContext context) => _text(context, '');
+  static Future<void> quickNote(BuildContext context) => _text(context, '', square: true);
   static Future<void> scan(BuildContext context) => _camera(context);
 
   static Future<void> show(BuildContext context, {String initial = 'root'}) async {
@@ -43,7 +39,7 @@ class CreateHub {
                 subtitle: sub == null ? null : Text(sub, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
                 trailing: next ? Icon(Icons.chevron_right_rounded, color: AppTheme.sub(ctx)) : null,
                 onTap: () {
-                  if (key == '_import' || key == '_new') {
+                  if (key == '_import') {
                     set(() => level = key);
                   } else if (key == '_back') {
                     set(() => level = 'root');
@@ -52,7 +48,7 @@ class CreateHub {
                   }
                 },
               );
-          final title = level == '_import' ? 'İçe aktar' : (level == '_new' ? 'Yeni belge' : 'Oluştur');
+          final title = level == '_import' ? 'İçe aktar' : 'Oluştur';
           final List<Widget> rows;
           if (level == '_import') {
             rows = [
@@ -62,14 +58,6 @@ class CreateHub {
               row('clip', 'Panodan', Icons.content_paste, sub: 'Kopyalanan metinden PDF'),
               row('ocr', 'Metin tara (OCR)', Icons.document_scanner_outlined, sub: 'Resimdeki yazıyı metne çevir'),
             ];
-          } else if (level == '_new') {
-            rows = [
-              row('_back', 'Geri', Icons.arrow_back_rounded),
-              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
-              row('newword', 'Word belgesi', Icons.description),
-              row('slides', 'Slayt sunusu', Icons.slideshow),
-              row('wdoc', 'Belge yaz', Icons.article_outlined, sub: 'Biçimli yazı belgesi'),
-            ];
           } else {
             rows = [
               row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Boş sayfa veya şablonla başla'),
@@ -78,7 +66,7 @@ class CreateHub {
               row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
               row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
               const Divider(height: 8),
-              row('_new', 'Yeni belge', Icons.note_add_outlined, sub: 'Boş PDF, Word, Slayt, Belge yaz', next: true),
+              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
             ];
           }
           return SafeArea(
@@ -112,7 +100,7 @@ class CreateHub {
         case 'files':
           await _fileImages(context);
         case 'text':
-          await _text(context, '');
+          await _text(context, '', square: true);
         case 'blank':
           await _blank(context);
         case 'clip':
@@ -123,14 +111,8 @@ class CreateHub {
           } else if (context.mounted) {
             await _text(context, t);
           }
-        case 'newword':
-          await NewDocs.create(context);
         case 'open':
           await _openPdf(context);
-        case 'slides':
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const SlideEditorScreen()));
-        case 'wdoc':
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => const DocProScreen()));
         case 'doc':
           await _openDoc(context);
         case 'ocr':
@@ -142,7 +124,7 @@ class CreateHub {
   }
 
   static void _msg(BuildContext c, String t) {
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   static Future<void> _finishImages(BuildContext context, List<Uint8List> list) async {
@@ -199,13 +181,13 @@ class CreateHub {
     if (context.mounted) await _finishImages(context, list);
   }
 
-  static Future<void> _text(BuildContext context, String initial) async {
+  static Future<void> _text(BuildContext context, String initial, {bool square = false}) async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController(text: initial);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Metinden PDF'),
+        title: Text(square ? 'Hızlı not' : 'Metinden PDF'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -229,7 +211,7 @@ class CreateHub {
       ),
     );
     if (ok != true || !context.mounted) return;
-    final bytes = await PdfService.createPdfFromText(title: titleCtrl.text, body: bodyCtrl.text);
+    final bytes = await PdfService.createPdfFromText(title: titleCtrl.text, body: bodyCtrl.text, square: square);
     final name = titleCtrl.text.trim().isNotEmpty ? '${titleCtrl.text.trim()}.pdf' : 'Not_${DateTime.now().millisecondsSinceEpoch}.pdf';
     final file = await PdfService.saveBytesToLibrary(bytes, name);
     if (!context.mounted) return;

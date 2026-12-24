@@ -195,7 +195,7 @@ class _ImgPdfScreenState extends State<_ImgPdfScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('PDF oluşturulamadı: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('PDF oluşturulamadı: $e')));
     }
   }
 

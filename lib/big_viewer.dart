@@ -1607,29 +1607,27 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _hideToast();
     final entry = OverlayEntry(
       builder: (ctx) => Positioned(
-        top: MediaQuery.of(ctx).padding.top + 10,
-        left: 24,
-        right: 24,
+        bottom: MediaQuery.of(ctx).padding.bottom + 16,
+        left: 16,
+        right: 16,
         child: Center(
           child: GestureDetector(
             onTap: _hideToast,
             child: Material(
               color: Colors.transparent,
               child: Container(
-                constraints: const BoxConstraints(maxWidth: 360),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xEE1B1B26),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white24),
-                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
+                  color: const Color(0xFF2F2F33),
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10)],
                 ),
                 child: Text(
                   msg,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
                 ),
               ),
             ),
@@ -1639,7 +1637,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
     _toast = entry;
     Overlay.of(context).insert(entry);
-    _toastT = Timer(const Duration(milliseconds: 2400), () {
+    _toastT = Timer(const Duration(milliseconds: 4000), () {
       if (identical(_toast, entry)) _hideToast();
     });
   }
@@ -1907,8 +1905,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _hlStraight = false;
   int _hlStab = 0;
   int _eraseKinds = 31; // 1 kalem, 2 fosforlu, 4 bant, 8 alt cizgi, 16 yazi/cikartma
-  bool _lassoRect = false;
-  int _selKinds = 3; // 1 cizgiler, 2 yazi/cikartma
   bool _laserDot = false;
   int _rulerAngle = -1;
   int _rulerUnit = 0;
@@ -1997,7 +1993,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           : null;
     }
     if (_aux != 1) return null;
-    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoRect ? _rectPoly(_lassoPath!) : _lassoPath);
+    if (_lassoPath != null && _livePage == pn) return _AuxPaint(null, _lassoPath);
     final list = _items[_selPage];
     if (list == null) return null;
     _sel.retainAll(list);
@@ -2159,7 +2155,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (lp != null) {
       _lassoPath = null;
       if (lp.length > 4) {
-        _sel.addAll(_selectInPoly(_selPage, _lassoRect ? _rectPoly(lp) : lp));
+        _sel.addAll(_selectInPoly(_selPage, lp));
         if (_sel.isEmpty) {
           _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz.');
         }
@@ -2330,33 +2326,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ));
     } else if (_aux == 1) {
       if (_sel.isEmpty) {
-        for (final m in const [(false, 'Serbest'), (true, 'Dikdörtgen')]) {
-          children.add(Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
-              visualDensity: VisualDensity.compact,
-              selected: _lassoRect == m.$1,
-              onSelected: (_) => setState(() => _lassoRect = m.$1),
-            ),
-          ));
-        }
-        for (final m in const [(1, 'Çizgiler'), (2, 'Yazı ve çıkartma')]) {
-          children.add(Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: FilterChip(
-              label: Text(m.$2, style: const TextStyle(fontSize: 12)),
-              visualDensity: VisualDensity.compact,
-              selected: (_selKinds & m.$1) != 0,
-              onSelected: (v) => setState(() {
-                final nk = v ? (_selKinds | m.$1) : (_selKinds & ~m.$1);
-                _selKinds = nk == 0 ? m.$1 : nk;
-              }),
-            ),
-          ));
-        }
-        children.add(chip('Öğelerim', _elemSheet, Icons.widgets_outlined));
-        if (_clip.isNotEmpty) children.add(chip('Yapıştır', _pasteClip, Icons.paste));
+        children.add(chip('Yapıştır', _pasteClip, Icons.paste));
       } else {
         children.addAll([
           chip('Büyüt', () => _selOp(scale: 1.15), Icons.zoom_in),
@@ -3993,7 +3963,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!mounted || prev == _page.value) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), 
+        SnackBar(persist: false, duration: const Duration(milliseconds: 6000),
           content: Text('Sayfa $prev konumundan geldin'),
           action: SnackBarAction(label: 'Geri dön', onPressed: () => _go(prev)),
         ),
@@ -4836,16 +4806,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return out;
   }
 
-  List<Offset> _rectPoly(List<Offset> lp) {
-    var l = lp.first.dx, r = l, t = lp.first.dy, b = t;
-    for (final p in lp) {
-      l = math.min(l, p.dx);
-      r = math.max(r, p.dx);
-      t = math.min(t, p.dy);
-      b = math.max(b, p.dy);
-    }
-    return [Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b), Offset(l, t)];
-  }
 
   Set<_Item> _selectInPoly(int pn, List<Offset> lp) {
     final out = <_Item>{};
@@ -4854,14 +4814,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final list = _items[pn] ?? const <_Item>[];
     for (final it in list) {
       if (it is _BStroke) {
-        if ((_selKinds & 1) == 0) continue;
         var inside = 0;
         for (final p in it.pts) {
           if (_inPoly(Offset(p.dx * sz.width, p.dy * sz.height), poly)) inside++;
         }
         if (inside > 0 && inside * 2 >= it.pts.length) out.add(it);
       } else if (it is _BText) {
-        if ((_selKinds & 2) == 0) continue;
         final r = it.rect;
         for (final c in [r.center, r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
           if (_inPoly(Offset(c.dx * sz.width, c.dy * sz.height), poly)) {
@@ -5036,6 +4994,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               onTap: () {
                 Navigator.pop(ctx);
                 _shotSel();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.collections_bookmark_outlined),
+              title: const Text('Öğelerim'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _elemSheet();
               },
             ),
             ListTile(
@@ -5380,7 +5346,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'Cetvel':
         setState(() => _ruler = !_ruler);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
+          SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(_ruler ? 'Cetvel açık: çizgiler düz çekilir.' : 'Cetvel kapalı.')),
         );
         break;
       case 'Fosforlu Kalem':
@@ -5464,7 +5430,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         } else if (n.startsWith('Yumusatma:')) {
           setState(() => _smoothPasses = int.tryParse(n.substring(10)) ?? 2);
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$n yakında.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$n yakında.')));
         }
     }
   }
@@ -5510,7 +5476,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               _toolColor[_tool] = cur.withValues(alpha: v);
             }),
           ),
-          if (_aux != 0 && !(_aux == 1 && _sel.isNotEmpty))
+          if (_aux != 0 && !(_aux == 1 && (_sel.isNotEmpty || _clip.isEmpty)))
             Container(
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

@@ -58,7 +58,7 @@ class _LinkToolScreenState extends State<LinkToolScreen> {
 
   void _snack(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   Future<void> _reload() async {

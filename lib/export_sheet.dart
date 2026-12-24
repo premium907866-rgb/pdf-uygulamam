@@ -61,7 +61,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         await SharePlus.instance.share(ShareParams(files: [XFile(pdf.path)]));
         return;
       }
-      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfalar resme dönüştürülüyor…')));
+      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfalar resme dönüştürülüyor…')));
       final bytes = await pdf.readAsBytes();
       final dir = await getTemporaryDirectory();
       final base = name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
@@ -76,12 +76,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         if (i > 60) break;
       }
       if (files.isEmpty) {
-        messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa oluşturulamadı.')));
+        messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa oluşturulamadı.')));
         return;
       }
       await SharePlus.instance.share(ShareParams(files: files));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Dışa aktarma hatası: $e')));
+      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Dışa aktarma hatası: $e')));
     }
   }
 }

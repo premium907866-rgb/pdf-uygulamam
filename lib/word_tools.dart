@@ -1,66 +1,11 @@
 part of 'word_view.dart';
 
-// Araclar: kaydet, paylas, PDF, icindekiler, belge bilgisi, yorumlar.
+// Araclar: paylas, PDF, icindekiler, belge bilgisi, yorumlar.
 
 extension _WordTools on _WordViewScreenState {
-  Uint8List _buildBytes() {
-    if (_eds.isEmpty && _styleAdds.isEmpty) return _src;
-    final list = <MapEntry<int, _Ed>>[];
-    for (var i = 0; i < _eds.length; i++) {
-      list.add(MapEntry<int, _Ed>(i, _eds[i]));
-    }
-    list.sort((a, b) {
-      final c = b.value.s.compareTo(a.value.s);
-      return c != 0 ? c : b.key.compareTo(a.key);
-    });
-    var x = _xml;
-    for (final en in list) {
-      final d = en.value;
-      x = x.substring(0, d.s) + d.xml + x.substring(d.e);
-    }
-    final files = Map<String, Uint8List>.from(_files!);
-    files['word/document.xml'] = Uint8List.fromList(utf8.encode(x));
-    if (_styleAdds.isNotEmpty) {
-      final sb = files['word/styles.xml'];
-      if (sb != null) {
-        var sx = utf8.decode(sb, allowMalformed: true);
-        final k = sx.lastIndexOf('</w:styles>');
-        if (k >= 0) {
-          sx = sx.substring(0, k) + _styleAdds.join() + sx.substring(k);
-          files['word/styles.xml'] = Uint8List.fromList(utf8.encode(sx));
-        }
-      }
-    }
-    return DocxUtils.writeZip(files);
-  }
-
-  Future<void> _save() async {
-    try {
-      final bytes = _buildBytes();
-      File f;
-      final have = _savedAs;
-      if (have != null) {
-        f = have;
-      } else {
-        final dir = widget.file?.parent ?? await PdfService.getSavedPdfsDir();
-        f = File('${dir.path}/$_base (düzenlendi).docx');
-      }
-      await f.writeAsBytes(bytes);
-      _savedAs = f;
-      for (final s in _undo.followedBy(_redo)) {
-        s.dirty = true;
-      }
-      _draftDrop();
-      if (mounted) setState(() => _dirty = false);
-      _snack('Kaydedildi: ${f.path.split('/').last}');
-    } catch (e) {
-      _snack('Kaydedilemedi: $e');
-    }
-  }
-
   Future<void> _share() async {
     try {
-      await PdfService.sharePdf(_buildBytes(), '$_base.docx');
+      await PdfService.sharePdf(widget.bytes, '$_base.docx');
     } catch (e) {
       _snack('Paylaşılamadı: $e');
     }
@@ -108,27 +53,6 @@ extension _WordTools on _WordViewScreenState {
     } catch (e) {
       _snack('PDF\'e çevrilemedi: $e');
     }
-  }
-
-  Future<bool> _confirmLeave() async {
-    if (!_dirty) return true;
-    final r = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Değişiklikler kaydedilsin mi?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('Kaydetme')),
-          TextButton(onPressed: () => Navigator.pop(ctx, 'cancel'), child: const Text('İptal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'yes'), child: const Text('Kaydet')),
-        ],
-      ),
-    );
-    if (r == 'yes') {
-      await _save();
-      return !_dirty;
-    }
-    if (r == 'no') _draftDrop();
-    return r == 'no';
   }
 
   void _outline() {

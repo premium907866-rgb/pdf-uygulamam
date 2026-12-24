@@ -611,7 +611,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _snack(String t) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   String _parentOf(String rel) {
@@ -1246,7 +1246,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: _view == i ? AppTheme.onAccent(context) : AppTheme.text(context),
+                      color: _view == i ? AppTheme.bg(context) : AppTheme.text(context),
                     ),
                   ),
                 ),

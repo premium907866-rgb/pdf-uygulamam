@@ -373,7 +373,7 @@ class _PenEditorScreenState extends State<PenEditorScreen> {
       if (mounted) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Hata: $e')));
+            .showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Hata: $e')));
       }
     }
   }
@@ -627,7 +627,7 @@ class _TextFixScreenState extends State<TextFixScreen> {
 
   void _snack(String t) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   Future<void> _onTap(Offset local, Size canvas) async {

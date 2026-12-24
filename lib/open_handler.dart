@@ -34,7 +34,7 @@ class OpenHandler {
   }
 
   static void _msg(BuildContext c, String t) {
-    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   static Future<void> open(BuildContext context, String path, String name) async {

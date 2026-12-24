@@ -686,7 +686,7 @@ class _PptxViewScreenState extends State<PptxViewScreen> {
               icon: const Icon(Icons.copy),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: _allText()));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('T\u00fcm metin kopyaland\u0131.')));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('T\u00fcm metin kopyaland\u0131.')));
               },
             ),
         ],

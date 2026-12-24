@@ -256,7 +256,7 @@ class _NotesScreenState extends State<_NotesScreen> {
                     await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı.')),
+                      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı.')),
                     );
                   },
             onTap: () async {
@@ -270,7 +270,7 @@ class _NotesScreenState extends State<_NotesScreen> {
               await Clipboard.setData(ClipboardData(text: e.text.isEmpty ? e.kind : e.text));
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kopyalandı.')),
+                const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı.')),
               );
             },
             child: Padding(
@@ -364,7 +364,7 @@ class _NotesScreenState extends State<_NotesScreen> {
                 await Clipboard.setData(ClipboardData(text: _all));
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Liste kopyalandı.')),
+                  const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Liste kopyalandı.')),
                 );
               },
             ),

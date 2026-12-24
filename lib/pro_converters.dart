@@ -27,7 +27,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
 
   void _msg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
   }
 
   Future<T?> _busy<T>(String message, Future<T> Function() job) async {

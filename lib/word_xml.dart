@@ -63,14 +63,6 @@ String _unesc(String s) {
   });
 }
 
-String _esc(String s) {
-  return s
-      .replaceAll(RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F]'), '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;');
-}
-
 bool _textTag(String t) => t == 't' || t == 'delText';
 
 _N _parseXml(String s) {

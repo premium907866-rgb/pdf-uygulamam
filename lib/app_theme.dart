@@ -76,7 +76,7 @@ class AppTheme {
     fill: Color(0xFF1C1C1F),
     line: Color(0xFF232326),
     accent: Color(0xFF2F6BFF),
-    accentSoft: Color(0xFF314468),
+    accentSoft: Color(0xFF26262B),
     text: Color(0xFFF5F5F7),
     text2: Color(0xFFD2D2D8),
     sub: Color(0xFF98989F),
@@ -225,12 +225,14 @@ class AppTheme {
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: p.accent, width: 1.5)),
       ),
+      // Material snackbar olculeri: 14 punto, tek satir 48dp, kenarlardan 16dp.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? const Color(0xFF2E3850) : navy,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        insetPadding: const EdgeInsets.fromLTRB(40, 0, 40, 88),
+        backgroundColor: dark ? const Color(0xFF2C2C31) : const Color(0xFF2F2F33),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w400),
+        actionTextColor: const Color(0xFF8FB8FF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),

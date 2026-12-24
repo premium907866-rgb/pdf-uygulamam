@@ -152,18 +152,14 @@ class PageAdd {
     });
   }
 
-  // Hizli not: ad, sablon sormadan cizgili bos defter.
+  // Hizli not: post-it boyutunda tek kare beyaz sayfa.
   static Future<Uint8List> quickNote() async {
     final doc = sf.PdfDocument();
     try {
-      doc.pageSettings.size = sf.PdfPageSize.a4;
+      doc.pageSettings.size = const Size(288, 288);
       doc.pageSettings.margins.all = 0;
       doc.documentInformation.subject = 'pm-paper:0,0';
-      for (var i = 0; i < 3; i++) {
-        final page = doc.pages.add();
-        final sz = page.getClientSize();
-        _paper(page, sz.width, sz.height, 1);
-      }
+      doc.pages.add();
       return Uint8List.fromList(await doc.save());
     } finally {
       doc.dispose();

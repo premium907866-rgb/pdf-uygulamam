@@ -182,7 +182,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _showMsg(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(text)));
   }
 
   Future<void> _openViewer(
@@ -1060,7 +1060,7 @@ class _CustomizeSheetState extends State<_CustomizeSheet> {
                       final result = _order.where(_on.contains).toList();
                       if (result.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('En az bir arac secin.')),
+                          const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En az bir arac secin.')),
                         );
                         return;
                       }

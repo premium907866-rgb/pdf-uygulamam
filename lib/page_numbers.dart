@@ -25,7 +25,7 @@ class PageNumberTool {
     await PdfService.saveBytesToLibrary(out, 'Numarali_${picked.name}');
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa numaralı PDF kütüphaneye kaydedildi.')),
+      const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa numaralı PDF kütüphaneye kaydedildi.')),
     );
   }
 }
@@ -136,7 +136,7 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Eklenemedi: $e')),
       );
     }
   }

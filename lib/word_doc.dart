@@ -12,25 +12,13 @@ class _Seg {
   final String text;
   final _Rpr r;
   final _Img? img;
-  final String rpr; // orijinal <w:rPr> xml'i (kaydederken korunur)
+  final String rpr; // orijinal <w:rPr> xml'i
   final int mark; // 0 normal, 1 eklenen, 2 silinen (izlenen degisiklik)
   final String? link;
   final String? cid; // yorum numarasi
   _Seg(this.text, this.r, {this.img, this.rpr = '', this.mark = 0, this.link, this.cid});
   _Seg cp(String t, {_Rpr? r, String? rpr}) =>
       _Seg(t, r ?? this.r, img: img, rpr: rpr ?? this.rpr, mark: mark, link: link, cid: cid);
-}
-
-class _Raw {
-  final String start, ppr;
-  _Raw(this.start, this.ppr);
-}
-
-class _Ed {
-  int s;
-  int e;
-  String xml;
-  _Ed(this.s, this.e, this.xml);
 }
 
 abstract class _Block {}
@@ -47,12 +35,8 @@ class _Para extends _Block {
   int hl = 0;
   String? label;
   double hang = 0;
-  bool hasImg = false, inCell = false, edited = false, hasTrack = false;
+  bool hasTrack = false;
   final List<_Block> extra = <_Block>[];
-  List<_Block> owner = <_Block>[];
-  _N? node;
-  _Raw? raw;
-  _Ed? ed;
 }
 
 class _Cell {
@@ -154,7 +138,6 @@ class _DocParser {
     for (final x in cont.c) {
       if (x.t == 'p') {
         final p = _para(x, inCell);
-        p.owner = out;
         out.add(p);
       } else if (x.t == 'tbl') {
         out.add(_tbl(x));
@@ -187,56 +170,8 @@ class _DocParser {
     cr.b ??= true;
   }
 
-  _Rpr refmt(_Rpr base, String raw, String? link) {
-    final f = base.copy();
-    if (raw.isNotEmpty) {
-      final rp = _parseXml(raw).first('rPr');
-      final rs = rp?.first('rStyle')?.at('val');
-      if (rs != null) f.merge(st.chainR(rs));
-      f.merge(_rpr(rp));
-    }
-    if (link != null) {
-      f.color ??= const Color(0xFF0563C1);
-      f.u ??= true;
-    }
-    return f;
-  }
-
-  /// Paragraf stilini degistirir (Normal, Baslik 1...). Numarali paragraflarin girintisi korunur.
-  void restyle(_Para p, String? sid) {
-    final eff = _Ppr()
-      ..merge(st.defP)
-      ..merge(st.chainP(sid))
-      ..merge(p.direct);
-    if (p.label != null) {
-      eff.left = p.eff.left;
-      eff.first = null;
-    }
-    final cr = st.chainR(sid).copy();
-    _headingFallback(sid, cr);
-    final base = st.defR.copy()..merge(cr);
-    p.eff = eff;
-    p.base = base;
-    p.sid = sid;
-    p.hl = _hlevel(sid);
-    for (var i = 0; i < p.segs.length; i++) {
-      final s = p.segs[i];
-      if (s.img != null || s.text.isEmpty) continue;
-      p.segs[i] = s.cp(s.text, r: refmt(base, s.rpr, s.link));
-    }
-    p.firstFmt = base;
-    for (final s in p.segs) {
-      if (s.text.isNotEmpty) {
-        p.firstFmt = s.r;
-        break;
-      }
-    }
-  }
-
   _Para _para(_N p, bool inCell) {
     final para = _Para();
-    para.node = p;
-    para.inCell = inCell;
     final ppr = p.first('pPr');
     final dp = _ppr(ppr);
     final sid = ppr?.first('pStyle')?.at('val') ?? st.defPara;
@@ -424,7 +359,6 @@ class _DocParser {
         final img = _loadImg(id, w, h);
         if (img != null) {
           out.add(_Seg('', fmt, img: img));
-          para.hasImg = true;
         }
       }
       for (final z in x.c) {

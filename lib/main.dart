@@ -110,33 +110,9 @@ class PdfService {
     m.showSnackBar(
       SnackBar(
         persist: false,
-        duration: const Duration(milliseconds: 2500),
-        content: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Kaydedildi: $name',
-                style: const TextStyle(fontSize: 12.5),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            TextButton(
-              onPressed: () => _renameAfterSave(file),
-              child: const Text('Ad Değiştir',
-                  style: TextStyle(color: Color(0xFF8FB8FF), fontSize: 12.5)),
-            ),
-          ],
-        ),
-        action: SnackBarAction(
-          textColor: const Color(0xFF8FB8FF),
-          label: 'Paylaş',
-          onPressed: () {
-            SharePlus.instance.share(
-              ShareParams(files: [XFile(file.path)], subject: name),
-            );
-          },
-        ),
+        duration: const Duration(milliseconds: 6000),
+        content: Text('Kaydedildi: $name', maxLines: 1, overflow: TextOverflow.ellipsis),
+        action: SnackBarAction(label: 'Ad Değiştir', onPressed: () => _renameAfterSave(file)),
       ),
     );
   }
@@ -177,11 +153,11 @@ class PdfService {
     try {
       final renamed = await renameSavedPdf(file, n);
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Yeni ad: ${renamed.path.split('/').last}')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Yeni ad: ${renamed.path.split('/').last}')),
       );
     } catch (e) {
       pdfMessengerKey.currentState?.showSnackBar(
-        SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Ad değiştirilemedi: $e')),
+        SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Ad değiştirilemedi: $e')),
       );
     }
   }
@@ -336,13 +312,18 @@ class PdfService {
   static Future<Uint8List> createPdfFromText({
     required String title,
     required String body,
+    bool square = false, // hizli not: post-it boyutunda kare sayfa
   }) async {
     final document = sfpdf.PdfDocument();
+    if (square) {
+      document.pageSettings.size = const Size(288, 288);
+      document.pageSettings.margins.all = 18;
+    }
     final page = document.pages.add();
     final clientSize = page.getClientSize();
 
     final titleFontInfo =
-        await _loadFont(20, style: sfpdf.PdfFontStyle.bold);
+        await _loadFont(square ? 16 : 20, style: sfpdf.PdfFontStyle.bold);
     final bodyFontInfo = await _loadFont(12);
 
     final safeTitle = _safeText(title, titleFontInfo.isUnicode);
@@ -911,7 +892,7 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
           onPressed: () async {
             if (_controller.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Lütfen önce imza çizin.')),
+                const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Lütfen önce imza çizin.')),
               );
               return;
             }

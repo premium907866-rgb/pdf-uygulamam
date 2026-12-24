@@ -44,7 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _snack(String t) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text(t)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text(t)));
   }
 
   String _sz(int b) {
@@ -254,7 +254,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: mode == i ? AppTheme.onAccent(context) : AppTheme.text(context),
+                          color: mode == i ? AppTheme.bg(context) : AppTheme.text(context),
                         ),
                       ),
                     ),

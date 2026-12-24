@@ -18,7 +18,7 @@ class ClipTool {
   static Future<void> run(BuildContext context, File pdf, int pageIndex) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Sayfa hazırlanıyor…')));
+      messenger.showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Sayfa hazırlanıyor…')));
       final bytes = await pdf.readAsBytes();
       Uint8List? png;
       await for (final p in Printing.raster(bytes, pages: [pageIndex < 0 ? 0 : pageIndex], dpi: _dpi)) {
@@ -31,7 +31,7 @@ class ClipTool {
         MaterialPageRoute(builder: (_) => _ClipScreen(png!)),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Parça kesilemedi: $e')));
+      messenger.showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Parça kesilemedi: $e')));
     }
   }
 }
@@ -62,7 +62,7 @@ class _ClipScreenState extends State<_ClipScreen> {
     final img = _img;
     final s = _sel;
     if (img == null || s == null || s.width < 0.01 || s.height < 0.01) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Önce parmağınızla bir alan seçin.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Önce parmağınızla bir alan seçin.')));
       return null;
     }
     final w = img.width.toDouble();
@@ -104,7 +104,7 @@ class _ClipScreenState extends State<_ClipScreen> {
         final name = 'Kesit_${DateTime.now().millisecondsSinceEpoch}.pdf';
         await PdfService.saveBytesToLibrary(out, name);
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('$name kütüphaneye kaydedildi.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$name kütüphaneye kaydedildi.')));
         Navigator.pop(context);
       } finally {
         doc.dispose();
@@ -112,7 +112,7 @@ class _ClipScreenState extends State<_ClipScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Kaydedilemedi: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kaydedilemedi: $e')));
       }
     }
   }
@@ -177,12 +177,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         doc.dispose();
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('${pick.uri.pathSegments.last} dosyasına yeni sayfa olarak eklendi.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('${pick.uri.pathSegments.last} dosyasına yeni sayfa olarak eklendi.')));
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 2200), content: Text('Eklenemedi: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Eklenemedi: $e')));
       }
     }
   }
