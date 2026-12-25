@@ -80,6 +80,38 @@ class ResumeStore {
     } catch (_) {}
   }
 
+  // Ana sayfadaki "Kaldigin yerden" karti icin: [sayfa, toplam sayfa].
+  static Future<List<int>?> page(String path) async {
+    try {
+      final m = await _load();
+      final v = (m['page'] is Map) ? (m['page'] as Map)[path] : null;
+      if (v is List && v.length == 2) return [(v[0] as num).toInt(), (v[1] as num).toInt()];
+    } catch (_) {}
+    return null;
+  }
+
+  static void savePage(String path, int page, int total) {
+    if (page < 1 || total < 1) return;
+    void put() {
+      final m = _db;
+      if (m == null) return;
+      if (m['page'] is! Map) m['page'] = <String, dynamic>{};
+      final map = m['page'] as Map;
+      map.remove(path);
+      map[path] = [page, total];
+      while (map.length > 100) {
+        map.remove(map.keys.first);
+      }
+      _flush();
+    }
+
+    if (_db == null) {
+      _load().then((_) => put());
+    } else {
+      put();
+    }
+  }
+
   static Future<List<int>> marks(String path) async {
     try {
       final m = await _load();

@@ -224,6 +224,12 @@ class _FolderRowState extends State<FolderRow> {
 }
 
 class FilesScreen extends StatefulWidget {
+  // Ana sayfadaki "Favoriler > Tümü": Dosyalar favoriler sekmesinde acilsin.
+  static void showFavorites() {
+    _FilesScreenState._sFilter = 'Favoriler';
+    _FilesScreenState._sView = 1;
+  }
+
   const FilesScreen({super.key});
 
   @override

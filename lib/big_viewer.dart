@@ -1151,6 +1151,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   @override
   void dispose() {
     ResumeStore.saveFrom(widget.file.path, _controller);
+    ResumeStore.savePage(widget.file.path, _page.value, _total.value);
     _controller.removeListener(_syncPage);
     _searcher.removeListener(_onSearch);
     _fsT?.cancel();
@@ -1399,7 +1400,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _fsScrolled();
     _saveT?.cancel();
     _saveT = Timer(const Duration(milliseconds: 700), () {
-      if (mounted) ResumeStore.saveFrom(widget.file.path, _controller);
+      if (mounted) {
+        ResumeStore.saveFrom(widget.file.path, _controller);
+        ResumeStore.savePage(widget.file.path, _page.value, _total.value);
+      }
     });
     try {
       final p = _controller.pageNumber;
