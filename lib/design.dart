@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -109,6 +110,7 @@ class DocCover extends StatefulWidget {
 class _DocCoverState extends State<DocCover> {
   Uint8List? _bytes;
   String _key = '';
+  Color? _tone; // defterin ilk sayfasindaki gercek renk
 
   @override
   void initState() {
@@ -121,6 +123,7 @@ class _DocCoverState extends State<DocCover> {
     super.didUpdateWidget(old);
     if (PdfThumb.keyOf(widget.file) != _key) {
       _bytes = null;
+      _tone = null;
       _load();
     }
   }
@@ -128,12 +131,39 @@ class _DocCoverState extends State<DocCover> {
   void _load() {
     final key = PdfThumb.keyOf(widget.file);
     _key = key;
-    if (!widget.thumb || dsExt(widget.name) != 'pdf') return;
-    if (dsIsNotebook(widget.name) && !widget.name.startsWith('Defter Hızlı Not')) return;
-    PdfThumb.make(widget.file).then((b) {
-      if (mounted && key == _key) setState(() => _bytes = b);
+    if (dsExt(widget.name) != 'pdf') return;
+    if (!widget.thumb && !dsIsNotebook(widget.name)) return;
+    PdfThumb.make(widget.file).then((b) async {
+      Color? tone;
+      if (b != null && dsIsNotebook(widget.name)) tone = await _pageColor(b);
+      if (mounted && key == _key) {
+        setState(() {
+          _bytes = b;
+          _tone = tone;
+        });
+      }
     });
   }
+
+  // Sayfanin ust ortasindaki renk: kapakli defterde secilen kapak rengi.
+  static Future<Color?> _pageColor(Uint8List png) async {
+    try {
+      final codec = await ui.instantiateImageCodec(png);
+      final img = (await codec.getNextFrame()).image;
+      final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final w = img.width, h = img.height;
+      img.dispose();
+      codec.dispose();
+      if (data == null) return null;
+      final i = ((h * 0.008).floor() * w + w ~/ 2) * 4;
+      return Color.fromARGB(255, data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Acik renk = kapaksiz defter (kagit).
+  static bool _isPaper(Color c) => c.r > 0.92 && c.g > 0.88;
 
   bool get _square {
     final b = _bytes;
@@ -154,8 +184,9 @@ class _DocCoverState extends State<DocCover> {
       );
 
   Widget _notebook() {
-    const colors = [Color(0xFF2F6B55), Color(0xFF27406E), Color(0xFFA8322D), Color(0xFF5146B8), Color(0xFFB45A16)];
-    final c = colors[widget.name.codeUnits.fold<int>(0, (a, b) => a + b) % colors.length];
+    final tone = _tone;
+    final paper = tone != null && _isPaper(tone);
+    final c = tone ?? const Color(0xFF9097A6);
     const shape = BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(10));
     return Container(
       width: 82,
@@ -167,7 +198,10 @@ class _DocCoverState extends State<DocCover> {
           color: c,
           child: Stack(
             children: [
+              if (paper && _bytes != null)
+                Positioned.fill(child: Image.memory(_bytes!, fit: BoxFit.cover, alignment: Alignment.topLeft, gaplessPlayback: true)),
               const Positioned(left: 0, top: 0, bottom: 0, width: 8, child: ColoredBox(color: Color(0x38000000))),
+              if (!paper)
               Positioned(
                 left: 15,
                 right: 8,
@@ -182,7 +216,7 @@ class _DocCoverState extends State<DocCover> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textScaler: TextScaler.noScaling,
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: c),
+                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF1E1E28)),
                   ),
                 ),
               ),

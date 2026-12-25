@@ -333,10 +333,14 @@ class _PaperScreenState extends State<_PaperScreen> {
                                 decoration: const InputDecoration(labelText: 'Kapak başlığı'),
                               ),
                               const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: [for (var i = 0; i < _covers.length; i++) _coverDot(context, i)],
+                              GridView.count(
+                                crossAxisCount: 7,
+                                mainAxisSpacing: 6,
+                                crossAxisSpacing: 4,
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                physics: const NeverScrollableScrollPhysics(),
+                                children: [for (var i = 0; i < _covers.length; i++) Center(child: _coverDot(context, i))],
                               ),
                             ],
                           ),
@@ -603,8 +607,8 @@ class _PaperScreenState extends State<_PaperScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
-        width: on ? 44 : 38,
-        height: on ? 44 : 38,
+        width: on ? 40 : 34,
+        height: on ? 40 : 34,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: Color.fromARGB(255, c[0], c[1], c[2]),
