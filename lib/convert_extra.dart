@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'docx_utils.dart';
+import 'table_extract.dart';
 
 // Eksik popüler dönüştürücüler (internetsiz): PDF -> PowerPoint, PDF -> Excel, PDF -> JPG.
 class ConvertExtra {
@@ -327,35 +328,21 @@ class ConvertExtra {
       final sheets = <String>[];
       final numRe = RegExp(r'^-?(0|[1-9][0-9]*)([.,][0-9]{1,2}|[.,][0-9]{4,})?$');
       for (int pi = 0; pi < doc.pages.count; pi++) {
-        List<sf.TextLine> lines;
+        List<List<String>> table;
         try {
-          lines = ext.extractTextLines(startPageIndex: pi, endPageIndex: pi);
+          table = pageTable(ext, pi);
         } catch (_) {
           continue;
         }
         final rows = StringBuffer();
         var r = 0;
-        for (final ln in lines) {
-          // Kelimeleri boşluk boşluğuna göre hücrelere böl.
-          final cells = <StringBuffer>[];
-          double? prevR;
-          for (final w in ln.wordCollection) {
-            final t = w.text.trim();
-            if (t.isEmpty) continue;
-            final fs = (w.fontSize > 3 && w.fontSize < 200) ? w.fontSize : 11.0;
-            final b = w.bounds;
-            if (cells.isEmpty || prevR == null || b.left - prevR > math.max(fs * 0.9, 6.0)) {
-              cells.add(StringBuffer(t));
-            } else {
-              cells.last.write(' $t');
-            }
-            prevR = b.right;
-          }
+        for (final cells in table) {
           if (cells.isEmpty) continue;
           r++;
           rows.write('<row r="$r">');
           for (int c = 0; c < cells.length; c++) {
-            final t = cells[c].toString();
+            final t = cells[c];
+            if (t.isEmpty) continue;
             final ref = '${_col(c)}$r';
             if (numRe.hasMatch(t)) {
               rows.write('<c r="$ref"><v>${t.replaceAll(',', '.')}</v></c>');

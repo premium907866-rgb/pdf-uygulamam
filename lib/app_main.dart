@@ -46,7 +46,7 @@ class _PdfMasterShellAppState extends State<PdfMasterShellApp> {
     return ValueListenableBuilder<int>(
       valueListenable: AppSettings.themeMode,
       builder: (_, mode, __) => MaterialApp(
-        title: 'Paperline',
+        title: 'PDF Master',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const IosScrollBehavior(),
         scaffoldMessengerKey: pdfMessengerKey,

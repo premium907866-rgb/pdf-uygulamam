@@ -316,7 +316,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _SRow(Icons.info_outline_rounded, 'Hakkında', value: '1.0.0', () {
         showAboutDialog(
           context: context,
-          applicationName: 'Paperline',
+          applicationName: 'PDF Master',
           applicationVersion: '1.0.0',
           applicationLegalese: 'PDF, not ve belge işlemleri tek uygulamada.',
         );

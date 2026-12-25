@@ -26,6 +26,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'camscanner_tool.dart';
 import 'docx_utils.dart';
+import 'word_view.dart' show docxToPdf;
 import 'main.dart' show PdfService;
 import 'pro_converters.dart';
 import 'pdf_to_word.dart';
@@ -323,9 +324,8 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     final name = picked.name as String;
     final pdf = await _busy(() async {
       final bytes = await picked.readAsBytes();
-      final text = DocxUtils.docxToText(bytes);
-      if (text.isEmpty) throw 'Belgede okunabilir metin bulunamadı.';
-      return PdfService.createPdfFromText(title: _stripExt(name), body: text);
+      if (!mounted) throw 'İptal edildi.';
+      return docxToPdf(context, bytes);
     });
     if (pdf == null) return;
     await _saveAndOpen(pdf, '${_stripExt(name)}.pdf');

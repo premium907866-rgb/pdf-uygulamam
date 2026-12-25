@@ -1,3 +1,4 @@
+import 'widget_pdf.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -933,4 +934,24 @@ class _FullSlidesState extends State<_FullSlides> {
       ),
     );
   }
+}
+
+// Her slayt, goruntuleyicideki cizimiyle bir PDF sayfasi olur.
+Future<Uint8List> pptxToPdfBytes(BuildContext context, Uint8List bytes) async {
+  final deck = _PptxParser(DocxUtils.readZip(bytes)).parse();
+  if (deck.slides.isEmpty) throw 'Slayt bulunamadı.';
+  final page = Size(deck.w / 12700, deck.h / 12700);
+  final out = PdfPageBuilder();
+  for (final slide in deck.slides) {
+    if (!context.mounted) throw 'Dönüştürme iptal edildi.';
+    final png = await withOffscreen(
+      context,
+      page.width,
+      _SlideView(slide: slide, deck: deck, width: page.width),
+      (b) => boundaryPng(b, 2),
+      images: [for (final s in slide.shapes) if (s.img != null) MemoryImage(s.img!)],
+    );
+    await out.addPage(page, png, [(Rect.fromLTWH(12, 12, page.width - 24, page.height - 24), slide.text)]);
+  }
+  return out.finish();
 }

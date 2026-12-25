@@ -15,6 +15,7 @@ import 'app_theme.dart';
 import 'docx_utils.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'widget_pdf.dart';
 
 part 'word_xml.dart';
 part 'word_doc.dart';
@@ -627,4 +628,53 @@ class _WordViewScreenState extends State<WordViewScreen> {
       body: _bodyW(),
     );
   }
+}
+
+// Goruntuleyicideki cizimin aynisiyla (sayfa duzeni, 1 punto = 1 birim) PDF uretir.
+Future<Uint8List> docxToPdf(BuildContext context, Uint8List bytes) {
+  final files = DocxUtils.readZip(bytes);
+  final dx = files['word/document.xml'];
+  if (dx == null) throw const FormatException('document.xml yok');
+  final doc = _DocParser(files, utf8.decode(dx, allowMalformed: true)).run();
+  final view = _WordViewScreenState()
+    .._doc = doc
+    .._showTrack = false;
+  final inner = math.max(60.0, doc.pgW - doc.mL - doc.mR);
+  final c = _Ctx(1, inner, 0, const Color(0xFF1B1B1B));
+  final images = <ImageProvider>[];
+  String textOf(_Block b) {
+    if (b is _Para) return [b.text, for (final e in b.extra) textOf(e)].join(' ');
+    final t = b as _Tbl;
+    return [
+      for (final r in t.rows) [for (final cl in r.cells) cl.blocks.map(textOf).join(' ')].join('  '),
+    ].join('\n');
+  }
+
+  void collect(_Block b) {
+    if (b is _Para) {
+      for (final s in b.segs) {
+        final im = s.img;
+        if (im != null) images.add(ResizeImage(MemoryImage(im.bytes), width: 1400));
+      }
+      b.extra.forEach(collect);
+    } else {
+      for (final r in (b as _Tbl).rows) {
+        for (final cl in r.cells) {
+          cl.blocks.forEach(collect);
+        }
+      }
+    }
+  }
+
+  doc.blocks.forEach(collect);
+  // Comment isaretleri PDF'e girmesin.
+  doc.comments.clear();
+  return blocksToPdf(
+    context,
+    [for (final b in doc.blocks) PdfBlock(view._blockW(b, c), textOf(b))],
+    page: Size(doc.pgW, doc.pgW * 842 / 595),
+    left: doc.mL,
+    right: doc.mR,
+    images: images,
+  );
 }

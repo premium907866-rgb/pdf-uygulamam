@@ -11,6 +11,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
 import 'docx_utils.dart';
+import 'html_pdf.dart';
+import 'pptx_view.dart' show pptxToPdfBytes;
+import 'table_extract.dart';
 import 'convert_extra.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -221,18 +224,17 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final csvData = await _busy('Tablo verileri ayıklanıyor...', () async {
       final doc = sfpdf.PdfDocument(inputBytes: bytes);
       final extractor = sfpdf.PdfTextExtractor(doc);
-      final sb = StringBuffer();
+      // Excel'in Turkce ayarinda sutunlar dogru acilsin diye ';' ve BOM.
+      final sb = StringBuffer('\uFEFF');
+      var count = 0;
       try {
         for (int pi = 0; pi < doc.pages.count; pi++) {
-          final lines = extractor.extractTextLines(startPageIndex: pi, endPageIndex: pi);
-          for (final line in lines) {
-            final t = line.text.trim();
-            if (t.isEmpty) continue;
-            final cells = t.split(RegExp(r'\s{2,}|\t')).map((c) => '"${c.replaceAll('"', '""')}"');
-            sb.writeln(cells.join(','));
+          for (final row in pageTable(extractor, pi)) {
+            sb.writeln(row.map((c) => '"${c.replaceAll('"', '""')}"').join(';'));
+            count++;
           }
         }
-        return sb.toString();
+        return count == 0 ? '' : sb.toString();
       } finally {
         doc.dispose();
       }
@@ -255,47 +257,8 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final name = picked.name as String;
 
     final out = await _busy('Sunum dönüştürülüyor...', () async {
-      final files = DocxUtils.readZip(bytes);
-      final slideFiles = files.keys.where((k) => k.startsWith('ppt/slides/slide') && k.endsWith('.xml')).toList()..sort();
-      if (slideFiles.isEmpty) throw Exception('Slayt bulunamadı.');
-
-      final doc = sfpdf.PdfDocument();
-      final fontBytes = await _getFontBytes();
-      final titleFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 18, style: sfpdf.PdfFontStyle.bold) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 18, style: sfpdf.PdfFontStyle.bold);
-      final bodyFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 12) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 12);
-      final numFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 9) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
-
-      for (int i = 0; i < slideFiles.length; i++) {
-        final xml = utf8.decode(files[slideFiles[i]]!, allowMalformed: true);
-        final texts = <String>[];
-        for (final m in RegExp(r'<a:t>(.*?)</a:t>', dotAll: true).allMatches(xml)) {
-          final t = m.group(1)?.trim();
-          if (t != null && t.isNotEmpty) texts.add(t);
-        }
-
-        final sec = doc.sections!.add();
-        sec.pageSettings.size = Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width);
-        sec.pageSettings.margins.all = 0;
-        final page = sec.pages.add();
-        final sz = page.getClientSize();
-        final g = page.graphics;
-
-        g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(26, 82, 118)), bounds: Rect.fromLTWH(0, 0, sz.width, 70));
-        g.drawString(texts.isNotEmpty ? texts.first : 'Slayt ${i + 1}', titleFont, brush: sfpdf.PdfBrushes.white, bounds: Rect.fromLTWH(28, 22, sz.width - 56, 36));
-
-        double y = 100;
-        for (int ti = 1; ti < texts.length; ti++) {
-          if (y > sz.height - 50) break;
-          g.drawEllipse(Rect.fromLTWH(36, y + 5, 5, 5), brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)));
-          g.drawString(texts[ti], bodyFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(40, 40, 40)), bounds: Rect.fromLTWH(50, y, sz.width - 80, 24));
-          y += 26;
-        }
-        g.drawString('Slayt ${i + 1} / ${slideFiles.length}', numFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(128, 128, 128)), bounds: Rect.fromLTWH(0, sz.height - 24, sz.width - 24, 18), format: sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.right));
-      }
-
-      final outPdf = Uint8List.fromList(await doc.save());
-      doc.dispose();
-      return outPdf;
+      if (!mounted) throw 'İptal edildi.';
+      return pptxToPdfBytes(context, bytes);
     });
 
     if (out == null) return;
@@ -310,10 +273,9 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final name = picked.name as String;
 
     final out = await _busy('Dönüştürülüyor...', () async {
-      String raw = utf8.decode(bytes, allowMalformed: true);
-      raw = raw.replaceAll(RegExp(r'<br\s*/?>|</p>|</div>', caseSensitive: false), '\n');
-      raw = raw.replaceAll(RegExp(r'<[^>]+>'), '');
-      return PdfService.createPdfFromText(title: name.substring(0, name.lastIndexOf('.')), body: raw.trim());
+      final raw = utf8.decode(bytes, allowMalformed: true);
+      if (!mounted) throw 'İptal edildi.';
+      return htmlMdToPdf(context, raw, name);
     });
 
     if (out == null) return;
