@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
 import 'image_place.dart';
+import 'inline_text.dart';
 import 'dart:async' show Timer;
 import 'color_palette.dart';
 import 'dart:async' show Timer;
@@ -1184,6 +1185,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _total.dispose();
     _postits.dispose();
     _hideToast();
+    _ed?.dispose();
     _tick.dispose();
     try {
       _tempView?.deleteSync();
@@ -1763,6 +1765,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _undo() {
+    _commitEdit();
     if (_hist.isEmpty) return;
     _redo.add(_snapshot());
     setState(() {
@@ -1774,6 +1777,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _redoAct() {
+    _commitEdit();
     if (_redo.isEmpty) return;
     _hist.add(_snapshot());
     setState(() {
@@ -1813,6 +1817,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Arac secimi ----
 
   void _setTool(_Tool t) {
+    _commitEdit();
     _tape = false;
     setState(() {
       _tool = t;
@@ -1824,6 +1829,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _setReadMode(bool on) {
+    _commitEdit();
     setState(() {
       _ro = on;
       if (on) {
@@ -1879,6 +1885,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _toggleNav() {
+    _commitEdit();
     setState(() => _nav = !_nav);
     _cancelLive();
   }
@@ -1977,6 +1984,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   ];
 
   void _setAux(int a) {
+    _commitEdit();
     setState(() {
       _aux = _aux == a ? 0 : a;
       if (_tool == _Tool.off) _tool = _Tool.pen;
@@ -2702,6 +2710,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _pDown(PointerDownEvent e, int pn, Size size) {
+    if (_ed != null) {
+      // Yazi kutusunun disina dokunmak yazmayi bitirir.
+      _commitEdit();
+      return;
+    }
+    _notePage(e, pn, size);
     _holdP = null;
     if (_tmpTool == null && _drawing && _ptr == null && _tool != _Tool.eraser && _tool != _Tool.off && (e.kind == PointerDeviceKind.invertedStylus || (e.kind == PointerDeviceKind.stylus && (e.buttons & kSecondaryStylusButton) != 0))) {
       _tmpTool = _tool;
@@ -3058,33 +3072,102 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _cancelLive();
   }
 
-  Future<String?> _askText(String title, String hint, {String initial = ''}) {
-    final ctrl = TextEditingController(text: initial);
-    ctrl.selection = TextSelection(baseOffset: 0, extentOffset: initial.length);
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLines: 3,
-          decoration: InputDecoration(
-            hintText: hint,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('İptal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text),
-            child: const Text('Tamam'),
-          ),
-        ],
-      ),
+  // ---- Sayfa ustunde yazi ----
+
+  InlineText? _ed;
+  final GlobalKey _areaKey = GlobalKey();
+  final Map<int, Rect> _pageScreen = {}; // son dokunulan sayfanin ekrandaki yeri
+
+  void _notePage(PointerDownEvent e, int pn, Size size) {
+    final box = _areaKey.currentContext?.findRenderObject();
+    if (box is! RenderBox) return;
+    final inv = Matrix4.tryInvert(e.transform ?? Matrix4.identity()) ?? Matrix4.identity();
+    final a = box.globalToLocal(MatrixUtils.transformPoint(inv, Offset.zero));
+    final b = box.globalToLocal(MatrixUtils.transformPoint(inv, Offset(size.width, size.height)));
+    _pageScreen[pn] = Rect.fromPoints(a, b);
+  }
+
+  void _openEditor(InlineText ed) {
+    ed.ctrl.selection = TextSelection.collapsed(offset: ed.ctrl.text.length);
+    setState(() => _ed = ed);
+  }
+
+  void _editExisting(int pn, _BText t) {
+    final page = _pageScreen[pn];
+    final list = _items[pn];
+    if (page == null || list == null || !list.contains(t)) return;
+    final ed = InlineText(
+      pn: pn,
+      page: page,
+      rect: t.rect,
+      color: t.color,
+      fs: t.fs,
+      cover: t.cover,
+      font: t.font,
+      initial: t.text,
+      original: t,
+    );
+    // Duzenlerken eski yazi gizlenir; bitince yerine yenisi konur.
+    _hidden = (list.indexOf(t), t);
+    list.remove(t);
+    _sel.clear();
+    _ver++;
+    _openEditor(ed);
+    _tick.value++;
+  }
+
+  (int, _BText)? _hidden;
+
+  void _commitEdit({bool delete = false}) {
+    final e = _ed;
+    if (e == null) return;
+    _ed = null;
+    final list = _items.putIfAbsent(e.pn, () => []);
+    final old = _hidden;
+    _hidden = null;
+    var at = -1;
+    if (old != null) {
+      at = math.min(old.$1, list.length);
+      list.insert(at, old.$2);
+    }
+    final text = e.ctrl.text.trim();
+    final h = e.cover ? e.rect.height : math.max(e.textHeight(text), e.fs * 1.15);
+    final rect = Rect.fromLTWH(e.rect.left, e.rect.top, e.rect.width, h);
+    final next = _BText(rect, text, e.color, e.fs, e.cover, e.font);
+    if (old != null) {
+      final o = old.$2;
+      final same = o.text == text && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width;
+      if (delete || text.isEmpty) {
+        _pushHist();
+        list.removeAt(at);
+      } else if (!same) {
+        _pushHist();
+        list[at] = next;
+      }
+    } else if (!delete && text.isNotEmpty) {
+      // Duzeltme aracinda hicbir sey degismediyse bir sey eklenmez.
+      final untouched = e.cover && text == e.initial.trim() && e.color == _toolColor[_Tool.fix];
+      if (!untouched) {
+        _pushHist();
+        list.add(next);
+      }
+    }
+    _ver++;
+    WidgetsBinding.instance.addPostFrameCallback((_) => e.dispose());
+    if (mounted) setState(() {});
+    _tick.value++;
+  }
+
+  Widget _editorLayer(BuildContext context, Size area, double keyboard, double lift) {
+    final e = _ed!;
+    return InlineTextLayer(
+      ed: e,
+      area: area,
+      keyboard: keyboard,
+      lift: lift,
+      onChanged: () => setState(() {}),
+      onDone: _commitEdit,
+      onDelete: () => _commitEdit(delete: true),
     );
   }
 
@@ -3149,36 +3232,44 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (sel.first.fs > 0) fs = sel.first.fs;
     }
 
-    final t = await _askText(
-      hits.isNotEmpty ? 'Yazıyı Düzelt' : 'Yazıyı Değiştir',
-      'Yeni metni yazın',
+    final page = _pageScreen[pn];
+    if (page == null) return;
+    _commitEdit();
+    _openEditor(InlineText(
+      pn: pn,
+      page: page,
+      rect: cover,
+      color: _toolColor[_Tool.fix]!,
+      fs: fs,
+      cover: true,
+      font: font,
       initial: initial,
-    );
-    if (t == null || t.trim().isEmpty) return;
-    if (t.trim() == initial.trim()) return;
-    _pushHist();
-    _items.putIfAbsent(pn, () => []).add(
-          _BText(cover, t.trim(), _toolColor[_Tool.fix]!, fs, true, font),
-        );
+    ));
   }
 
   Future<void> _placeText(int pn, Offset p) async {
-    final t = await _askText('Metin Ekle', 'Yazılacak metin');
-    if (t == null || t.trim().isEmpty) return;
+    final page = _pageScreen[pn];
+    if (page == null) return;
+    // Var olan yaziya dokunulduysa o duzenlenir.
+    for (final it in (_items[pn] ?? const <_Item>[]).reversed) {
+      if (it is _BText && it.rect.inflate(0.008).contains(p)) {
+        _editExisting(pn, it);
+        return;
+      }
+    }
     final fs = _textFs[_sizeIdx] * _wMul;
     final left = p.dx.clamp(0.0, 0.85).toDouble();
     final w = math.min(0.6, 0.98 - left);
-    final top = p.dy.clamp(0.0, 0.97).toDouble();
-    _pushHist();
-    _items.putIfAbsent(pn, () => []).add(
-          _BText(
-            Rect.fromLTWH(left, top, w, fs * 1.5),
-            t.trim(),
-            _toolColor[_Tool.text]!,
-            fs,
-            false,
-          ),
-        );
+    final top = (p.dy - fs * 0.6).clamp(0.0, 0.97).toDouble();
+    _openEditor(InlineText(
+      pn: pn,
+      page: page,
+      rect: Rect.fromLTWH(left, top, w, fs * 1.15),
+      color: _toolColor[_Tool.text]!,
+      fs: fs,
+      cover: false,
+      font: '',
+    ));
   }
 
   // ---- Silgi ----
@@ -3569,6 +3660,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Future<void> _saveInk() async {
+    _commitEdit();
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
       return;
@@ -3689,6 +3781,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
 
   Future<void> _menu(String v) async {
+    _commitEdit();
     if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
       _snack('Çizimler henüz kaydedilmedi; çıktıya dahil olmaz. Önce ✓ Kaydet.');
       return;
@@ -4543,6 +4636,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   void _penColor(Color c) {
+    _ed?.color = c;
     setState(() {
       final old = _toolColor[_tool];
       _toolColor[_tool] = c.withValues(alpha: _tool == _Tool.hl ? (old?.a ?? 0.35) : _penOp);
@@ -4966,27 +5060,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return it;
   }
 
-  Future<void> _editSelText() async {
+  void _editSelText() {
     if (_sel.length != 1) return;
     final cur = _sel.first;
     if (cur is! _BText) return;
-    final pn = _selPage;
-    final t = await _askText('Notu düzenle', 'Metin', initial: cur.text);
-    if (t == null || t.trim().isEmpty || !mounted) return;
-    final list = _items[pn];
-    if (list == null) return;
-    final i = list.indexOf(cur);
-    if (i < 0) return;
-    final _Item next = _BText(cur.rect, t.trim(), cur.color, cur.fs, cur.cover, cur.font);
-    _pushHist();
-    setState(() {
-      list[i] = next;
-      _sel
-        ..clear()
-        ..add(next);
-      _ver++;
-    });
-    _tick.value++;
+    _editExisting(_selPage, cur);
   }
 
   void _selMore() {
@@ -5649,6 +5727,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   }
 
   Future<void> _confirmLeave() async {
+    _commitEdit();
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -5681,9 +5760,13 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     const dur = Duration(milliseconds: 260);
     const curve = Curves.easeInOutCubic;
     return PopScope(
-      canPop: !_dirty && !_searchOpen,
+      canPop: !_dirty && !_searchOpen && _ed == null,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_ed != null) {
+          _commitEdit();
+          return;
+        }
         if (_searchOpen) {
           _closeSearch();
         } else {
@@ -5691,10 +5774,25 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         }
       },
       child: Scaffold(
-        body: Stack(
+        // Klavye acilinca sayfa yeniden boyutlanmaz; gerekirse yukari kaydirilir.
+        resizeToAvoidBottomInset: false,
+        body: LayoutBuilder(builder: (context, box) {
+        final area = box.biggest;
+        final mq = MediaQuery.of(this.context);
+        var keyboard = 0.0;
+        var lift = 0.0;
+        if (_ed != null) {
+          final rb = _areaKey.currentContext?.findRenderObject();
+          final areaTop = rb is RenderBox && rb.hasSize ? rb.localToGlobal(Offset.zero).dy : 0.0;
+          keyboard = math.max(0.0, areaTop + area.height - (mq.size.height - mq.viewInsets.bottom));
+          lift = InlineTextLayer.liftFor(_ed!, area, keyboard);
+        }
+        return Stack(
+          key: _areaKey,
           children: [
             Positioned.fill(
-              top: _ro ? MediaQuery.of(context).padding.top : 0,
+              top: (_ro ? MediaQuery.of(context).padding.top : 0) - lift,
+              bottom: lift,
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
@@ -5778,7 +5876,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
               ),
             ),
-            Positioned(
+            if (_ed == null) Positioned(
               top: MediaQuery.of(context).padding.top + 70,
               bottom: MediaQuery.of(context).padding.bottom + 24,
               right: 0,
@@ -5808,6 +5906,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
               ),
             ),
+            if (_ed != null) Positioned.fill(child: _editorLayer(context, area, keyboard, lift)),
             if (_busy)
               Positioned.fill(
                 child: Container(
@@ -5816,7 +5915,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
               ),
           ],
-        ),
+        );
+        }),
       ),
     );
   }

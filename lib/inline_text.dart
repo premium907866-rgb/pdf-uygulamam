@@ -1,0 +1,324 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'color_palette.dart';
+
+// Sayfa ustunde yazi yazma: ayri pencere acilmaz, yazi konulacagi yerde yazilir.
+class InlineText {
+  final int pn;
+  final Rect page; // sayfanin ekrandaki yeri (okuyucu koordinati)
+  Rect rect; // sayfaya gore 0..1
+  Color color;
+  double fs; // sayfa yuksekligine oran
+  final bool cover;
+  String font;
+  final String initial;
+  final Object? original; // duzenlenen eski yazi
+  final TextEditingController ctrl;
+  final FocusNode focus = FocusNode();
+
+  InlineText({
+    required this.pn,
+    required this.page,
+    required this.rect,
+    required this.color,
+    required this.fs,
+    required this.cover,
+    required this.font,
+    this.initial = '',
+    this.original,
+  }) : ctrl = TextEditingController(text: initial);
+
+  int get family {
+    final n = font.toLowerCase();
+    if (n.contains('courier') || n.contains('mono')) return 2;
+    if (n.contains('times') || (n.contains('serif') && !n.contains('sans'))) return 1;
+    return 0;
+  }
+
+  bool get bold => font.toLowerCase().contains('bold');
+  bool get italic => font.toLowerCase().contains('italic') || font.toLowerCase().contains('oblique');
+
+  void setStyle({int? fam, bool? b, bool? i}) {
+    final f = fam ?? family;
+    final nb = b ?? bold;
+    final ni = i ?? italic;
+    font = '${f == 1 ? 'Times' : (f == 2 ? 'Courier' : 'Helvetica')}${nb ? '-Bold' : ''}${ni ? '-Italic' : ''}';
+  }
+
+  TextStyle style() => TextStyle(
+        color: color,
+        fontSize: fs * page.height,
+        height: 1.15,
+        fontFamily: family == 1 ? 'serif' : (family == 2 ? 'monospace' : null),
+        fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+      );
+
+  double get maxWidth => cover
+      ? math.max(10.0, page.width * (1 - rect.left))
+      : math.max(10.0, page.width * rect.width);
+
+  // Yazinin kapladigi yukseklik (sayfaya oran).
+  double textHeight(String text) {
+    final tp = TextPainter(
+      text: TextSpan(text: text.isEmpty ? ' ' : text, style: style()),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxWidth);
+    return tp.height / page.height;
+  }
+
+  void dispose() {
+    ctrl.dispose();
+    focus.dispose();
+  }
+}
+
+const double _kBarH = 104;
+
+// Okuyucunun ustune yerlesen katman: yazi kutusu, tasima/genislik tutamaci ve bicim cubugu.
+class InlineTextLayer extends StatelessWidget {
+  final InlineText ed;
+  final Size area; // okuyucu alani
+  final double keyboard; // alanin altinda klavyenin kapladigi yukseklik
+  final double lift;
+  final VoidCallback onChanged;
+  final VoidCallback onDone;
+  final VoidCallback onDelete;
+
+  const InlineTextLayer({
+    super.key,
+    required this.ed,
+    required this.area,
+    required this.keyboard,
+    required this.lift,
+    required this.onChanged,
+    required this.onDone,
+    required this.onDelete,
+  });
+
+  // Yazi klavyenin altinda kalacaksa sayfa bu kadar yukari alinir.
+  static double liftFor(InlineText e, Size area, double keyboard) {
+    final bottom = e.page.top + (e.rect.top + math.max(e.rect.height, e.textHeight(e.ctrl.text))) * e.page.height;
+    return math.max(0.0, bottom + 12 - (area.height - keyboard - _kBarH));
+  }
+
+  void _size(double k) {
+    ed.fs = (ed.fs * k).clamp(0.006, 0.12).toDouble();
+    onChanged();
+  }
+
+  Widget _btn(Widget child, VoidCallback onTap, {bool on = false, String? tip}) => Semantics(
+        label: tip,
+        button: true,
+        child: InkWell(
+          canRequestFocus: false,
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? const Color(0x333F6BFF) : null,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: child,
+          ),
+        ),
+      );
+
+  Widget _dot(Color c) => _btn(
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: c,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: ed.color == c ? const Color(0xFF3F6BFF) : Colors.grey,
+              width: ed.color == c ? 3 : 1,
+            ),
+          ),
+        ),
+        () {
+          ed.color = c;
+          onChanged();
+        },
+      );
+
+  Widget _bar(BuildContext context) {
+    final ink = AppTheme.text(context);
+    Text t(String s, {FontWeight? w, FontStyle? st}) =>
+        Text(s, style: TextStyle(color: ink, fontSize: 16, fontWeight: w, fontStyle: st));
+    const famNames = ['Düz', 'Serif', 'Mono'];
+    return TextFieldTapRegion(
+      child: Material(
+        color: AppTheme.fill(context),
+        elevation: 8,
+        child: SizedBox(
+          height: _kBarH,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 52,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  children: [
+                    _btn(t('A−'), () => _size(1 / 1.12), tip: 'Küçült'),
+                    _btn(t('A+'), () => _size(1.12), tip: 'Büyüt'),
+                    _btn(t('B', w: FontWeight.bold), () {
+                      ed.setStyle(b: !ed.bold);
+                      onChanged();
+                    }, on: ed.bold, tip: 'Kalın'),
+                    _btn(t('I', st: FontStyle.italic), () {
+                      ed.setStyle(i: !ed.italic);
+                      onChanged();
+                    }, on: ed.italic, tip: 'İtalik'),
+                    InkWell(
+                      canRequestFocus: false,
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        ed.setStyle(fam: (ed.family + 1) % 3);
+                        onChanged();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Center(child: t(famNames[ed.family])),
+                      ),
+                    ),
+                    _btn(Icon(Icons.delete_outline, color: ink), onDelete, tip: 'Sil'),
+                    _btn(const Icon(Icons.check_rounded, color: Color(0xFF1E8E4E)), onDone, tip: 'Bitti'),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 52,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  children: [
+                    for (final c in const [
+                      Color(0xFF111111),
+                      Color(0xFFFFFFFF),
+                      Color(0xFFE53935),
+                      Color(0xFFFB8C00),
+                      Color(0xFF43A047),
+                      Color(0xFF1E88E5),
+                      Color(0xFF8E24AA),
+                    ])
+                      _dot(c),
+                    _btn(Icon(Icons.palette_outlined, color: ink), () async {
+                      final c = await showColorPalette(context, ed.color);
+                      if (c != null) {
+                        ed.color = c;
+                        onChanged();
+                      }
+                      ed.focus.requestFocus();
+                    }, tip: 'Tüm renkler'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _handle(IconData icon, void Function(Offset) onDrag) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (d) => onDrag(d.delta),
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Center(
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: const BoxDecoration(color: Color(0xFF3F6BFF), shape: BoxShape.circle),
+              child: Icon(icon, size: 16, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ed.page;
+    final left = p.left + ed.rect.left * p.width;
+    final top = p.top + ed.rect.top * p.height - lift;
+    final w = ed.maxWidth;
+    final minH = ed.rect.height * p.height;
+    return Stack(
+      children: [
+        if (ed.cover)
+          Positioned(
+            left: left,
+            top: top,
+            width: ed.rect.width * p.width,
+            height: minH,
+            child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+          ),
+        Positioned(
+          left: left,
+          top: top,
+          // Imlec payi: satir kirilimi kaydedilen yaziyla ayni kalsin.
+          width: w + 3,
+          child: Container(
+            foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFF3F6BFF), width: 1)),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+              child: TextField(
+                controller: ed.ctrl,
+                focusNode: ed.focus,
+                autofocus: true,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                cursorColor: const Color(0xFF3F6BFF),
+                cursorWidth: 2,
+                style: ed.style(),
+                strutStyle: StrutStyle.disabled,
+                decoration: const InputDecoration(
+                  isCollapsed: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+          ),
+        ),
+        if (!ed.cover) ...[
+          Positioned(
+            left: left - 18,
+            top: top - 38,
+            child: _handle(Icons.open_with, (d) {
+              final l = (ed.rect.left + d.dx / p.width).clamp(0.0, 0.95).toDouble();
+              final t = (ed.rect.top + d.dy / p.height).clamp(0.0, 0.97).toDouble();
+              ed.rect = Rect.fromLTWH(l, t, math.min(ed.rect.width, 1 - l), ed.rect.height);
+              onChanged();
+            }),
+          ),
+          Positioned(
+            left: math.min(left + w - 18, area.width - 36),
+            top: top - 38,
+            child: _handle(Icons.swap_horiz, (d) {
+              final nw = (ed.rect.width + d.dx / p.width).clamp(0.08, 1 - ed.rect.left).toDouble();
+              ed.rect = Rect.fromLTWH(ed.rect.left, ed.rect.top, nw, ed.rect.height);
+              onChanged();
+            }),
+          ),
+        ],
+        Positioned(left: 0, right: 0, bottom: keyboard, child: _bar(context)),
+      ],
+    );
+  }
+}
