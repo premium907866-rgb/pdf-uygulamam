@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -171,6 +172,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
       final fontBytes = await _getFontBytes();
       final isLand = maxCols > 5;
       final sec = doc.sections!.add();
+      sec.pageSettings.orientation = pageOrientation(isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4);
       sec.pageSettings.size = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
       sec.pageSettings.margins.all = 20;
 
@@ -297,6 +299,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           final sp = src.pages[i];
           final tpl = sp.createTemplate();
           final sec = outDoc.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(tpl.size);
           sec.pageSettings.size = tpl.size;
           sec.pageSettings.margins.all = 0;
           final dp = sec.pages.add();

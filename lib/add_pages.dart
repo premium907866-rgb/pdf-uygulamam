@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -51,6 +52,7 @@ class AddPages {
           size = Size(s.width, s.height);
         }
         doc.pageSettings.margins.all = 0;
+        doc.pageSettings.orientation = pageOrientation(size);
         doc.pageSettings.size = size;
         final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
         final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));

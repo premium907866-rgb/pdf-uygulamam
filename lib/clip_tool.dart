@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -97,6 +98,7 @@ class _ClipScreenState extends State<_ClipScreen> {
     try {
       final doc = sf.PdfDocument();
       try {
+        doc.pageSettings.orientation = pageOrientation(sf.PdfPageSize.a4);
         doc.pageSettings.size = sf.PdfPageSize.a4;
         doc.pageSettings.margins.all = 0;
         _place(doc, clip);
@@ -170,6 +172,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
           size = Size(s.width, s.height);
         }
         doc.pageSettings.margins.all = 0;
+        doc.pageSettings.orientation = pageOrientation(size);
         doc.pageSettings.size = size;
         _place(doc, clip);
         await pick.writeAsBytes(Uint8List.fromList(await doc.save()), flush: true);

@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -18,6 +19,7 @@ Future<_Pg> _prepOne(Uint8List bytes, int pageIndex, String? password) =>
         final idx = pageIndex.clamp(0, total - 1).toInt();
         final tpl = doc.pages[idx].createTemplate();
         final sec = one.sections!.add();
+        sec.pageSettings.orientation = pageOrientation(tpl.size);
         sec.pageSettings.size = tpl.size;
         sec.pageSettings.margins.all = 0;
         final page = sec.pages.add();
@@ -59,6 +61,7 @@ Future<Uint8List> _cropDoc(
           final cw = crop ? (r - l) * w : w;
           final ch = crop ? (b - t) * h : h;
           final sec = out.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(Size(cw, ch));
           sec.pageSettings.size = Size(cw, ch);
           sec.pageSettings.margins.all = 0;
           final page = sec.pages.add();

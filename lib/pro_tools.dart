@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -146,6 +147,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
       for (final item in list) {
         if (item.srcDocIndex == null) {
           final sec = out.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(sfpdf.PdfPageSize.a4);
           sec.pageSettings.size = sfpdf.PdfPageSize.a4;
           sec.pageSettings.margins.all = 0;
           final page = sec.pages.add();
@@ -156,6 +158,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
           final srcPage = openDocs[dIdx]!.pages[item.srcPageIndex];
           final tpl = srcPage.createTemplate();
           final sec = out.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(tpl.size);
           sec.pageSettings.size = tpl.size;
           sec.pageSettings.margins.all = 0;
           final page = sec.pages.add();
@@ -809,6 +812,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           final isLand = tpl.size.width > tpl.size.height;
           final target = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
           final sec = outDoc.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(target);
           sec.pageSettings.size = target;
           sec.pageSettings.margins.all = 0;
           final dp = sec.pages.add();

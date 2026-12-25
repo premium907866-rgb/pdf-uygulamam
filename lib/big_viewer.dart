@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'pen_more_sheet.dart';
 import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
 import 'pdf_info.dart';
@@ -834,6 +835,7 @@ Future<Uint8List> _burn(
             final sec = out.sections!.add();
             sec.pageSettings.margins.all = 0;
             if (r != null) {
+              sec.pageSettings.orientation = pageOrientation(Size(r.w, r.h));
               sec.pageSettings.size = Size(r.w, r.h);
               final pg = sec.pages.add();
               pg.graphics.drawImage(
@@ -843,6 +845,7 @@ Future<Uint8List> _burn(
             } else {
               final sp = doc.pages[i];
               final tpl = sp.createTemplate();
+              sec.pageSettings.orientation = pageOrientation(tpl.size);
               sec.pageSettings.size = tpl.size;
               final pg = sec.pages.add();
               pg.graphics.drawPdfTemplate(tpl, Offset.zero);

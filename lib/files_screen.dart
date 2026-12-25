@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -813,11 +814,7 @@ class _FilesScreenState extends State<FilesScreen> {
       for (final d in docs) {
         final src = sfpdf.PdfDocument(inputBytes: await d.file.readAsBytes());
         for (var i = 0; i < src.pages.count; i++) {
-          final t = src.pages[i].createTemplate();
-          final section = out.sections!.add();
-          section.pageSettings.size = t.size;
-          section.pageSettings.margins.all = 0;
-          section.pages.add().graphics.drawPdfTemplate(t, Offset.zero);
+          copyPage(out, src.pages[i]);
         }
         src.dispose();
       }

@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -72,22 +73,12 @@ class ProViewerOps {
   static Future<Uint8List> merge(List<Uint8List> pdfBytesList) {
     return Isolate.run(() async {
       final newDoc = sfpdf.PdfDocument();
-      sfpdf.PdfSection? section;
       try {
         for (final pdfBytes in pdfBytesList) {
           final loaded = sfpdf.PdfDocument(inputBytes: pdfBytes);
           try {
             for (int i = 0; i < loaded.pages.count; i++) {
-              final sp = loaded.pages[i];
-              final template = sp.createTemplate();
-              if (section == null || section.pageSettings.size != template.size) {
-                section = newDoc.sections!.add();
-                section.pageSettings.size = template.size;
-                section.pageSettings.margins.all = 0;
-              }
-              final dp = section.pages.add();
-              dp.graphics.drawPdfTemplate(template, Offset.zero);
-              dp.rotation = sp.rotation;
+              copyPage(newDoc, loaded.pages[i]);
             }
           } finally {
             loaded.dispose();
@@ -124,18 +115,8 @@ class ProViewerOps {
         final total = source.pages.count;
         final from = startPage.clamp(1, total) - 1;
         final to = endPage.clamp(startPage, total) - 1;
-        sfpdf.PdfSection? section;
         for (int i = from; i <= to; i++) {
-          final sp = source.pages[i];
-          final template = sp.createTemplate();
-          if (section == null || section.pageSettings.size != template.size) {
-            section = outDoc.sections!.add();
-            section.pageSettings.size = template.size;
-            section.pageSettings.margins.all = 0;
-          }
-          final dp = section.pages.add();
-          dp.graphics.drawPdfTemplate(template, Offset.zero);
-          dp.rotation = sp.rotation;
+          copyPage(outDoc, source.pages[i]);
         }
         return Uint8List.fromList(await outDoc.save());
       } finally {
@@ -437,6 +418,7 @@ class ProViewerOps {
           final sp = src.pages[i];
           final tpl = sp.createTemplate();
           final sec = out.sections!.add();
+          sec.pageSettings.orientation = pageOrientation(tpl.size);
           sec.pageSettings.size = tpl.size;
           sec.pageSettings.margins.all = 0;
           final dp = sec.pages.add();

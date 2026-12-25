@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -285,6 +286,7 @@ class PdfService {
         final singleDoc = sfpdf.PdfDocument();
         final tpl = sp.createTemplate();
         final sec = singleDoc.sections!.add();
+        sec.pageSettings.orientation = pageOrientation(tpl.size);
         sec.pageSettings.size = tpl.size;
         sec.pageSettings.margins.all = 0;
         final page = sec.pages.add();
@@ -316,6 +318,7 @@ class PdfService {
   }) async {
     final document = sfpdf.PdfDocument();
     if (square) {
+      document.pageSettings.orientation = pageOrientation(const Size(288, 288));
       document.pageSettings.size = const Size(288, 288);
       document.pageSettings.margins.all = 18;
     }
@@ -403,23 +406,11 @@ class PdfService {
 
   static Future<Uint8List> mergePdfsSync(List<Uint8List> pdfBytesList) async {
     final newDoc = sfpdf.PdfDocument();
-    sfpdf.PdfSection? section;
 
     for (final pdfBytes in pdfBytesList) {
       final loaded = sfpdf.PdfDocument(inputBytes: pdfBytes);
       for (int i = 0; i < loaded.pages.count; i++) {
-        final template = loaded.pages[i].createTemplate();
-        if (section == null || section.pageSettings.size != template.size) {
-          section = newDoc.sections!.add();
-          section.pageSettings.size = template.size;
-          section.pageSettings.margins.all = 0;
-        }
-        final dp = section.pages.add();
-        dp.graphics.drawRectangle(
-          brush: sfpdf.PdfBrushes.white,
-          bounds: Rect.fromLTWH(0, 0, template.size.width, template.size.height),
-        );
-        dp.graphics.drawPdfTemplate(template, Offset.zero);
+        copyPage(newDoc, loaded.pages[i]);
       }
       loaded.dispose();
     }
@@ -441,21 +432,9 @@ class PdfService {
     final to = endPage.clamp(startPage, total) - 1;
 
     final outDoc = sfpdf.PdfDocument();
-    sfpdf.PdfSection? section;
 
     for (int i = from; i <= to; i++) {
-      final template = source.pages[i].createTemplate();
-      if (section == null || section.pageSettings.size != template.size) {
-        section = outDoc.sections!.add();
-        section.pageSettings.size = template.size;
-        section.pageSettings.margins.all = 0;
-      }
-      final dp = section.pages.add();
-      dp.graphics.drawRectangle(
-        brush: sfpdf.PdfBrushes.white,
-        bounds: Rect.fromLTWH(0, 0, template.size.width, template.size.height),
-      );
-      dp.graphics.drawPdfTemplate(template, Offset.zero);
+      copyPage(outDoc, source.pages[i]);
     }
 
     source.dispose();
@@ -648,7 +627,8 @@ class PdfService {
     doc.fileStructure.incrementalUpdate = false;
     final outBytes = Uint8List.fromList(await doc.save());
     doc.dispose();
-    return outBytes;
+    // Kuculmediyse orijinali verilir.
+    return outBytes.length < bytes.length ? outBytes : bytes;
   }
 
   static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) =>

@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -156,6 +157,7 @@ class PageAdd {
   static Future<Uint8List> quickNote() async {
     final doc = sf.PdfDocument();
     try {
+      doc.pageSettings.orientation = pageOrientation(const Size(288, 288));
       doc.pageSettings.size = const Size(288, 288);
       doc.pageSettings.margins.all = 0;
       doc.documentInformation.subject = 'pm-paper:0,0';

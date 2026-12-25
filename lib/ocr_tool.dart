@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -158,6 +159,7 @@ class _OcrScreenState extends State<_OcrScreen> {
         for (final p in _pages) {
           final w = p.w * (_isPdf ? k : 0.75);
           final h = p.h * (_isPdf ? k : 0.75);
+          doc.pageSettings.orientation = pageOrientation(Size(w, h));
           doc.pageSettings.size = Size(w, h);
           final page = doc.pages.add();
           page.graphics.drawImage(sf.PdfBitmap(p.png), Rect.fromLTWH(0, 0, w, h));

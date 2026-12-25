@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -41,7 +42,7 @@ class PageTransferTool {
         var at = atStart ? 0 : t.pages.count;
         for (final p in pages) {
           final tpl = s.pages[p].createTemplate();
-          final np = t.pages.insert(at, tpl.size);
+          final np = t.pages.insert(at, tpl.size, sfpdf.PdfMargins()..all = 0, s.pages[p].rotation, pageOrientation(tpl.size));
           np.graphics.drawPdfTemplate(tpl, Offset.zero, tpl.size);
           at++;
         }

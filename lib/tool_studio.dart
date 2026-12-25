@@ -746,7 +746,7 @@ class _CompressStudioState extends State<CompressStudioScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Resimler ve gereksiz veriler sıkıştırılır. Yazılar net kalır. Orijinal dosyan silinmez.',
+                        'Dosya yeniden paketlenir, yazılar net kalır. Resim ağırlıklı PDF\'lerde küçülme az olabilir. Orijinal dosyan silinmez.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)),
                       ),

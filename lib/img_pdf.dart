@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -179,6 +180,7 @@ class _ImgPdfScreenState extends State<_ImgPdfScreen> {
           } else {
             ps = _pageSize();
           }
+          doc.pageSettings.orientation = pageOrientation(ps);
           doc.pageSettings.size = ps;
           final page = doc.pages.add();
           final cells = _cells(ps.width, ps.height, per, _size == 3 ? 0 : _margin);

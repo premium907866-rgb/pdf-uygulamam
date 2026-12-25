@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -27,6 +28,7 @@ Future<_Prep> _prepPage(Uint8List bytes, int pageIndex, String? password) =>
         final sp = doc.pages[idx];
         final tpl = sp.createTemplate();
         final sec = singleDoc.sections!.add();
+        sec.pageSettings.orientation = pageOrientation(tpl.size);
         sec.pageSettings.size = tpl.size;
         sec.pageSettings.margins.all = 0;
         final page = sec.pages.add();
