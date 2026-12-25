@@ -1,0 +1,421 @@
+diff -ruN a/lib/add_pages.dart b/lib/add_pages.dart
+--- a/lib/add_pages.dart	2026-12-25 15:35:57.466450675 +0300
++++ b/lib/add_pages.dart	2026-12-25 15:35:57.542918143 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:typed_data';
+ 
+@@ -51,6 +52,7 @@
+           size = Size(s.width, s.height);
+         }
+         doc.pageSettings.margins.all = 0;
++        doc.pageSettings.orientation = pageOrientation(size);
+         doc.pageSettings.size = size;
+         final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
+         final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-25 15:35:57.470502279 +0300
++++ b/lib/big_viewer.dart	2026-12-25 15:35:57.542226206 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'pen_more_sheet.dart';
+ import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
+ import 'pdf_info.dart';
+@@ -834,6 +835,7 @@
+             final sec = out.sections!.add();
+             sec.pageSettings.margins.all = 0;
+             if (r != null) {
++              sec.pageSettings.orientation = pageOrientation(Size(r.w, r.h));
+               sec.pageSettings.size = Size(r.w, r.h);
+               final pg = sec.pages.add();
+               pg.graphics.drawImage(
+@@ -843,6 +845,7 @@
+             } else {
+               final sp = doc.pages[i];
+               final tpl = sp.createTemplate();
++              sec.pageSettings.orientation = pageOrientation(tpl.size);
+               sec.pageSettings.size = tpl.size;
+               final pg = sec.pages.add();
+               pg.graphics.drawPdfTemplate(tpl, Offset.zero);
+diff -ruN a/lib/clip_tool.dart b/lib/clip_tool.dart
+--- a/lib/clip_tool.dart	2026-12-25 15:35:57.467061066 +0300
++++ b/lib/clip_tool.dart	2026-12-25 15:35:57.542797449 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:math' as math;
+ import 'dart:typed_data';
+@@ -97,6 +98,7 @@
+     try {
+       final doc = sf.PdfDocument();
+       try {
++        doc.pageSettings.orientation = pageOrientation(sf.PdfPageSize.a4);
+         doc.pageSettings.size = sf.PdfPageSize.a4;
+         doc.pageSettings.margins.all = 0;
+         _place(doc, clip);
+@@ -170,6 +172,7 @@
+           size = Size(s.width, s.height);
+         }
+         doc.pageSettings.margins.all = 0;
++        doc.pageSettings.orientation = pageOrientation(size);
+         doc.pageSettings.size = size;
+         _place(doc, clip);
+         await pick.writeAsBytes(Uint8List.fromList(await doc.save()), flush: true);
+diff -ruN a/lib/crop_screen.dart b/lib/crop_screen.dart
+--- a/lib/crop_screen.dart	2026-12-25 15:35:57.467325553 +0300
++++ b/lib/crop_screen.dart	2026-12-25 15:35:57.542853455 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:isolate';
+ import 'dart:math' as math;
+ import 'dart:typed_data';
+@@ -18,6 +19,7 @@
+         final idx = pageIndex.clamp(0, total - 1).toInt();
+         final tpl = doc.pages[idx].createTemplate();
+         final sec = one.sections!.add();
++        sec.pageSettings.orientation = pageOrientation(tpl.size);
+         sec.pageSettings.size = tpl.size;
+         sec.pageSettings.margins.all = 0;
+         final page = sec.pages.add();
+@@ -59,6 +61,7 @@
+           final cw = crop ? (r - l) * w : w;
+           final ch = crop ? (b - t) * h : h;
+           final sec = out.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(Size(cw, ch));
+           sec.pageSettings.size = Size(cw, ch);
+           sec.pageSettings.margins.all = 0;
+           final page = sec.pages.add();
+diff -ruN a/lib/files_screen.dart b/lib/files_screen.dart
+--- a/lib/files_screen.dart	2026-12-25 15:35:57.467491358 +0300
++++ b/lib/files_screen.dart	2026-12-25 15:35:57.541609883 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:convert';
+ import 'dart:io';
+ import 'dart:typed_data';
+@@ -813,11 +814,7 @@
+       for (final d in docs) {
+         final src = sfpdf.PdfDocument(inputBytes: await d.file.readAsBytes());
+         for (var i = 0; i < src.pages.count; i++) {
+-          final t = src.pages[i].createTemplate();
+-          final section = out.sections!.add();
+-          section.pageSettings.size = t.size;
+-          section.pageSettings.margins.all = 0;
+-          section.pages.add().graphics.drawPdfTemplate(t, Offset.zero);
++          copyPage(out, src.pages[i]);
+         }
+         src.dispose();
+       }
+diff -ruN a/lib/img_pdf.dart b/lib/img_pdf.dart
+--- a/lib/img_pdf.dart	2026-12-25 15:35:57.467966488 +0300
++++ b/lib/img_pdf.dart	2026-12-25 15:35:57.542977407 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:math' as math;
+ import 'dart:typed_data';
+ import 'dart:ui' as ui;
+@@ -179,6 +180,7 @@
+           } else {
+             ps = _pageSize();
+           }
++          doc.pageSettings.orientation = pageOrientation(ps);
+           doc.pageSettings.size = ps;
+           final page = doc.pages.add();
+           final cells = _cells(ps.width, ps.height, per, _size == 3 ? 0 : _margin);
+diff -ruN a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart	2026-12-25 15:35:57.468083409 +0300
++++ b/lib/main.dart	2026-12-25 15:35:57.542746417 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:isolate';
+ import 'dart:typed_data';
+@@ -285,6 +286,7 @@
+         final singleDoc = sfpdf.PdfDocument();
+         final tpl = sp.createTemplate();
+         final sec = singleDoc.sections!.add();
++        sec.pageSettings.orientation = pageOrientation(tpl.size);
+         sec.pageSettings.size = tpl.size;
+         sec.pageSettings.margins.all = 0;
+         final page = sec.pages.add();
+@@ -316,6 +318,7 @@
+   }) async {
+     final document = sfpdf.PdfDocument();
+     if (square) {
++      document.pageSettings.orientation = pageOrientation(const Size(288, 288));
+       document.pageSettings.size = const Size(288, 288);
+       document.pageSettings.margins.all = 18;
+     }
+@@ -403,23 +406,11 @@
+ 
+   static Future<Uint8List> mergePdfsSync(List<Uint8List> pdfBytesList) async {
+     final newDoc = sfpdf.PdfDocument();
+-    sfpdf.PdfSection? section;
+ 
+     for (final pdfBytes in pdfBytesList) {
+       final loaded = sfpdf.PdfDocument(inputBytes: pdfBytes);
+       for (int i = 0; i < loaded.pages.count; i++) {
+-        final template = loaded.pages[i].createTemplate();
+-        if (section == null || section.pageSettings.size != template.size) {
+-          section = newDoc.sections!.add();
+-          section.pageSettings.size = template.size;
+-          section.pageSettings.margins.all = 0;
+-        }
+-        final dp = section.pages.add();
+-        dp.graphics.drawRectangle(
+-          brush: sfpdf.PdfBrushes.white,
+-          bounds: Rect.fromLTWH(0, 0, template.size.width, template.size.height),
+-        );
+-        dp.graphics.drawPdfTemplate(template, Offset.zero);
++        copyPage(newDoc, loaded.pages[i]);
+       }
+       loaded.dispose();
+     }
+@@ -441,21 +432,9 @@
+     final to = endPage.clamp(startPage, total) - 1;
+ 
+     final outDoc = sfpdf.PdfDocument();
+-    sfpdf.PdfSection? section;
+ 
+     for (int i = from; i <= to; i++) {
+-      final template = source.pages[i].createTemplate();
+-      if (section == null || section.pageSettings.size != template.size) {
+-        section = outDoc.sections!.add();
+-        section.pageSettings.size = template.size;
+-        section.pageSettings.margins.all = 0;
+-      }
+-      final dp = section.pages.add();
+-      dp.graphics.drawRectangle(
+-        brush: sfpdf.PdfBrushes.white,
+-        bounds: Rect.fromLTWH(0, 0, template.size.width, template.size.height),
+-      );
+-      dp.graphics.drawPdfTemplate(template, Offset.zero);
++      copyPage(outDoc, source.pages[i]);
+     }
+ 
+     source.dispose();
+@@ -648,7 +627,8 @@
+     doc.fileStructure.incrementalUpdate = false;
+     final outBytes = Uint8List.fromList(await doc.save());
+     doc.dispose();
+-    return outBytes;
++    // Kuculmediyse orijinali verilir.
++    return outBytes.length < bytes.length ? outBytes : bytes;
+   }
+ 
+   static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) =>
+diff -ruN a/lib/ocr_tool.dart b/lib/ocr_tool.dart
+--- a/lib/ocr_tool.dart	2026-12-25 15:35:57.468253040 +0300
++++ b/lib/ocr_tool.dart	2026-12-25 15:35:57.541502758 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:typed_data';
+ 
+@@ -158,6 +159,7 @@
+         for (final p in _pages) {
+           final w = p.w * (_isPdf ? k : 0.75);
+           final h = p.h * (_isPdf ? k : 0.75);
++          doc.pageSettings.orientation = pageOrientation(Size(w, h));
+           doc.pageSettings.size = Size(w, h);
+           final page = doc.pages.add();
+           page.graphics.drawImage(sf.PdfBitmap(p.png), Rect.fromLTWH(0, 0, w, h));
+diff -ruN a/lib/page_add.dart b/lib/page_add.dart
+--- a/lib/page_add.dart	2026-12-25 15:35:57.468498633 +0300
++++ b/lib/page_add.dart	2026-12-25 15:35:57.541548918 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:isolate';
+ import 'dart:typed_data';
+ 
+@@ -156,6 +157,7 @@
+   static Future<Uint8List> quickNote() async {
+     final doc = sf.PdfDocument();
+     try {
++      doc.pageSettings.orientation = pageOrientation(const Size(288, 288));
+       doc.pageSettings.size = const Size(288, 288);
+       doc.pageSettings.margins.all = 0;
+       doc.documentInformation.subject = 'pm-paper:0,0';
+diff -ruN a/lib/page_copy.dart b/lib/page_copy.dart
+--- a/lib/page_copy.dart	1970-01-01 02:00:00.000000000 +0200
++++ b/lib/page_copy.dart	2026-12-25 15:35:57.475338766 +0300
+@@ -0,0 +1,17 @@
++import 'dart:ui';
++
++import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
++
++// Yatay sayfalar dikeye cevrilip kesilmesin: yon, boyuttan once verilir.
++sf.PdfPageOrientation pageOrientation(Size s) => s.width > s.height ? sf.PdfPageOrientation.landscape : sf.PdfPageOrientation.portrait;
++
++// Sayfayi boyutu, yonu ve dondurmesiyle yeni belgeye kopyalar.
++void copyPage(sf.PdfDocument out, sf.PdfPage src) {
++  final t = src.createTemplate();
++  final sec = out.sections!.add();
++  sec.pageSettings.orientation = pageOrientation(t.size);
++  sec.pageSettings.size = t.size;
++  sec.pageSettings.margins.all = 0;
++  sec.pageSettings.rotate = src.rotation;
++  sec.pages.add().graphics.drawPdfTemplate(t, Offset.zero);
++}
+diff -ruN a/lib/page_editor.dart b/lib/page_editor.dart
+--- a/lib/page_editor.dart	2026-12-25 15:35:57.468409839 +0300
++++ b/lib/page_editor.dart	2026-12-25 15:35:57.542545822 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:isolate';
+ import 'dart:math' as math;
+ import 'dart:typed_data';
+@@ -27,6 +28,7 @@
+         final sp = doc.pages[idx];
+         final tpl = sp.createTemplate();
+         final sec = singleDoc.sections!.add();
++        sec.pageSettings.orientation = pageOrientation(tpl.size);
+         sec.pageSettings.size = tpl.size;
+         sec.pageSettings.margins.all = 0;
+         final page = sec.pages.add();
+diff -ruN a/lib/page_transfer_tool.dart b/lib/page_transfer_tool.dart
+--- a/lib/page_transfer_tool.dart	2026-12-25 15:35:57.468536618 +0300
++++ b/lib/page_transfer_tool.dart	2026-12-25 15:35:57.542502273 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:isolate';
+ import 'dart:typed_data';
+ 
+@@ -41,7 +42,7 @@
+         var at = atStart ? 0 : t.pages.count;
+         for (final p in pages) {
+           final tpl = s.pages[p].createTemplate();
+-          final np = t.pages.insert(at, tpl.size);
++          final np = t.pages.insert(at, tpl.size, sfpdf.PdfMargins()..all = 0, s.pages[p].rotation, pageOrientation(tpl.size));
+           np.graphics.drawPdfTemplate(tpl, Offset.zero, tpl.size);
+           at++;
+         }
+diff -ruN a/lib/pro_converters.dart b/lib/pro_converters.dart
+--- a/lib/pro_converters.dart	2026-12-25 15:35:57.468833214 +0300
++++ b/lib/pro_converters.dart	2026-12-25 15:35:57.543070844 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'tool_registry.dart';
+ import 'dart:convert';
+ import 'dart:io';
+@@ -171,6 +172,7 @@
+       final fontBytes = await _getFontBytes();
+       final isLand = maxCols > 5;
+       final sec = doc.sections!.add();
++      sec.pageSettings.orientation = pageOrientation(isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4);
+       sec.pageSettings.size = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
+       sec.pageSettings.margins.all = 20;
+ 
+@@ -297,6 +299,7 @@
+           final sp = src.pages[i];
+           final tpl = sp.createTemplate();
+           final sec = outDoc.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(tpl.size);
+           sec.pageSettings.size = tpl.size;
+           sec.pageSettings.margins.all = 0;
+           final dp = sec.pages.add();
+diff -ruN a/lib/pro_tools.dart b/lib/pro_tools.dart
+--- a/lib/pro_tools.dart	2026-12-25 15:35:57.469020602 +0300
++++ b/lib/pro_tools.dart	2026-12-25 15:35:57.541218270 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'tool_registry.dart';
+ import 'dart:convert';
+ import 'dart:io';
+@@ -146,6 +147,7 @@
+       for (final item in list) {
+         if (item.srcDocIndex == null) {
+           final sec = out.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(sfpdf.PdfPageSize.a4);
+           sec.pageSettings.size = sfpdf.PdfPageSize.a4;
+           sec.pageSettings.margins.all = 0;
+           final page = sec.pages.add();
+@@ -156,6 +158,7 @@
+           final srcPage = openDocs[dIdx]!.pages[item.srcPageIndex];
+           final tpl = srcPage.createTemplate();
+           final sec = out.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(tpl.size);
+           sec.pageSettings.size = tpl.size;
+           sec.pageSettings.margins.all = 0;
+           final page = sec.pages.add();
+@@ -809,6 +812,7 @@
+           final isLand = tpl.size.width > tpl.size.height;
+           final target = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
+           final sec = outDoc.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(target);
+           sec.pageSettings.size = target;
+           sec.pageSettings.margins.all = 0;
+           final dp = sec.pages.add();
+diff -ruN a/lib/pro_viewer_ops.dart b/lib/pro_viewer_ops.dart
+--- a/lib/pro_viewer_ops.dart	2026-12-25 15:35:57.469379282 +0300
++++ b/lib/pro_viewer_ops.dart	2026-12-25 15:35:57.542453833 +0300
+@@ -1,3 +1,4 @@
++import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:isolate';
+ import 'dart:typed_data';
+@@ -72,22 +73,12 @@
+   static Future<Uint8List> merge(List<Uint8List> pdfBytesList) {
+     return Isolate.run(() async {
+       final newDoc = sfpdf.PdfDocument();
+-      sfpdf.PdfSection? section;
+       try {
+         for (final pdfBytes in pdfBytesList) {
+           final loaded = sfpdf.PdfDocument(inputBytes: pdfBytes);
+           try {
+             for (int i = 0; i < loaded.pages.count; i++) {
+-              final sp = loaded.pages[i];
+-              final template = sp.createTemplate();
+-              if (section == null || section.pageSettings.size != template.size) {
+-                section = newDoc.sections!.add();
+-                section.pageSettings.size = template.size;
+-                section.pageSettings.margins.all = 0;
+-              }
+-              final dp = section.pages.add();
+-              dp.graphics.drawPdfTemplate(template, Offset.zero);
+-              dp.rotation = sp.rotation;
++              copyPage(newDoc, loaded.pages[i]);
+             }
+           } finally {
+             loaded.dispose();
+@@ -124,18 +115,8 @@
+         final total = source.pages.count;
+         final from = startPage.clamp(1, total) - 1;
+         final to = endPage.clamp(startPage, total) - 1;
+-        sfpdf.PdfSection? section;
+         for (int i = from; i <= to; i++) {
+-          final sp = source.pages[i];
+-          final template = sp.createTemplate();
+-          if (section == null || section.pageSettings.size != template.size) {
+-            section = outDoc.sections!.add();
+-            section.pageSettings.size = template.size;
+-            section.pageSettings.margins.all = 0;
+-          }
+-          final dp = section.pages.add();
+-          dp.graphics.drawPdfTemplate(template, Offset.zero);
+-          dp.rotation = sp.rotation;
++          copyPage(outDoc, source.pages[i]);
+         }
+         return Uint8List.fromList(await outDoc.save());
+       } finally {
+@@ -437,6 +418,7 @@
+           final sp = src.pages[i];
+           final tpl = sp.createTemplate();
+           final sec = out.sections!.add();
++          sec.pageSettings.orientation = pageOrientation(tpl.size);
+           sec.pageSettings.size = tpl.size;
+           sec.pageSettings.margins.all = 0;
+           final dp = sec.pages.add();
+diff -ruN a/lib/tool_studio.dart b/lib/tool_studio.dart
+--- a/lib/tool_studio.dart	2026-12-25 15:35:57.469785458 +0300
++++ b/lib/tool_studio.dart	2026-12-25 15:35:57.542647460 +0300
+@@ -746,7 +746,7 @@
+                       ),
+                       const SizedBox(height: 8),
+                       Text(
+-                        'Resimler ve gereksiz veriler sıkıştırılır. Yazılar net kalır. Orijinal dosyan silinmez.',
++                        'Dosya yeniden paketlenir, yazılar net kalır. Resim ağırlıklı PDF\'lerde küçülme az olabilir. Orijinal dosyan silinmez.',
+                         textAlign: TextAlign.center,
+                         style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)),
+                       ),
