@@ -65,7 +65,6 @@ const List<_Sec> _secs = [
   ]),
   _Sec('page', 'Sayfalar', _blue, [
     _Item('Böl', Icons.call_split_rounded, ['PDF Böl']),
-    _Item('Sayfaları yönet', Icons.pages_outlined, ['Sayfaları yönet']),
     _Item('Sayfa stüdyosu', Icons.grid_view_rounded, ['Pro Sayfa Stüdyosu']),
     _Item('Sayfa taşı', Icons.drive_file_move_outlined, ["Sayfaları Başka PDF'e Kopyala / Taşı"]),
     _Item('Karşılaştır', Icons.compare_rounded, ['PDF Karşılaştır']),

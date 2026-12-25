@@ -501,12 +501,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const SplitStudioScreen()));
   }
 
-  Future<void> _managePages() async {
-    final p = await _pickPdf();
-    if (p == null || !mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => PageManagerScreen(bytes: p.bytes, name: p.name)));
-  }
-
   Future<void> _compressPdf() async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const CompressStudioScreen()));
   }
@@ -714,7 +708,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       ('', [
         ('PDFBirleştir', 'PDF Birleştir', false),
         ('PDFBöl', 'PDF Böl', false),
-        ('Sayfalarıyönet', 'Sayfaları Yönet', false),
         ('Sıkıştır', 'PDF Sıkıştır', false),
         ('TopluSıkıştır', 'Toplu Sıkıştır', false),
         ('SayfalarıBaşkaPDFeKopyalaTaşı', 'Sayfaları Başka PDF\'e Kopyala / Taşı', false),
@@ -853,7 +846,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               const ProToolsSection(),
               _section('Diğer', [
                 _ToolItem(Icons.call_split, 'PDF Böl', Colors.green, _splitPdf),
-                _ToolItem(Icons.pages_outlined, 'Sayfaları yönet', Colors.deepPurple, _managePages),
                 _ToolItem(Icons.lock_outline, 'PDF Şifrele', Colors.redAccent, _lockPdf),
                 _ToolItem(Icons.lock_open_outlined, 'PDF Kilidini Aç', Colors.indigo, _unlockPdf),
               ]),
@@ -865,213 +857,6 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             Container(color: Colors.black38, child: const Center(child: CircularProgressIndicator())),
         ],
       ),
-    );
-  }
-}
-
-// ==================== SAYFALARI YÖNET ====================
-
-class _PageEntry {
-  final int src;
-  final Uint8List thumb;
-  int turns = 0;
-  int spin = 0;
-  _PageEntry(this.src, this.thumb);
-}
-
-class PageManagerScreen extends StatefulWidget {
-  final Uint8List bytes;
-  final String name;
-  const PageManagerScreen({super.key, required this.bytes, required this.name});
-
-  @override
-  State<PageManagerScreen> createState() => _PageManagerScreenState();
-}
-
-class _PageManagerScreenState extends State<PageManagerScreen> {
-  List<_PageEntry> _pages = [];
-  bool _loading = true;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final entries = <_PageEntry>[];
-      int i = 0;
-      await for (final page in Printing.raster(widget.bytes, dpi: 40)) {
-        entries.add(_PageEntry(i, await page.toPng()));
-        i++;
-      }
-      if (mounted) setState(() { _pages = entries; _loading = false; });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    final src = sfpdf.PdfDocument(inputBytes: widget.bytes);
-    final out = sfpdf.PdfDocument();
-    for (final e in _pages) {
-      final srcPage = src.pages[e.src];
-      final template = srcPage.createTemplate();
-      final section = out.sections!.add();
-      section.pageSettings.size = template.size;
-      section.pageSettings.margins.all = 0;
-      final page = section.pages.add();
-      page.graphics.drawPdfTemplate(template, Offset.zero);
-      page.rotation = sfpdf.PdfPageRotateAngle.values[(srcPage.rotation.index + e.turns) % 4];
-    }
-    final bytes = Uint8List.fromList(await out.save());
-    src.dispose();
-    out.dispose();
-    await PdfService.saveBytesToLibrary(bytes, 'Duzenlenmis_${widget.name}');
-    if (!mounted) return;
-    Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.accent(context);
-    return Scaffold(
-      backgroundColor: AppTheme.bg(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: const Text('Sayfaları Yönet', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(54),
-              shape: const StadiumBorder(),
-            ),
-            onPressed: _saving || _loading
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    _save();
-                  },
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.check_rounded),
-            label: Text(_saving ? 'Kaydediliyor' : 'Kaydet (${_pages.length} sayfa)'),
-          ),
-        ),
-      ),
-      body: _loading
-          ? Center(child: CircularProgressIndicator(color: accent))
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Sıralamak için basılı tutup sürükle.',
-                      style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: ReorderableListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    buildDefaultDragHandles: false,
-                    itemCount: _pages.length,
-                    onReorder: (o, n) {
-                      if (n > o) n -= 1;
-                      HapticFeedback.selectionClick();
-                      setState(() => _pages.insert(n, _pages.removeAt(o)));
-                    },
-                    itemBuilder: (context, i) {
-                      final e = _pages[i];
-                      return ReorderableDelayedDragStartListener(
-                        key: ObjectKey(e),
-                        index: i,
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.card(context),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: AppTheme.line(context)),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 60,
-                                height: 78,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppTheme.line(context)),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: AnimatedRotation(
-                                  turns: e.spin / 4.0,
-                                  duration: const Duration(milliseconds: 320),
-                                  curve: Curves.easeOutCubic,
-                                  child: Image.memory(e.thumb, fit: BoxFit.contain),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Sayfa ${e.src + 1}',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.text(context),
-                                        )),
-                                    Text('Sıra ${i + 1}',
-                                        style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Döndür',
-                                icon: Icon(Icons.rotate_right_rounded, color: accent),
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    e.turns = (e.turns + 1) % 4;
-                                    e.spin++;
-                                  });
-                                },
-                              ),
-                              IconButton(
-                                tooltip: 'Sil',
-                                icon: Icon(Icons.delete_outline_rounded,
-                                    color: _pages.length > 1 ? Colors.red : AppTheme.sub(context)),
-                                onPressed: _pages.length > 1
-                                    ? () {
-                                        HapticFeedback.mediumImpact();
-                                        setState(() => _pages.removeAt(i));
-                                      }
-                                    : null,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }
