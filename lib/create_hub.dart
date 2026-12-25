@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'app_theme.dart';
+import 'design.dart';
 import 'img_pdf.dart';
 import 'main.dart' show PdfService;
 import 'open_handler.dart';
@@ -31,44 +32,60 @@ class CreateHub {
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
-          Widget row(String key, String title, IconData ic, {String? sub, bool next = false}) => ListTile(
-                minVerticalPadding: 0,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-                leading: Icon(ic, color: AppTheme.accent(ctx)),
-                title: Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
-                subtitle: sub == null ? null : Text(sub, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
-                trailing: next ? Icon(Icons.chevron_right_rounded, color: AppTheme.sub(ctx)) : null,
-                onTap: () {
-                  if (key == '_import') {
-                    set(() => level = key);
-                  } else if (key == '_back') {
-                    set(() => level = 'root');
-                  } else {
-                    Navigator.pop(ctx, key);
-                  }
-                },
-              );
-          final title = level == '_import' ? 'İçe aktar' : 'Oluştur';
-          final List<Widget> rows;
-          if (level == '_import') {
-            rows = [
-              row('_back', 'Geri', Icons.arrow_back_rounded),
-              row('gallery', 'Fotoğraflardan PDF', Icons.photo_library_outlined, sub: 'Galeriden resim seç'),
-              row('files', 'Dosyalardan resimle PDF', Icons.image_outlined, sub: 'Dosya yöneticisinden resim seç'),
-              row('clip', 'Panodan', Icons.content_paste, sub: 'Kopyalanan metinden PDF'),
-              row('ocr', 'Metin tara (OCR)', Icons.document_scanner_outlined, sub: 'Resimdeki yazıyı metne çevir'),
-            ];
-          } else {
-            rows = [
-              row('paper', 'Yeni defter', Icons.menu_book_outlined, sub: 'Boş sayfa veya şablonla başla'),
-              row('camera', 'Belge tara', Icons.photo_camera_outlined, sub: 'Kamerayla çek, PDF\'e çevir'),
-              row('doc', 'Dosya yükle', Icons.upload_file_outlined, sub: 'Cihazdan PDF, Word, Excel seç'),
-              row('text', 'Hızlı not', Icons.text_snippet_outlined, sub: 'Düşünceyi kaybetmeden yakala'),
-              row('_import', 'İçe aktar', Icons.file_download_outlined, sub: 'Dosyalar, fotoğraflar, pano', next: true),
-              const Divider(height: 8),
-              row('blank', 'Boş PDF', Icons.insert_drive_file_outlined, sub: 'Boş A4 sayfa, hemen yaz ve çiz'),
-            ];
+          void pick(String key) {
+            if (key == '_import') {
+              set(() => level = key);
+            } else {
+              Navigator.pop(ctx, key);
+            }
           }
+
+          Widget row(String key, String title, String sub, IconData ic, {bool next = false}) => ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                leading: Icon(ic, color: AppTheme.text(ctx)),
+                title: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
+                subtitle: Text(sub, style: TextStyle(fontSize: 12, color: AppTheme.sub(ctx))),
+                trailing: next ? Icon(Icons.chevron_right_rounded, color: AppTheme.sub(ctx)) : null,
+                onTap: () => pick(key),
+              );
+          Widget group(List<Widget> rows) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Material(
+                  color: Ds.panel(ctx),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < rows.length; i++) ...[
+                        if (i > 0) Divider(height: 1, indent: 56, endIndent: 14, color: Ds.hair(ctx)),
+                        rows[i],
+                      ],
+                    ],
+                  ),
+                ),
+              );
+          Widget big(String key, String title, IconData ic, Color c) => Expanded(
+                child: Material(
+                  color: c.withValues(alpha: AppTheme.isDark(ctx) ? 0.24 : 0.11),
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => pick(key),
+                    child: SizedBox(
+                      height: 96,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(ic, color: c, size: 30),
+                          const SizedBox(height: 8),
+                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+          final imp = level == '_import';
           return SafeArea(
             child: SingleChildScrollView(
               child: Column(
@@ -76,11 +93,41 @@ class CreateHub {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-                    child: Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                    padding: EdgeInsets.fromLTRB(imp ? 4 : 16, 12, 16, 10),
+                    child: Row(
+                      children: [
+                        if (imp) IconButton(tooltip: 'Geri', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => set(() => level = 'root')),
+                        Text(imp ? 'İçe aktar' : 'Oluştur', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text(ctx))),
+                      ],
+                    ),
                   ),
-                  ...rows,
-                  const SizedBox(height: 8),
+                  if (imp)
+                    group([
+                      row('gallery', 'Fotoğraflardan PDF', 'Galeriden resim seç', Icons.photo_library_outlined),
+                      row('files', 'Dosyalardan resimle PDF', 'Dosya yöneticisinden resim seç', Icons.image_outlined),
+                      row('clip', 'Panodan', 'Kopyalanan metinden PDF', Icons.content_paste),
+                      row('ocr', 'Metin tara (OCR)', 'Resimdeki yazıyı metne çevir', Icons.document_scanner_outlined),
+                    ])
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Row(
+                        children: [
+                          big('paper', 'Yeni defter', Icons.menu_book_outlined, AppTheme.blue),
+                          const SizedBox(width: 10),
+                          big('camera', 'Belge tara', Icons.photo_camera_outlined, const Color(0xFF1E8E4E)),
+                          const SizedBox(width: 10),
+                          big('doc', 'Dosya yükle', Icons.upload_file_outlined, const Color(0xFF7A55D0)),
+                        ],
+                      ),
+                    ),
+                    group([
+                      row('text', 'Hızlı not', 'Düşünceyi kaybetmeden yakala', Icons.sticky_note_2_outlined),
+                      row('blank', 'Boş PDF', 'Boş A4 sayfa, hemen yaz ve çiz', Icons.insert_drive_file_outlined),
+                      row('_import', 'İçe aktar', 'Fotoğraflar, dosyalar, pano', Icons.file_download_outlined, next: true),
+                    ]),
+                  ],
+                  const SizedBox(height: 16),
                 ],
               ),
             ),

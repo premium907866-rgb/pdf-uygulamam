@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_settings.dart';
 import 'premium_badge_data.dart';
 import 'app_theme.dart';
+import 'design.dart';
 import 'main.dart' show PdfService;
 import 'recent_store.dart';
 
@@ -27,7 +28,6 @@ class _SRow {
 class _SettingsPageState extends State<SettingsPage> {
   static const _themes = ['Açık', 'Koyu', 'Sistem'];
 
-  bool _searching = false;
   String _q = '';
 
   String _lc(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
@@ -108,9 +108,9 @@ class _SettingsPageState extends State<SettingsPage> {
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppTheme.line(context)),
+        color: Ds.surface(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Ds.hair(context)),
       ),
       child: Row(
         children: [
@@ -220,8 +220,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _head(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 22, 0, 10),
-        child: Text(t, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+        padding: const EdgeInsets.fromLTRB(4, 22, 0, 8),
+        child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.sub(context))),
       );
 
   Widget _themeCard() {
@@ -230,7 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context, mode, _) {
         return Container(
           padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: Ds.panel(context), borderRadius: BorderRadius.circular(14)),
           child: Row(
             children: [
               for (var i = 0; i < _themes.length; i++)
@@ -245,8 +245,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
-                        color: mode == i ? AppTheme.segment(context) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(15),
+                        color: mode == i ? Ds.field(context) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: mode == i ? const [BoxShadow(color: Color(0x2414161A), blurRadius: 4, offset: Offset(0, 1))] : null,
                       ),
                       alignment: Alignment.center,
                       child: Text(
@@ -254,7 +255,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: mode == i ? AppTheme.bg(context) : AppTheme.text(context),
+                          color: AppTheme.text(context),
                         ),
                       ),
                     ),
@@ -271,40 +272,31 @@ class _SettingsPageState extends State<SettingsPage> {
     final q = _lc(_q.trim());
     final list = rows.where((r) => q.isEmpty || _lc(r.title).contains(q)).toList();
     if (list.isEmpty) return const SizedBox.shrink();
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppTheme.line(context)),
-      ),
+    return Material(
+      color: Ds.panel(context),
+      borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          for (var i = 0; i < list.length; i++)
+          for (var i = 0; i < list.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 50, endIndent: 14, color: Ds.hair(context)),
             InkWell(
               onTap: list[i].onTap,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  border: i == list.length - 1 ? null : Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8)),
-                ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
                 child: Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: AppTheme.accentSoft(context), borderRadius: BorderRadius.circular(13)),
-                      child: Icon(list[i].icon, color: AppTheme.accent(context), size: 23),
-                    ),
+                    Icon(list[i].icon, color: AppTheme.text(context), size: 22),
                     const SizedBox(width: 14),
-                    Expanded(child: Text(list[i].title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.text(context)))),
-                    if (list[i].value != null) Text(list[i].value!, style: TextStyle(fontSize: 14, color: AppTheme.sub(context))),
+                    Expanded(child: Text(list[i].title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.text(context)))),
+                    if (list[i].value != null) Text(list[i].value!, style: TextStyle(fontSize: 13, color: AppTheme.sub(context))),
                     if (list[i].value != null) const SizedBox(width: 4),
-                    Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 24),
+                    Icon(Icons.chevron_right_rounded, color: AppTheme.sub(context), size: 22),
                   ],
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -316,12 +308,12 @@ class _SettingsPageState extends State<SettingsPage> {
       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
     ];
     final sec = <_SRow>[
-      _SRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', () => _info('Gizlilik ve Güvenlik', 'Dosyaların cihazında saklanır ve cihazında işlenir. Uygulama hesap veya şifre istemez.')),
       _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
+      _SRow(Icons.lock_outline_rounded, 'Gizlilik ve Güvenlik', () => _info('Gizlilik ve Güvenlik', 'Dosyaların cihazında saklanır ve cihazında işlenir. Uygulama hesap veya şifre istemez.')),
     ];
     final help = <_SRow>[
       _SRow(Icons.help_outline_rounded, 'Yardım Merkezi', () => _info('Yardım Merkezi', 'Belge açmak için Ana Sayfa’da “PDF Yükle”ye bas. Yeni belge için alttaki + düğmesini kullan. Tüm işlemler Araçlar sekmesinde.')),
-      _SRow(Icons.info_outline_rounded, 'Hakkında', () {
+      _SRow(Icons.info_outline_rounded, 'Hakkında', value: '1.0.0', () {
         showAboutDialog(
           context: context,
           applicationName: 'Paperline',
@@ -331,45 +323,34 @@ class _SettingsPageState extends State<SettingsPage> {
       }),
     ];
     final q = _lc(_q.trim());
+    final general = <_SRow>[...docs, ...sec];
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      backgroundColor: Ds.surface(context),
+      body: Column(
         children: [
-          Row(
+          DsHeader(
             children: [
-              Expanded(child: Text('Ayarlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppTheme.text(context)))),
-              IconButton(
-                icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded, color: AppTheme.text(context)),
-                onPressed: () => setState(() {
-                  _searching = !_searching;
-                  if (!_searching) _q = '';
-                }),
-              ),
+              const DsTitle('Ayarlar'),
+              const SizedBox(height: 10),
+              DsSearch(hint: 'Ayar ara', onChanged: (v) => setState(() => _q = v)),
             ],
           ),
-          if (_searching) ...[
-            const SizedBox(height: 6),
-            TextField(
-              autofocus: true,
-              onChanged: (v) => setState(() => _q = v),
-              decoration: const InputDecoration(
-                hintText: 'Ayar ara...',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+              children: [
+                if (q.isEmpty) _profileCard(),
+                if (q.isEmpty || _lc('tema açık koyu sistem görünüm').contains(q)) ...[
+                  _head('Görünüm'),
+                  _themeCard(),
+                ],
+                if (q.isEmpty) _head('Genel') else const SizedBox(height: 14),
+                _card(general),
+                if (q.isEmpty) _head('Destek') else const SizedBox(height: 14),
+                _card(help),
+              ],
             ),
-          ],
-          if (q.isEmpty) _profileCard(),
-          if (q.isEmpty || _lc('tema açık koyu sistem görünüm').contains(q)) ...[
-            _head('Görünüm'),
-            _themeCard(),
-          ],
-          if (q.isEmpty) _head('Belgeler') else const SizedBox(height: 14),
-          _card(docs),
-          if (q.isEmpty) _head('Güvenlik ve Dil') else const SizedBox(height: 14),
-          _card(sec),
-          if (q.isEmpty) _head('Destek') else const SizedBox(height: 14),
-          _card(help),
+          ),
         ],
       ),
     );

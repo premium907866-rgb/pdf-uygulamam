@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'app_theme.dart';
+import 'design.dart';
 import 'create_hub.dart';
 import 'files_screen.dart';
 import 'main.dart' show pdfMessengerKey, pdfNavKey;
@@ -140,69 +141,21 @@ class _AppShellState extends State<AppShell> {
 
   Widget _navItem(IconData icon, IconData sel, String label, int tab) {
     final on = _index == tab;
-    final accent = AppTheme.accent(context);
-    final off = AppTheme.sub(context);
+    final color = AppTheme.text(context);
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _go(tab),
-        child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: on ? AppTheme.accentSoft(context) : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(on ? sel : icon, color: on ? accent : off, size: 26),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-                    color: on ? accent : off,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _addNav() {
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _create,
-        onLongPress: _createImport,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Transform.translate(
-              offset: const Offset(0, -10),
-              child: Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: AppTheme.blue,
-                  shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: AppTheme.blue.withValues(alpha: 0.38), blurRadius: 14, offset: const Offset(0, 5))],
-                ),
-                child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
-              ),
-            ),
-            Transform.translate(
-              offset: const Offset(0, -10),
-              child: Text('Yeni', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.accent(context))),
+            Icon(on ? sel : icon, color: color, size: 24),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color),
             ),
           ],
         ),
@@ -210,29 +163,17 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _plusButton() {
-    return SizedBox(
-      width: 76,
-      child: Center(
-        child: Transform.translate(
-          offset: const Offset(0, -16),
-          child: GestureDetector(
-            onTap: _create,
-            onLongPress: _createImport,
-            child: Container(
-              width: 62,
-              height: 62,
-              decoration: BoxDecoration(
-                color: AppTheme.blue,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(color: AppTheme.blue.withValues(alpha: 0.38), blurRadius: 16, offset: const Offset(0, 6)),
-                ],
-              ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
-            ),
-          ),
-        ),
+  Widget _newButton() {
+    return GestureDetector(
+      onLongPress: _createImport,
+      child: FloatingActionButton.extended(
+        heroTag: 'yeni',
+        onPressed: _create,
+        backgroundColor: AppTheme.blue,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Yeni', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
     );
   }
@@ -240,9 +181,8 @@ class _AppShellState extends State<AppShell> {
   Widget _bottomBar() {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card(context),
-        border: Border(top: BorderSide(color: AppTheme.line(context))),
-        boxShadow: AppTheme.isDark(context) ? null : const [BoxShadow(color: Color(0x1017254A), blurRadius: 20, offset: Offset(0, -4))],
+        color: Ds.surface(context),
+        border: Border(top: BorderSide(color: Ds.hair(context))),
       ),
       child: SafeArea(
         top: false,
@@ -252,7 +192,6 @@ class _AppShellState extends State<AppShell> {
             children: [
               _navItem(Icons.home_outlined, Icons.home_rounded, 'Ana Sayfa', 0),
               _navItem(Icons.folder_outlined, Icons.folder_rounded, 'Dosyalar', 1),
-              _addNav(),
               _navItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'Araçlar', 2),
               _navItem(Icons.settings_outlined, Icons.settings_rounded, 'Ayarlar', 3),
             ],
@@ -273,30 +212,26 @@ class _AppShellState extends State<AppShell> {
           if (!didPop) setState(() => _index = 0);
         },
         child: Scaffold(
-          backgroundColor: AppTheme.bg(context),
-          body: SafeArea(
-            bottom: false,
-            child: IndexedStack(
-              index: _index,
-              children: [
-                _TabFade(
-                  active: _index == 0,
-                  child: HomeDash(
-                    key: ValueKey('h$_version'),
-                    onTools: () => _go(2),
-                    onFiles: () => _go(1),
-                    onSettings: () {},
-                    onDone: () {
-                      if (mounted) setState(() => _version++);
-                    },
-                  ),
+          backgroundColor: Ds.surface(context),
+          body: IndexedStack(
+            index: _index,
+            children: [
+              _TabFade(
+                active: _index == 0,
+                child: HomeDash(
+                  key: ValueKey('h$_version'),
+                  onFiles: () => _go(1),
+                  onDone: () {
+                    if (mounted) setState(() => _version++);
+                  },
                 ),
-                _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
-                _TabFade(active: _index == 2, child: const ToolsScreen()),
-                _TabFade(active: _index == 3, child: const SettingsPage()),
-              ],
-            ),
+              ),
+              _TabFade(active: _index == 1, child: FilesScreen(key: ValueKey('f$_version'))),
+              _TabFade(active: _index == 2, child: const ToolsScreen()),
+              _TabFade(active: _index == 3, child: const SettingsPage()),
+            ],
           ),
+          floatingActionButton: _index < 2 ? _newButton() : null,
           bottomNavigationBar: _bottomBar(),
         ),
       ),
