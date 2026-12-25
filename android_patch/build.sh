@@ -79,7 +79,7 @@ fi
 MANIFEST="build_proj/android/app/src/main/AndroidManifest.xml"
 grep -q "android.permission.INTERNET" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
 grep -q "android.permission.CAMERA" "$MANIFEST" || sed -i 's|<application|    <uses-permission android:name="android.permission.CAMERA"/>\n    <application|' "$MANIFEST"
-sed -i 's/android:label="pdf_master"/android:label="PDF"/' "$MANIFEST"
+sed -i 's/android:label="pdf_master"/android:label="PDF Master"/' "$MANIFEST"
 
 python3 android_patch/patch_manifest.py "$MANIFEST"
 find build_proj/android/app/src/main -name "MainActivity.*" -delete

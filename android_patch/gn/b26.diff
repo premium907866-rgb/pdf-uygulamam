@@ -1,0 +1,946 @@
+diff -ruN a/lib/app_main.dart b/lib/app_main.dart
+--- a/lib/app_main.dart	2026-12-25 15:27:50.296033920 +0300
++++ b/lib/app_main.dart	2026-12-25 15:27:50.340891829 +0300
+@@ -46,7 +46,7 @@
+     return ValueListenableBuilder<int>(
+       valueListenable: AppSettings.themeMode,
+       builder: (_, mode, __) => MaterialApp(
+-        title: 'Paperline',
++        title: 'PDF Master',
+         debugShowCheckedModeBanner: false,
+         scrollBehavior: const IosScrollBehavior(),
+         scaffoldMessengerKey: pdfMessengerKey,
+diff -ruN a/lib/convert_extra.dart b/lib/convert_extra.dart
+--- a/lib/convert_extra.dart	2026-12-25 15:27:50.296371932 +0300
++++ b/lib/convert_extra.dart	2026-12-25 15:27:50.340820224 +0300
+@@ -13,6 +13,7 @@
+ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+ 
+ import 'docx_utils.dart';
++import 'table_extract.dart';
+ 
+ // Eksik popüler dönüştürücüler (internetsiz): PDF -> PowerPoint, PDF -> Excel, PDF -> JPG.
+ class ConvertExtra {
+@@ -327,35 +328,21 @@
+       final sheets = <String>[];
+       final numRe = RegExp(r'^-?(0|[1-9][0-9]*)([.,][0-9]{1,2}|[.,][0-9]{4,})?$');
+       for (int pi = 0; pi < doc.pages.count; pi++) {
+-        List<sf.TextLine> lines;
++        List<List<String>> table;
+         try {
+-          lines = ext.extractTextLines(startPageIndex: pi, endPageIndex: pi);
++          table = pageTable(ext, pi);
+         } catch (_) {
+           continue;
+         }
+         final rows = StringBuffer();
+         var r = 0;
+-        for (final ln in lines) {
+-          // Kelimeleri boşluk boşluğuna göre hücrelere böl.
+-          final cells = <StringBuffer>[];
+-          double? prevR;
+-          for (final w in ln.wordCollection) {
+-            final t = w.text.trim();
+-            if (t.isEmpty) continue;
+-            final fs = (w.fontSize > 3 && w.fontSize < 200) ? w.fontSize : 11.0;
+-            final b = w.bounds;
+-            if (cells.isEmpty || prevR == null || b.left - prevR > math.max(fs * 0.9, 6.0)) {
+-              cells.add(StringBuffer(t));
+-            } else {
+-              cells.last.write(' $t');
+-            }
+-            prevR = b.right;
+-          }
++        for (final cells in table) {
+           if (cells.isEmpty) continue;
+           r++;
+           rows.write('<row r="$r">');
+           for (int c = 0; c < cells.length; c++) {
+-            final t = cells[c].toString();
++            final t = cells[c];
++            if (t.isEmpty) continue;
+             final ref = '${_col(c)}$r';
+             if (numRe.hasMatch(t)) {
+               rows.write('<c r="$ref"><v>${t.replaceAll(',', '.')}</v></c>');
+diff -ruN a/lib/html_pdf.dart b/lib/html_pdf.dart
+--- a/lib/html_pdf.dart	1970-01-01 02:00:00.000000000 +0200
++++ b/lib/html_pdf.dart	2026-12-25 15:27:50.305237529 +0300
+@@ -0,0 +1,338 @@
++import 'dart:convert';
++import 'dart:typed_data';
++
++import 'package:flutter/material.dart';
++
++import 'widget_pdf.dart';
++
++// HTML ve Markdown dosyalarini basliklar, listeler, tablolar ve bicimle PDF'e cevirir.
++
++String _esc(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
++
++String _inline(String s) {
++  var t = _esc(s);
++  t = t.replaceAllMapped(RegExp(r'`([^`]+)`'), (m) => '<code>${m[1]}</code>');
++  t = t.replaceAllMapped(RegExp(r'!\[([^\]]*)\]\((data:image/[^)\s]+)\)'), (m) => '<img src="${m[2]}">');
++  t = t.replaceAllMapped(RegExp(r'!\[([^\]]*)\]\([^)]*\)'), (m) => m[1] ?? '');
++  t = t.replaceAllMapped(RegExp(r'\[([^\]]+)\]\(([^)]*)\)'), (m) => '<u>${m[1]}</u>');
++  t = t.replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*|__([^_]+)__'), (m) => '<b>${m[1] ?? m[2]}</b>');
++  t = t.replaceAllMapped(RegExp(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])'), (m) => '<i>${m[1]}</i>');
++  return t;
++}
++
++String markdownToHtml(String md) {
++  final lines = md.replaceAll('\r\n', '\n').split('\n');
++  final out = StringBuffer();
++  final para = <String>[];
++  void flush() {
++    if (para.isNotEmpty) out.write('<p>${_inline(para.join(' '))}</p>');
++    para.clear();
++  }
++
++  var code = false;
++  var table = false;
++  for (var i = 0; i < lines.length; i++) {
++    final l = lines[i];
++    if (l.trimLeft().startsWith('```')) {
++      flush();
++      code = !code;
++      out.write(code ? '<pre>' : '</pre>');
++      continue;
++    }
++    if (code) {
++      out.write('${_esc(l)}\n');
++      continue;
++    }
++    final t = l.trim();
++    if (t.startsWith('|')) {
++      flush();
++      if (!table) out.write('<table>');
++      table = true;
++      if (!RegExp(r'^[|\s:\-]+$').hasMatch(t)) {
++        final cells = t.replaceAll(RegExp(r'^\||\|$'), '').split('|');
++        out.write('<tr>${cells.map((c) => '<td>${_inline(c.trim())}</td>').join()}</tr>');
++      }
++      continue;
++    }
++    if (table) {
++      out.write('</table>');
++      table = false;
++    }
++    if (t.isEmpty) {
++      flush();
++      continue;
++    }
++    final h = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(t);
++    final ul = RegExp(r'^[-*+]\s+(.*)$').firstMatch(t);
++    final ol = RegExp(r'^(\d+)[.)]\s+(.*)$').firstMatch(t);
++    if (h != null) {
++      flush();
++      final n = h[1]!.length;
++      out.write('<h$n>${_inline(h[2]!)}</h$n>');
++    } else if (RegExp(r'^([-*_])\1{2,}$').hasMatch(t)) {
++      flush();
++      out.write('<hr>');
++    } else if (ul != null) {
++      flush();
++      out.write('<ul><li>${_inline(ul[1]!)}</li></ul>');
++    } else if (ol != null) {
++      flush();
++      out.write('<ol start="${ol[1]}"><li>${_inline(ol[2]!)}</li></ol>');
++    } else if (t.startsWith('>')) {
++      flush();
++      out.write('<blockquote>${_inline(t.substring(1).trim())}</blockquote>');
++    } else {
++      para.add(t);
++    }
++  }
++  flush();
++  if (table) out.write('</table>');
++  if (code) out.write('</pre>');
++  return out.toString();
++}
++
++const Map<String, String> _ents = {
++  'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': '\u00a0',
++  'copy': '©', 'reg': '®', 'deg': '°', 'euro': '€', 'ndash': '–', 'mdash': '—', 'hellip': '…',
++  'bull': '•', 'middot': '·', 'laquo': '«', 'raquo': '»', 'lsquo': '‘', 'rsquo': '’',
++  'ldquo': '“', 'rdquo': '”', 'ccedil': 'ç', 'Ccedil': 'Ç', 'ouml': 'ö', 'Ouml': 'Ö',
++  'uuml': 'ü', 'Uuml': 'Ü', 'times': '×',
++};
++
++String _decode(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);'), (m) {
++      final e = m[1]!;
++      if (e.startsWith('#')) {
++        final v = e.startsWith('#x') ? int.tryParse(e.substring(2), radix: 16) : int.tryParse(e.substring(1));
++        return (v != null && v > 0 && v <= 0x10FFFF) ? String.fromCharCode(v) : '';
++      }
++      return _ents[e] ?? m[0]!;
++    });
++
++class _Builder {
++  final List<PdfBlock> blocks = [];
++  final List<ImageProvider> images = [];
++  final List<InlineSpan> spans = [];
++  final StringBuffer text = StringBuffer();
++  int bold = 0, italic = 0, under = 0, mono = 0, strike = 0, quote = 0, pre = 0, head = 0;
++  final List<int?> lists = []; // null: madde imli, sayi: sirali
++  String? marker;
++  List<List<String>>? table;
++  List<String>? row;
++  StringBuffer? cell;
++
++  double get _size => head == 0 ? 11 : const [22.0, 18.0, 15.0, 13.0, 12.0, 11.0][head - 1];
++
++  void addText(String raw) {
++    var s = _decode(pre > 0 ? raw : raw.replaceAll(RegExp(r'\s+'), ' '));
++    if (cell != null) {
++      cell!.write(s);
++      return;
++    }
++    if (table != null) return;
++    if (pre == 0 && (spans.isEmpty || text.toString().endsWith('\n'))) s = s.trimLeft();
++    if (s.isEmpty) return;
++    text.write(s);
++    spans.add(TextSpan(
++      text: s,
++      style: TextStyle(
++        fontWeight: (bold > 0 || head > 0) ? FontWeight.w700 : FontWeight.w400,
++        fontStyle: italic > 0 ? FontStyle.italic : FontStyle.normal,
++        decoration: under > 0 ? TextDecoration.underline : (strike > 0 ? TextDecoration.lineThrough : TextDecoration.none),
++        fontFamily: (mono > 0 || pre > 0) ? 'monospace' : 'Roboto',
++      ),
++    ));
++  }
++
++  void flush() {
++    final mk = marker;
++    if (spans.isEmpty) return;
++    Widget w = Text.rich(TextSpan(
++      children: List.of(spans),
++      style: TextStyle(color: const Color(0xFF1B1B1B), fontSize: pre > 0 ? 9.5 : _size, height: 1.4),
++    ));
++    if (pre > 0) {
++      w = Container(color: const Color(0xFFF2F4F7), padding: const EdgeInsets.all(8), child: w);
++    } else if (quote > 0) {
++      w = Container(
++        decoration: const BoxDecoration(border: Border(left: BorderSide(color: Color(0xFFB0B6C0), width: 3))),
++        padding: const EdgeInsets.only(left: 10),
++        child: w,
++      );
++    }
++    if (lists.isNotEmpty) {
++      w = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
++        SizedBox(width: 14.0 * lists.length + 6, child: Text(mk ?? '', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, height: 1.4))),
++        const SizedBox(width: 6),
++        Expanded(child: w),
++      ]);
++    }
++    blocks.add(PdfBlock(
++      Padding(padding: EdgeInsets.only(top: head > 0 ? 8 : 0, bottom: lists.isNotEmpty ? 2 : 7), child: w),
++      '${mk ?? ''} ${text.toString()}',
++    ));
++    spans.clear();
++    text.clear();
++    marker = null;
++  }
++
++  void endTable() {
++    final t = table;
++    table = null;
++    row = null;
++    cell = null;
++    if (t == null || t.isEmpty) return;
++    var cols = 0;
++    for (final r in t) {
++      if (r.length > cols) cols = r.length;
++    }
++    if (cols == 0) return;
++    // Uzun tablolar sayfalara bolunebilsin diye her satir ayri blok.
++    for (var i = 0; i < t.length; i++) {
++      const side = BorderSide(color: Color(0xFF9AA0AA), width: 0.6);
++      blocks.add(PdfBlock(
++        Container(
++          decoration: BoxDecoration(border: Border(top: i == 0 ? side : BorderSide.none, left: side)),
++          child: IntrinsicHeight(
++            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
++              for (var c = 0; c < cols; c++)
++                Expanded(
++                  child: Container(
++                    decoration: BoxDecoration(color: i == 0 ? const Color(0xFFEEF1F6) : null, border: const Border(right: side, bottom: side)),
++                    padding: const EdgeInsets.all(4),
++                    child: Text(c < t[i].length ? t[i][c] : '', style: TextStyle(fontSize: 10, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400)),
++                  ),
++                ),
++            ]),
++          ),
++        ),
++        t[i].join('  '),
++      ));
++    }
++    blocks.add(const PdfBlock(SizedBox(height: 8), ''));
++  }
++
++  void image(String tag) {
++    final m = RegExp(r'''src\s*=\s*["']data:image/[^;]+;base64,([^"']+)["']''', caseSensitive: false).firstMatch(tag);
++    if (m == null || table != null) return;
++    try {
++      final Uint8List b = base64Decode(m[1]!.replaceAll(RegExp(r'\s'), ''));
++      flush();
++      final provider = MemoryImage(b);
++      images.add(provider);
++      blocks.add(PdfBlock(
++        Padding(
++          padding: const EdgeInsets.only(bottom: 8),
++          child: Align(
++            alignment: Alignment.centerLeft,
++            child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 600), child: Image(image: provider, fit: BoxFit.scaleDown)),
++          ),
++        ),
++        '',
++      ));
++    } catch (_) {}
++  }
++
++  void run(String html) {
++    final src = html
++        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
++        .replaceAll(RegExp(r'<(script|style|head|title|noscript)\b[^>]*>.*?</\1\s*>', dotAll: true, caseSensitive: false), '');
++    for (final m in RegExp(r'<[^>]*>|[^<]+|<').allMatches(src)) {
++      final tok = m[0]!;
++      if (tok.length < 2 || !tok.startsWith('<')) {
++        addText(tok);
++        continue;
++      }
++      final tm = RegExp(r'^<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9]*)').firstMatch(tok);
++      if (tm == null) continue;
++      final open = tm[1]!.isEmpty;
++      final tag = tm[2]!.toLowerCase();
++      final d = open ? 1 : -1;
++      int step(int v) => (v + d) < 0 ? 0 : v + d;
++      switch (tag) {
++        case 'b' || 'strong':
++          bold = step(bold);
++        case 'i' || 'em':
++          italic = step(italic);
++        case 'u' || 'a':
++          under = step(under);
++        case 's' || 'del' || 'strike':
++          strike = step(strike);
++        case 'code' || 'kbd':
++          mono = step(mono);
++        case 'br':
++          if (cell != null) {
++            cell!.write('\n');
++          } else if (spans.isNotEmpty) {
++            spans.add(const TextSpan(text: '\n'));
++            text.write('\n');
++          }
++        case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
++          flush();
++          head = open ? int.parse(tag.substring(1)) : 0;
++        case 'p' || 'div' || 'section' || 'article' || 'header' || 'footer' || 'main' || 'nav' || 'figure':
++          if (cell == null) flush();
++        case 'blockquote':
++          flush();
++          quote = step(quote);
++        case 'pre':
++          flush();
++          pre = step(pre);
++        case 'ul' || 'ol':
++          flush();
++          if (open) {
++            final st = RegExp(r'start\s*=\s*["' "'" r']?(\d+)').firstMatch(tok);
++            lists.add(tag == 'ol' ? (int.tryParse(st?[1] ?? '') ?? 1) : null);
++          } else if (lists.isNotEmpty) {
++            lists.removeLast();
++          }
++        case 'li':
++          flush();
++          if (open && lists.isNotEmpty) {
++            final n = lists.last;
++            marker = n == null ? '•' : '$n.';
++            if (n != null) lists.last = n + 1;
++          }
++        case 'hr':
++          flush();
++          blocks.add(const PdfBlock(Divider(height: 16, thickness: 1, color: Color(0xFFB0B6C0)), ''));
++        case 'img':
++          image(tok);
++        case 'table':
++          flush();
++          if (open) {
++            table = [];
++          } else {
++            endTable();
++          }
++        case 'tr':
++          if (table != null) {
++            if (open) {
++              row = [];
++              table!.add(row!);
++            } else {
++              row = null;
++            }
++          }
++        case 'td' || 'th':
++          if (row != null) {
++            if (open) {
++              cell = StringBuffer();
++            } else if (cell != null) {
++              row!.add(cell.toString().trim());
++              cell = null;
++            }
++          }
++      }
++    }
++    flush();
++    endTable();
++  }
++}
++
++Future<Uint8List> htmlMdToPdf(BuildContext context, String raw, String fileName) {
++  final n = fileName.toLowerCase();
++  final isHtml = n.endsWith('.html') || n.endsWith('.htm');
++  final b = _Builder();
++  b.run(isHtml ? raw : markdownToHtml(raw));
++  return blocksToPdf(context, b.blocks, images: b.images);
++}
+diff -ruN a/lib/pptx_view.dart b/lib/pptx_view.dart
+--- a/lib/pptx_view.dart	2026-12-25 15:27:50.297657028 +0300
++++ b/lib/pptx_view.dart	2026-12-25 15:27:50.339882005 +0300
+@@ -1,3 +1,4 @@
++import 'widget_pdf.dart';
+ import 'dart:async';
+ import 'dart:convert';
+ import 'dart:io';
+@@ -934,3 +935,23 @@
+     );
+   }
+ }
++
++// Her slayt, goruntuleyicideki cizimiyle bir PDF sayfasi olur.
++Future<Uint8List> pptxToPdfBytes(BuildContext context, Uint8List bytes) async {
++  final deck = _PptxParser(DocxUtils.readZip(bytes)).parse();
++  if (deck.slides.isEmpty) throw 'Slayt bulunamadı.';
++  final page = Size(deck.w / 12700, deck.h / 12700);
++  final out = PdfPageBuilder();
++  for (final slide in deck.slides) {
++    if (!context.mounted) throw 'Dönüştürme iptal edildi.';
++    final png = await withOffscreen(
++      context,
++      page.width,
++      _SlideView(slide: slide, deck: deck, width: page.width),
++      (b) => boundaryPng(b, 2),
++      images: [for (final s in slide.shapes) if (s.img != null) MemoryImage(s.img!)],
++    );
++    await out.addPage(page, png, [(Rect.fromLTWH(12, 12, page.width - 24, page.height - 24), slide.text)]);
++  }
++  return out.finish();
++}
+diff -ruN a/lib/pro_converters.dart b/lib/pro_converters.dart
+--- a/lib/pro_converters.dart	2026-12-25 15:27:50.297793900 +0300
++++ b/lib/pro_converters.dart	2026-12-25 15:27:50.340698519 +0300
+@@ -11,6 +11,9 @@
+ import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
+ 
+ import 'docx_utils.dart';
++import 'html_pdf.dart';
++import 'pptx_view.dart' show pptxToPdfBytes;
++import 'table_extract.dart';
+ import 'convert_extra.dart';
+ import 'main.dart' show PdfService;
+ import 'pro_viewer.dart' show ProPdfViewerScreen;
+@@ -221,18 +224,17 @@
+     final csvData = await _busy('Tablo verileri ayıklanıyor...', () async {
+       final doc = sfpdf.PdfDocument(inputBytes: bytes);
+       final extractor = sfpdf.PdfTextExtractor(doc);
+-      final sb = StringBuffer();
++      // Excel'in Turkce ayarinda sutunlar dogru acilsin diye ';' ve BOM.
++      final sb = StringBuffer('\uFEFF');
++      var count = 0;
+       try {
+         for (int pi = 0; pi < doc.pages.count; pi++) {
+-          final lines = extractor.extractTextLines(startPageIndex: pi, endPageIndex: pi);
+-          for (final line in lines) {
+-            final t = line.text.trim();
+-            if (t.isEmpty) continue;
+-            final cells = t.split(RegExp(r'\s{2,}|\t')).map((c) => '"${c.replaceAll('"', '""')}"');
+-            sb.writeln(cells.join(','));
++          for (final row in pageTable(extractor, pi)) {
++            sb.writeln(row.map((c) => '"${c.replaceAll('"', '""')}"').join(';'));
++            count++;
+           }
+         }
+-        return sb.toString();
++        return count == 0 ? '' : sb.toString();
+       } finally {
+         doc.dispose();
+       }
+@@ -255,47 +257,8 @@
+     final name = picked.name as String;
+ 
+     final out = await _busy('Sunum dönüştürülüyor...', () async {
+-      final files = DocxUtils.readZip(bytes);
+-      final slideFiles = files.keys.where((k) => k.startsWith('ppt/slides/slide') && k.endsWith('.xml')).toList()..sort();
+-      if (slideFiles.isEmpty) throw Exception('Slayt bulunamadı.');
+-
+-      final doc = sfpdf.PdfDocument();
+-      final fontBytes = await _getFontBytes();
+-      final titleFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 18, style: sfpdf.PdfFontStyle.bold) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 18, style: sfpdf.PdfFontStyle.bold);
+-      final bodyFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 12) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 12);
+-      final numFont = fontBytes != null ? sfpdf.PdfTrueTypeFont(fontBytes, 9) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
+-
+-      for (int i = 0; i < slideFiles.length; i++) {
+-        final xml = utf8.decode(files[slideFiles[i]]!, allowMalformed: true);
+-        final texts = <String>[];
+-        for (final m in RegExp(r'<a:t>(.*?)</a:t>', dotAll: true).allMatches(xml)) {
+-          final t = m.group(1)?.trim();
+-          if (t != null && t.isNotEmpty) texts.add(t);
+-        }
+-
+-        final sec = doc.sections!.add();
+-        sec.pageSettings.size = Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width);
+-        sec.pageSettings.margins.all = 0;
+-        final page = sec.pages.add();
+-        final sz = page.getClientSize();
+-        final g = page.graphics;
+-
+-        g.drawRectangle(brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(26, 82, 118)), bounds: Rect.fromLTWH(0, 0, sz.width, 70));
+-        g.drawString(texts.isNotEmpty ? texts.first : 'Slayt ${i + 1}', titleFont, brush: sfpdf.PdfBrushes.white, bounds: Rect.fromLTWH(28, 22, sz.width - 56, 36));
+-
+-        double y = 100;
+-        for (int ti = 1; ti < texts.length; ti++) {
+-          if (y > sz.height - 50) break;
+-          g.drawEllipse(Rect.fromLTWH(36, y + 5, 5, 5), brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)));
+-          g.drawString(texts[ti], bodyFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(40, 40, 40)), bounds: Rect.fromLTWH(50, y, sz.width - 80, 24));
+-          y += 26;
+-        }
+-        g.drawString('Slayt ${i + 1} / ${slideFiles.length}', numFont, brush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(128, 128, 128)), bounds: Rect.fromLTWH(0, sz.height - 24, sz.width - 24, 18), format: sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.right));
+-      }
+-
+-      final outPdf = Uint8List.fromList(await doc.save());
+-      doc.dispose();
+-      return outPdf;
++      if (!mounted) throw 'İptal edildi.';
++      return pptxToPdfBytes(context, bytes);
+     });
+ 
+     if (out == null) return;
+@@ -310,10 +273,9 @@
+     final name = picked.name as String;
+ 
+     final out = await _busy('Dönüştürülüyor...', () async {
+-      String raw = utf8.decode(bytes, allowMalformed: true);
+-      raw = raw.replaceAll(RegExp(r'<br\s*/?>|</p>|</div>', caseSensitive: false), '\n');
+-      raw = raw.replaceAll(RegExp(r'<[^>]+>'), '');
+-      return PdfService.createPdfFromText(title: name.substring(0, name.lastIndexOf('.')), body: raw.trim());
++      final raw = utf8.decode(bytes, allowMalformed: true);
++      if (!mounted) throw 'İptal edildi.';
++      return htmlMdToPdf(context, raw, name);
+     });
+ 
+     if (out == null) return;
+diff -ruN a/lib/settings_page.dart b/lib/settings_page.dart
+--- a/lib/settings_page.dart	2026-12-25 15:27:50.297962876 +0300
++++ b/lib/settings_page.dart	2026-12-25 15:27:50.340970387 +0300
+@@ -316,7 +316,7 @@
+       _SRow(Icons.info_outline_rounded, 'Hakkında', value: '1.0.0', () {
+         showAboutDialog(
+           context: context,
+-          applicationName: 'Paperline',
++          applicationName: 'PDF Master',
+           applicationVersion: '1.0.0',
+           applicationLegalese: 'PDF, not ve belge işlemleri tek uygulamada.',
+         );
+diff -ruN a/lib/table_extract.dart b/lib/table_extract.dart
+--- a/lib/table_extract.dart	1970-01-01 02:00:00.000000000 +0200
++++ b/lib/table_extract.dart	2026-12-25 15:27:50.306308753 +0300
+@@ -0,0 +1,75 @@
++import 'dart:math' as math;
++
++import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
++
++// PDF sayfasindaki yazilari konumlarina gore satir ve sutunlara ayirir.
++class _W {
++  final String t;
++  final double l, r, cy, h, fs;
++  _W(this.t, this.l, this.r, this.cy, this.h, this.fs);
++}
++
++List<List<String>> pageTable(sf.PdfTextExtractor ext, int page) {
++  final words = <_W>[];
++  for (final ln in ext.extractTextLines(startPageIndex: page, endPageIndex: page)) {
++    for (final w in ln.wordCollection) {
++      final t = w.text.trim();
++      if (t.isEmpty) continue;
++      final b = w.bounds;
++      final fs = (w.fontSize > 3 && w.fontSize < 200) ? w.fontSize : 11.0;
++      words.add(_W(t, b.left, b.right, b.center.dy, b.height, fs));
++    }
++  }
++  words.sort((a, b) => a.cy.compareTo(b.cy));
++  // Ayni yukseklikteki kelimeler tek satir (tablo hucreleri ayri yazilmis olabilir).
++  final lines = <List<_W>>[];
++  for (final w in words) {
++    if (lines.isNotEmpty && (w.cy - lines.last.first.cy).abs() < math.max(3.0, w.h * 0.6)) {
++      lines.last.add(w);
++    } else {
++      lines.add([w]);
++    }
++  }
++  final rows = <List<(double, String)>>[];
++  for (final line in lines) {
++    line.sort((a, b) => a.l.compareTo(b.l));
++    final cells = <(double, String)>[];
++    double? prevR;
++    for (final w in line) {
++      if (prevR == null || w.l - prevR > math.max(w.fs * 0.9, 6.0)) {
++        cells.add((w.l, w.t));
++      } else {
++        cells.last = (cells.last.$1, '${cells.last.$2} ${w.t}');
++      }
++      prevR = w.r;
++    }
++    rows.add(cells);
++  }
++  // Sutun baslangiclari: birden fazla hucreli satirlardan.
++  final xs = [for (final r in rows) if (r.length > 1) for (final c in r) c.$1]..sort();
++  final cols = <double>[];
++  double? last;
++  for (final x in xs) {
++    if (last == null || x - last > 14) cols.add(x);
++    last = x;
++  }
++  return [
++    for (final r in rows) _place(r, cols),
++  ];
++}
++
++List<String> _place(List<(double, String)> row, List<double> cols) {
++  if (cols.isEmpty) return [for (final c in row) c.$2];
++  final out = <String>[];
++  for (final c in row) {
++    var i = 0;
++    while (i + 1 < cols.length && cols[i + 1] <= c.$1 + 7) {
++      i++;
++    }
++    while (out.length <= i) {
++      out.add('');
++    }
++    out[i] = out[i].isEmpty ? c.$2 : '${out[i]} ${c.$2}';
++  }
++  return out;
++}
+diff -ruN a/lib/tools_screen.dart b/lib/tools_screen.dart
+--- a/lib/tools_screen.dart	2026-12-25 15:27:50.298779087 +0300
++++ b/lib/tools_screen.dart	2026-12-25 15:27:50.340398503 +0300
+@@ -26,6 +26,7 @@
+ 
+ import 'camscanner_tool.dart';
+ import 'docx_utils.dart';
++import 'word_view.dart' show docxToPdf;
+ import 'main.dart' show PdfService;
+ import 'pro_converters.dart';
+ import 'pdf_to_word.dart';
+@@ -323,9 +324,8 @@
+     final name = picked.name as String;
+     final pdf = await _busy(() async {
+       final bytes = await picked.readAsBytes();
+-      final text = DocxUtils.docxToText(bytes);
+-      if (text.isEmpty) throw 'Belgede okunabilir metin bulunamadı.';
+-      return PdfService.createPdfFromText(title: _stripExt(name), body: text);
++      if (!mounted) throw 'İptal edildi.';
++      return docxToPdf(context, bytes);
+     });
+     if (pdf == null) return;
+     await _saveAndOpen(pdf, '${_stripExt(name)}.pdf');
+diff -ruN a/lib/widget_pdf.dart b/lib/widget_pdf.dart
+--- a/lib/widget_pdf.dart	1970-01-01 02:00:00.000000000 +0200
++++ b/lib/widget_pdf.dart	2026-12-25 15:27:50.304032865 +0300
+@@ -0,0 +1,223 @@
++import 'dart:math' as math;
++import 'dart:typed_data';
++import 'dart:ui' as ui;
++
++import 'package:flutter/material.dart';
++import 'package:flutter/rendering.dart';
++import 'package:flutter/services.dart' show rootBundle;
++import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
++
++// Widget'lari ekran disinda cizip PDF sayfasina cevirir (Word, sunum, HTML donusturme).
++// Gorunum korunur; aranabilmesi icin uzerine gorunmez metin yazilir.
++class PdfPageBuilder {
++  final sf.PdfDocument doc = sf.PdfDocument();
++  Uint8List? _font;
++  bool _fontTried = false;
++
++  Future<sf.PdfFont?> _textFont() async {
++    if (!_fontTried) {
++      _fontTried = true;
++      try {
++        _font = (await rootBundle.load('assets/fonts/Roboto-Regular.ttf')).buffer.asUint8List();
++      } catch (_) {}
++    }
++    final f = _font;
++    return f == null ? null : sf.PdfTrueTypeFont(f, 6);
++  }
++
++  // size: sayfa olcusu (punto). png sayfayi tam kaplar.
++  Future<void> addPage(Size size, Uint8List png, List<(Rect, String)> texts) async {
++    final sec = doc.sections!.add();
++    sec.pageSettings.orientation = size.width > size.height ? sf.PdfPageOrientation.landscape : sf.PdfPageOrientation.portrait;
++    sec.pageSettings.size = size;
++    sec.pageSettings.margins.all = 0;
++    final g = sec.pages.add().graphics;
++    g.drawImage(sf.PdfBitmap(png), Rect.fromLTWH(0, 0, size.width, size.height));
++    final font = await _textFont();
++    if (font == null) return;
++    final st = g.save();
++    g.setTransparency(0);
++    for (final t in texts) {
++      if (t.$2.trim().isEmpty || t.$1.width < 4 || t.$1.height < 4) continue;
++      g.drawString(t.$2, font, brush: sf.PdfBrushes.black, bounds: t.$1);
++    }
++    g.restore(st);
++  }
++
++  Future<Uint8List> finish() async {
++    try {
++      return Uint8List.fromList(await doc.save());
++    } finally {
++      doc.dispose();
++    }
++  }
++}
++
++// Bir widget'i verilen genislikte ekran disinda kurar; olcum/goruntu alindiktan sonra kaldirir.
++Future<T> withOffscreen<T>(
++  BuildContext context,
++  double width,
++  Widget child,
++  Future<T> Function(RenderRepaintBoundary boundary) use, {
++  List<ImageProvider> images = const [],
++}) async {
++  for (final im in images) {
++    if (!context.mounted) break;
++    await precacheImage(im, context, onError: (_, __) {});
++  }
++  if (!context.mounted) throw 'Dönüştürme iptal edildi.';
++  final key = GlobalKey();
++  final entry = OverlayEntry(
++    builder: (ctx) => Positioned(
++      left: -(width + 4000),
++      top: 0,
++      width: width,
++      child: IgnorePointer(
++        child: MediaQuery(
++          data: MediaQuery.of(ctx).copyWith(textScaler: TextScaler.noScaling),
++          child: RepaintBoundary(
++            key: key,
++            child: Material(
++              color: Colors.white,
++              child: DefaultTextStyle(
++                style: const TextStyle(color: Color(0xFF1B1B1B), fontSize: 11, fontFamily: 'Roboto'),
++                child: child,
++              ),
++            ),
++          ),
++        ),
++      ),
++    ),
++  );
++  Overlay.of(context, rootOverlay: true).insert(entry);
++  try {
++    for (var i = 0; i < 3; i++) {
++      WidgetsBinding.instance.scheduleFrame();
++      await WidgetsBinding.instance.endOfFrame;
++    }
++    await Future<void>.delayed(const Duration(milliseconds: 30));
++    final ro = key.currentContext?.findRenderObject();
++    if (ro is! RenderRepaintBoundary) throw 'Sayfa çizilemedi.';
++    return await use(ro);
++  } finally {
++    entry.remove();
++  }
++}
++
++Future<Uint8List> boundaryPng(RenderRepaintBoundary b, double ratio) async {
++  final h = math.max(1.0, b.size.height);
++  final r = math.min(ratio, 6000 / math.max(h, b.size.width));
++  final ui.Image img = await b.toImage(pixelRatio: r);
++  try {
++    final data = await img.toByteData(format: ui.ImageByteFormat.png);
++    if (data == null) throw 'Sayfa görüntüsü alınamadı.';
++    return data.buffer.asUint8List();
++  } finally {
++    img.dispose();
++  }
++}
++
++class PdfBlock {
++  final Widget child;
++  final String text;
++  const PdfBlock(this.child, this.text);
++}
++
++// Bloklari sirayla sayfalara yerlestirir. Sayfaya sigmayan blok sonraki sayfaya gecer;
++// sayfadan uzun blok dilimlenir.
++Future<Uint8List> blocksToPdf(
++  BuildContext context,
++  List<PdfBlock> blocks, {
++  Size page = const Size(595, 842),
++  double left = 56,
++  double right = 56,
++  double top = 56,
++  double bottom = 56,
++  List<ImageProvider> images = const [],
++  void Function(int done)? onPage,
++}) async {
++  if (blocks.isEmpty) throw 'Belgede gösterilecek içerik bulunamadı.';
++  final inner = math.max(60.0, page.width - left - right);
++  final usable = math.max(60.0, page.height - top - bottom);
++
++  // 1) Olcum
++  final keys = [for (final _ in blocks) GlobalKey()];
++  final heights = await withOffscreen(
++    context,
++    inner,
++    Column(
++      mainAxisSize: MainAxisSize.min,
++      crossAxisAlignment: CrossAxisAlignment.stretch,
++      children: [for (var i = 0; i < blocks.length; i++) KeyedSubtree(key: keys[i], child: blocks[i].child)],
++    ),
++    (_) async => [for (final k in keys) (k.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0.0],
++    images: images,
++  );
++
++  // 2) Sayfalara bolme: (blok, dilimin baslangici, yukseklik)
++  final pages = <List<(int, double, double)>>[[]];
++  var y = 0.0;
++  for (var i = 0; i < blocks.length; i++) {
++    final h = heights[i];
++    if (h <= 0) continue;
++    if (h <= usable) {
++      if (y + h > usable && pages.last.isNotEmpty) {
++        pages.add([]);
++        y = 0;
++      }
++      pages.last.add((i, 0, h));
++      y += h;
++    } else {
++      for (var off = 0.0; off < h; off += usable) {
++        if (pages.last.isNotEmpty) pages.add([]);
++        final part = math.min(usable, h - off);
++        pages.last.add((i, off, part));
++        y = part;
++      }
++    }
++    if (pages.length > 300) throw 'Belge çok uzun (300 sayfadan fazla).';
++  }
++
++  // 3) Cizim
++  final out = PdfPageBuilder();
++  for (var p = 0; p < pages.length; p++) {
++    if (!context.mounted) throw 'Dönüştürme iptal edildi.';
++    final kids = <Widget>[];
++    final texts = <(Rect, String)>[];
++    var at = top;
++    for (final (i, off, h) in pages[p]) {
++      final whole = off == 0 && h >= heights[i];
++      kids.add(whole
++          ? blocks[i].child
++          : SizedBox(
++              height: h,
++              child: ClipRect(
++                child: OverflowBox(
++                  alignment: Alignment.topCenter,
++                  minHeight: 0,
++                  maxHeight: double.infinity,
++                  child: Transform.translate(offset: Offset(0, -off), child: blocks[i].child),
++                ),
++              ),
++            ));
++      if (off == 0) texts.add((Rect.fromLTWH(left, at, inner, h), blocks[i].text));
++      at += h;
++    }
++    final png = await withOffscreen(
++      context,
++      page.width,
++      SizedBox(
++        height: page.height,
++        child: Padding(
++          padding: EdgeInsets.fromLTRB(left, top, right, 0),
++          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: kids),
++        ),
++      ),
++      (b) => boundaryPng(b, 2.2),
++      images: images,
++    );
++    await out.addPage(page, png, texts);
++    onPage?.call(p + 1);
++  }
++  return out.finish();
++}
+diff -ruN a/lib/word_view.dart b/lib/word_view.dart
+--- a/lib/word_view.dart	2026-12-25 15:27:50.299673955 +0300
++++ b/lib/word_view.dart	2026-12-25 15:27:50.339593531 +0300
+@@ -15,6 +15,7 @@
+ import 'docx_utils.dart';
+ import 'main.dart' show PdfService;
+ import 'pro_viewer.dart' show ProPdfViewerScreen;
++import 'widget_pdf.dart';
+ 
+ part 'word_xml.dart';
+ part 'word_doc.dart';
+@@ -628,3 +629,52 @@
+     );
+   }
+ }
++
++// Goruntuleyicideki cizimin aynisiyla (sayfa duzeni, 1 punto = 1 birim) PDF uretir.
++Future<Uint8List> docxToPdf(BuildContext context, Uint8List bytes) {
++  final files = DocxUtils.readZip(bytes);
++  final dx = files['word/document.xml'];
++  if (dx == null) throw const FormatException('document.xml yok');
++  final doc = _DocParser(files, utf8.decode(dx, allowMalformed: true)).run();
++  final view = _WordViewScreenState()
++    .._doc = doc
++    .._showTrack = false;
++  final inner = math.max(60.0, doc.pgW - doc.mL - doc.mR);
++  final c = _Ctx(1, inner, 0, const Color(0xFF1B1B1B));
++  final images = <ImageProvider>[];
++  String textOf(_Block b) {
++    if (b is _Para) return [b.text, for (final e in b.extra) textOf(e)].join(' ');
++    final t = b as _Tbl;
++    return [
++      for (final r in t.rows) [for (final cl in r.cells) cl.blocks.map(textOf).join(' ')].join('  '),
++    ].join('\n');
++  }
++
++  void collect(_Block b) {
++    if (b is _Para) {
++      for (final s in b.segs) {
++        final im = s.img;
++        if (im != null) images.add(ResizeImage(MemoryImage(im.bytes), width: 1400));
++      }
++      b.extra.forEach(collect);
++    } else {
++      for (final r in (b as _Tbl).rows) {
++        for (final cl in r.cells) {
++          cl.blocks.forEach(collect);
++        }
++      }
++    }
++  }
++
++  doc.blocks.forEach(collect);
++  // Comment isaretleri PDF'e girmesin.
++  doc.comments.clear();
++  return blocksToPdf(
++    context,
++    [for (final b in doc.blocks) PdfBlock(view._blockW(b, c), textOf(b))],
++    page: Size(doc.pgW, doc.pgW * 842 / 595),
++    left: doc.mL,
++    right: doc.mR,
++    images: images,
++  );
++}
