@@ -45,7 +45,7 @@ import 'main.dart' show PdfService;
 import 'recent_store.dart' show RecentStore;
 import 'pdf_to_word.dart' show PdfToWord;
 import 'pro_tools.dart' show ProPageOrganizerScreen;
-import 'pro_viewer_ops.dart' show ProViewerOps;
+import 'pro_viewer_ops.dart' show ProViewerOps, ProViewerDialogs;
 
 // Bu boyuttan buyuk PDF'ler hizli goruntuleyicide acilir (bayt). 0 = hepsi.
 const int kBigPdfBytes = 0;
@@ -968,12 +968,15 @@ class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
   final VoidCallback? onEdit;
+  // Araclar sekmesinden acilinca hazir gelen arac: sign, text, fix, postit.
+  final String? startAction;
 
   const BigPdfViewerScreen({
     super.key,
     required this.file,
     required this.title,
     this.onEdit,
+    this.startAction,
   });
 
   @override
@@ -1131,6 +1134,22 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
     _tick.value++;
     await _checkDraft();
+    if (mounted) _runStartAction();
+  }
+
+  void _runStartAction() {
+    switch (widget.startAction) {
+      case 'sign':
+        _menu('sign');
+      case 'text':
+        _setTool(_Tool.text);
+        _snack('Yazı eklemek istediğin yere dokun.');
+      case 'fix':
+        _setTool(_Tool.fix);
+        _snack('Düzeltmek istediğin yazıyı seç.');
+      case 'postit':
+        _penPostIt();
+    }
   }
 
   @override
@@ -3796,6 +3815,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             ),
           );
           if (out1 != null) await _applyBytes(out1, 'Kırpma uygulandı.');
+        case 'sign':
+          if (!mounted) return;
+          final sig = await ProViewerDialogs.openSignatureVault(context, _snack);
+          if (sig == null || !mounted) return;
+          final outS = await Navigator.push<Uint8List?>(
+            context,
+            MaterialPageRoute(builder: (_) => ImagePlaceScreen(bytes: base, pageIndex: pIdx, signature: sig)),
+          );
+          if (outS != null) await _applyBytes(outS, 'İmza eklendi.');
         case 'imgplace':
           if (!mounted) return;
           final outI = await Navigator.push<Uint8List?>(
@@ -4092,7 +4120,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'tpl', 'split', 'clearpage', 'delete']),
       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
-      ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
+      ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['sign', 'form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
     ];
     int? open;
     showGeneralDialog<void>(
@@ -4600,6 +4628,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('form', Icons.assignment_outlined, 'Formu Doldur', () => _menu('form')),
         ('studio', Icons.dashboard_outlined, 'Sayfa Stüdyosu', () => _menu('studio')),
         ('crop', Icons.crop_rounded, 'Sayfaları Kırp', () => _menu('crop')),
+        ('sign', Icons.draw_outlined, 'İmza', () => _menu('sign')),
         ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
         ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
         ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
@@ -5343,6 +5372,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         break;
       case 'Resim':
         _menu('imgplace');
+        break;
+      case 'İmza':
+        _menu('sign');
         break;
       case 'Yapışkan':
         _penPostIt();

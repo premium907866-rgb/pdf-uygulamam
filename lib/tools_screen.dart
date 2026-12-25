@@ -15,6 +15,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -443,11 +445,31 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
 
   // ---------- DÜZENLE ----------
 
-  Future<void> _openForEdit(String hint) async {
+  // Secilen PDF Dosyalar'a kopyalanir ve yeni okuyucuda ilgili aracla acilir.
+  Future<void> _openForEdit(String action) async {
     final p = await _pickPdf();
     if (p == null) return;
-    _msg(hint);
-    await _openViewer(p.bytes, p.name);
+    final file = await _libraryCopy(p.bytes, p.name);
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BigPdfViewerScreen(file: file, title: file.path.split('/').last, startAction: action),
+      ),
+    );
+  }
+
+  // Ayni adda farkli bir belge varsa uzerine yazmaz.
+  Future<File> _libraryCopy(Uint8List bytes, String name) async {
+    final dir = await PdfService.getSavedPdfsDir();
+    final stem = _stripExt(name);
+    var candidate = '$stem.pdf';
+    for (var i = 2; await File('${dir.path}/$candidate').exists(); i++) {
+      final old = File('${dir.path}/$candidate');
+      if (await old.length() == bytes.length && listEquals(await old.readAsBytes(), bytes)) return old;
+      candidate = '$stem ($i).pdf';
+    }
+    return PdfService.saveBytesToLibrary(bytes, candidate);
   }
 
   // ---------- YÖNET ----------
@@ -820,7 +842,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 _ToolItem(Icons.call_merge, 'PDF Birleştir', Colors.amber.shade800, _mergePdfs),
                 _ToolItem(Icons.compress, 'Sıkıştır', Colors.orange, _compressPdf),
                 _ToolItem(Icons.article_outlined, 'PDF\'den Word\'e', Colors.red, _pdfToWord),
-                _ToolItem(Icons.draw_outlined, 'İmzala', Colors.deepPurple, () => _openForEdit('Araç çubuğundan "İmza Kasası"nı seçin.')),
+                _ToolItem(Icons.draw_outlined, 'İmzala', Colors.deepPurple, () => _openForEdit('sign')),
               ]),
               _section('Dönüştür', [
                 _ToolItem(Icons.image_outlined, 'Resimden PDF\'ye', Colors.blue, _imagesToPdf),
@@ -831,9 +853,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 _ToolItem(Icons.view_day_outlined, 'PDF\'yi uzun resme dönüştür', Colors.indigo, _pdfToLongImage),
               ]),
               _section('Düzenle', [
-                _ToolItem(Icons.edit_note, 'Metni Düzelt', Colors.cyan, () => _openForEdit('Metin Ekle ile sayfaya yazı yazabilirsiniz.')),
-                _ToolItem(Icons.text_fields, 'Metin ekle', Colors.blueAccent, () => _openForEdit('Araç çubuğundan "Metin Ekle"yi seçin.')),
-                _ToolItem(Icons.sticky_note_2_outlined, 'Not ekle', Colors.deepOrangeAccent, () => _openForEdit('Araç çubuğundan "Not Ekle"yi seçin.')),
+                _ToolItem(Icons.edit_note, 'Metni Düzelt', Colors.cyan, () => _openForEdit('fix')),
+                _ToolItem(Icons.text_fields, 'Metin ekle', Colors.blueAccent, () => _openForEdit('text')),
+                _ToolItem(Icons.sticky_note_2_outlined, 'Not ekle', Colors.deepOrangeAccent, () => _openForEdit('postit')),
               ]),
               _section('Yönet', [
                 _ToolItem(Icons.file_download_outlined, 'Dosya İçe Aktar', Colors.blue, _importFiles),

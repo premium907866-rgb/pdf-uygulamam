@@ -10,7 +10,7 @@ typedef PenAct = (String, IconData, String, VoidCallback);
 
 // Belge/sayfa/disa aktarma islemleri 3 nokta menusunde; burada yalnizca isaretleme araclari gorunur.
 const Set<String> _hidden = {
-  'studio', 'imgplace', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
+  'studio', 'imgplace', 'sign', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
   'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
   'tpl', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
   'kaydir', 'postit', 'laser', 'tape',

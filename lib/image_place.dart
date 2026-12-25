@@ -14,7 +14,9 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 class ImagePlaceScreen extends StatefulWidget {
   final Uint8List bytes;
   final int pageIndex;
-  const ImagePlaceScreen({super.key, required this.bytes, required this.pageIndex});
+  // Doluysa imza modu: hazir imza sayfaya yerlestirilir, sayfa oklarla secilir.
+  final Uint8List? signature;
+  const ImagePlaceScreen({super.key, required this.bytes, required this.pageIndex, this.signature});
 
   @override
   State<ImagePlaceScreen> createState() => _ImagePlaceScreenState();
@@ -34,10 +36,38 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
   bool _cover = false;
   bool _busy = false;
   Size _box = const Size(1, 1);
+  int _pageNo = 0;
+  int _pageCount = 1;
+
+  bool get _sign => widget.signature != null;
 
   @override
   void initState() {
     super.initState();
+    _pageNo = widget.pageIndex;
+    _load();
+    if (_sign) _useSignature(widget.signature!);
+  }
+
+  Future<void> _useSignature(Uint8List b) async {
+    final codec = await ui.instantiateImageCodec(b);
+    final fr = await codec.getNextFrame();
+    if (!mounted) return;
+    setState(() {
+      _img = b;
+      _ar = fr.image.width / fr.image.height;
+      _cn = const Offset(0.5, 0.75);
+      _wn = 0.35;
+    });
+  }
+
+  void _goPage(int d) {
+    final n = _pageNo + d;
+    if (n < 0 || n >= _pageCount) return;
+    setState(() {
+      _pageNo = n;
+      _pagePng = null;
+    });
     _load();
   }
 
@@ -45,15 +75,18 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
     try {
       final doc = sf.PdfDocument(inputBytes: widget.bytes);
       try {
-        final i = widget.pageIndex.clamp(0, doc.pages.count - 1).toInt();
-        final s = doc.pages[i].size;
+        _pageCount = doc.pages.count;
+        _pageNo = _pageNo.clamp(0, _pageCount - 1).toInt();
+        final s = doc.pages[_pageNo].size;
         _pt = Size(s.width, s.height);
         _pageAr = s.width / s.height;
       } finally {
         doc.dispose();
       }
-      await for (final p in Printing.raster(widget.bytes, pages: [widget.pageIndex], dpi: 130)) {
-        _pagePng = await p.toPng();
+      final want = _pageNo;
+      await for (final p in Printing.raster(widget.bytes, pages: [want], dpi: 130)) {
+        final png = await p.toPng();
+        if (want == _pageNo) _pagePng = png;
         break;
       }
       if (mounted) setState(() {});
@@ -111,7 +144,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     try {
       final doc = sf.PdfDocument(inputBytes: widget.bytes);
       try {
-        final i = widget.pageIndex.clamp(0, doc.pages.count - 1).toInt();
+        final i = _pageNo.clamp(0, doc.pages.count - 1).toInt();
         final page = doc.pages[i];
         final k = _pt.width / _box.width;
         final w = _wn * _box.width * k;
@@ -145,7 +178,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Resim Ekle / Değiştir'),
+        title: Text(_sign ? 'İmza Ekle' : 'Resim Ekle / Değiştir'),
         actions: [
           TextButton(onPressed: _busy || _img == null ? null : _apply, child: const Text('Uygula')),
         ],
@@ -157,7 +190,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    _img == null ? 'Önce aşağıdan bir resim seçin.' : 'Resmi sürükleyerek taşıyın, iki parmakla büyütün / döndürün.',
+                    _sign
+                        ? 'İmzayı sürükleyin, iki parmakla büyütün. Sonra Uygula.'
+                        : (_img == null ? 'Önce aşağıdan bir resim seçin.' : 'Resmi sürükleyerek taşıyın, iki parmakla büyütün / döndürün.'),
                     style: const TextStyle(color: Colors.white60, fontSize: 12.5),
                   ),
                 ),
@@ -213,14 +248,23 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SwitchListTile(
+                        if (_sign)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              IconButton(tooltip: 'Önceki sayfa', icon: const Icon(Icons.chevron_left), onPressed: _pageNo > 0 ? () => _goPage(-1) : null),
+                              Text('Sayfa ${_pageNo + 1} / $_pageCount'),
+                              IconButton(tooltip: 'Sonraki sayfa', icon: const Icon(Icons.chevron_right), onPressed: _pageNo < _pageCount - 1 ? () => _goPage(1) : null),
+                            ],
+                          ),
+                        if (!_sign) SwitchListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Altını beyazla kapat (eski resmi değiştir)'),
                           value: _cover,
                           onChanged: (v) => setState(() => _cover = v),
                         ),
-                        Row(
+                        if (!_sign) Row(
                           children: [
                             FilledButton.tonalIcon(onPressed: _pick, icon: const Icon(Icons.add_photo_alternate_outlined), label: Text(_img == null ? 'Resim seç' : 'Başka resim')),
                             const Spacer(),

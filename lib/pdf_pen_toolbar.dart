@@ -656,7 +656,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                     tile(Icons.highlight_alt_rounded, 'Lazer', 'Lazer'),
                     tile(Icons.view_stream_rounded, 'Bant', 'Bant'),
                     tile(Icons.straighten_rounded, 'Cetvel', 'Cetvel', onTap: _rulerSheet),
-                    const Expanded(child: SizedBox()),
+                    tile(Icons.draw_outlined, 'İmza', 'İmza'),
                   ],
                 ),
                 const SizedBox(height: 6),
