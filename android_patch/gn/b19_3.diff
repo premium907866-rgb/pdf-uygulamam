@@ -1,0 +1,465 @@
+diff -ruN a/lib/tools_hub.dart b/lib/tools_hub.dart
+--- a/lib/tools_hub.dart	2026-12-25 05:05:13.258365595 +0300
++++ b/lib/tools_hub.dart	2026-12-25 05:05:13.261181943 +0300
+@@ -1,68 +1,105 @@
+ import 'package:flutter/material.dart';
+ 
+ import 'app_theme.dart';
++import 'design.dart';
+ import 'tool_registry.dart';
+ 
+-class _Cat {
+-  final String id;
++class _Item {
+   final String title;
+   final IconData icon;
++  // ToolRegistry etiketleri; birden fazlaysa dokununca secim acilir.
++  final List<String> labels;
++  const _Item(this.title, this.icon, this.labels);
++}
++
++class _Sec {
++  final String id;
++  final String title;
++  final String sub;
+   final Color color;
+-  const _Cat(this.id, this.title, this.icon, this.color);
++  final List<_Item> items;
++  const _Sec(this.id, this.title, this.color, this.items, {this.sub = ''});
+ }
+ 
+-// Araçlar işe göre gruplanır (iLovePDF + PDF Expert düzeni).
+-const List<_Cat> _cats = [
+-  _Cat('small', 'Küçült', Icons.compress_rounded, Color(0xFF1E8E4E)),
+-  _Cat('sign', 'İmza ve Form', Icons.draw_rounded, AppTheme.red),
+-  _Cat('conv', 'Dönüştür', Icons.swap_horiz_rounded, AppTheme.purple),
+-  _Cat('edit', 'Düzenle', Icons.edit_note_rounded, AppTheme.blue),
+-  _Cat('scan', 'Tara', Icons.document_scanner_rounded, Color(0xFF1E8E4E)),
+-  _Cat('sec', 'Güvenlik', Icons.lock_rounded, Color(0xFFE0652B)),
+-  _Cat('file', 'Dosya', Icons.folder_rounded, AppTheme.amber),
+-  _Cat('other', 'Diğer', Icons.apps_rounded, AppTheme.blue),
++const Color _blue = AppTheme.blue;
++const Color _violet = Color(0xFF7A55D0);
++const Color _orange = Color(0xFFC9661C);
++const Color _green = Color(0xFF1E8E4E);
++const Color _red = Color(0xFFD0453C);
++const Color _grey = Color(0xFF737A88);
++
++const List<_Sec> _secs = [
++  _Sec('top', 'Sık kullanılan', _blue, [
++    _Item('Sıkıştır', Icons.compress_rounded, ['Sıkıştır']),
++    _Item('İmzala', Icons.draw_outlined, ['İmzala']),
++    _Item('Form doldur', Icons.edit_document, ['Form Doldur']),
++    _Item('Birleştir', Icons.call_merge_rounded, ['PDF Birleştir']),
++  ]),
++  _Sec('conv', 'Dönüştür', _violet, sub: "PDF'den", [
++    _Item('Word', Icons.article_outlined, ["PDF'den Word'e"]),
++    _Item('Excel', Icons.table_view_outlined, ['PDF → Excel (.xlsx)', 'PDF → Excel/CSV']),
++    _Item('PowerPoint', Icons.slideshow_outlined, ['PDF → PowerPoint']),
++    _Item('Resim / JPG', Icons.image_outlined, ['PDF → JPG', 'PDF → Resim (Sayfalar)']),
++    _Item('Metin', Icons.text_snippet_outlined, ['PDF → Metin']),
++    _Item('Uzun resim', Icons.view_day_outlined, ["PDF'yi uzun resme dönüştür"]),
++    _Item('PDF/A', Icons.verified_outlined, ['PDF → PDF/A']),
++  ]),
++  _Sec('conv', '', _violet, sub: "PDF'ye", [
++    _Item('Word', Icons.description_outlined, ["Word'ten PDF'e"]),
++    _Item('Excel / CSV', Icons.table_chart_outlined, ['Excel/CSV → PDF']),
++    _Item('PowerPoint', Icons.co_present_outlined, ['PowerPoint → PDF']),
++    _Item('Resim', Icons.photo_library_outlined, ["Resimden PDF'ye"]),
++    _Item('Metin', Icons.text_fields_rounded, ["Metinden PDF'ye"]),
++    _Item('HTML / MD', Icons.code_rounded, ['HTML/MD → PDF']),
++    _Item('Toplu dönüştür', Icons.dynamic_feed_rounded, ['Toplu Dönüştür']),
++  ]),
++  _Sec('edit', 'Düzenle', _orange, [
++    _Item('Metni düzenle', Icons.edit_note_rounded, ['Metni Düzelt']),
++    _Item('Metin ekle', Icons.title_rounded, ['Metin ekle']),
++    _Item('Not ekle', Icons.sticky_note_2_outlined, ['Not ekle']),
++    _Item('Vurgu ve notlar', Icons.border_color_outlined, ['Vurgu ve Notlar']),
++    _Item('Bul ve değiştir', Icons.find_replace_rounded, ['Bul & Değiştir']),
++    _Item('Filigran', Icons.branding_watermark_outlined, ['Filigran Ekle']),
++    _Item('Sayfa numarası', Icons.format_list_numbered_rounded, ['Gelişmiş Sayfa Numarası', 'Sayfa No / Bates']),
++    _Item('Düzleştir', Icons.layers_clear_outlined, ['PDF Düzleştir']),
++  ]),
++  _Sec('page', 'Sayfalar', _blue, [
++    _Item('Böl', Icons.call_split_rounded, ['PDF Böl']),
++    _Item('Sayfaları yönet', Icons.pages_outlined, ['Sayfaları yönet']),
++    _Item('Sayfa stüdyosu', Icons.grid_view_rounded, ['Pro Sayfa Stüdyosu']),
++    _Item('Sayfa taşı', Icons.drive_file_move_outlined, ["Sayfaları Başka PDF'e Kopyala / Taşı"]),
++    _Item('Karşılaştır', Icons.compare_rounded, ['PDF Karşılaştır']),
++    _Item('A4 yap', Icons.crop_free_rounded, ['A4 Standartlaştır']),
++    _Item('Toplu sıkıştır', Icons.compress_rounded, ['Toplu Sıkıştır']),
++  ]),
++  _Sec('scan', 'Tara', _green, [
++    _Item('Hızlı tara', Icons.photo_camera_outlined, ['Hızlı Tara (Kamera)']),
++    _Item('Akıllı tarayıcı', Icons.document_scanner_outlined, ['Akıllı Belge Tarayıcı']),
++    _Item('OCR metin tanıma', Icons.manage_search_rounded, ['OCR (Metin Tanıma)']),
++    _Item('Resimleri çıkar', Icons.collections_outlined, ['PDF içindeki Resimleri Çıkar']),
++  ]),
++  _Sec('sec', 'Güvenlik', _red, [
++    _Item('Şifrele', Icons.lock_outline_rounded, ['PDF Şifrele']),
++    _Item('Kilidi aç', Icons.lock_open_rounded, ['PDF Kilidini Aç']),
++    _Item('İzin kilidi', Icons.enhanced_encryption_outlined, ['İzin Kilidi (Yazdırma/Kopyalama)']),
++    _Item('Gizlilik', Icons.shield_outlined, ['Gizlilik / Metadata']),
++  ]),
++  _Sec('other', 'Diğer', _grey, [
++    _Item('Yazdır', Icons.print_outlined, ['Yazdır']),
++    _Item('Geri dönüşüm', Icons.delete_outline_rounded, ['Geri dönüşüm kutusu']),
++  ]),
+ ];
+ 
+-String _lc(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+-
+-String _catOf(String label) {
+-  final l = _lc(label);
+-  bool any(List<String> k) => k.any((e) => l.contains(e));
+-  if (any(['imza', 'form doldur'])) return 'sign';
+-  if (any(['tara', 'tarayıcı', 'kamera', 'ocr', 'resimleri çıkar'])) return 'scan';
+-  if (any(['şifre', 'kilit', 'izin', 'gizlilik', 'metadata'])) return 'sec';
+-  if (any(['sıkıştır', 'küçült'])) return 'small';
+-  if (any(['içe aktar', 'klasör', 'geri dönüşüm', 'yazdır', 'dosya'])) return 'file';
+-  if (any([
+-    "pdf'den", "pdf'ye", "pdf'e", 'pdf/a', 'uzun resim', 'word', 'excel',
+-    'powerpoint', 'html', 'csv', 'metne', 'metinden', 'resimden', 'jpg', 'resme',
+-  ])) {
+-    return 'conv';
+-  }
+-  if (any([
+-    'birleştir', 'böl', 'sayfa', 'stüdyo', 'a4', 'karşılaştır', 'düzen', 'düzelt',
+-    'ekle', 'not', 'bul', 'filigran', 'numara', 'defter', 'vurgu', 'düzleştir', 'metin',
+-  ])) {
+-    return 'edit';
+-  }
+-  return 'other';
+-}
+-
+-// Grup icinde en cok kullanilan onde.
+-const List<String> _order = [
+-  'sıkıştır', 'imzala', 'form doldur', "word'e", "word'den", 'resimden', 'jpg', 'resme', 'resim', 'excel', 'powerpoint',
+-  'birleştir', 'böl', 'sayfaları yönet', 'metni', 'metin ekle', 'not ekle', 'bul', 'filigran', 'numara',
+-  'hızlı tara', 'akıllı', 'ocr', 'şifrele', 'kilidini aç', 'içe aktar', 'klasör',
++const List<(String, String)> _chips = [
++  ('all', 'Tümü'), ('conv', 'Dönüştür'), ('edit', 'Düzenle'), ('page', 'Sayfalar'), ('scan', 'Tara'), ('sec', 'Güvenlik'),
+ ];
+ 
+-int _rank(String label) {
+-  final l = _lc(label);
+-  final i = _order.indexWhere((k) => l.contains(k));
+-  return (i < 0 ? _order.length : i) + (l.contains('toplu') ? 100 : 0);
+-}
++// Artilar menusunde / Dosyalar ekraninda zaten bulunanlar burada tekrar gosterilmez.
++const Set<String> _hidden = {'Dosya İçe Aktar', 'Klasör oluştur', 'Boş Defter'};
+ 
+-// Araçlar ekranı: başlık, arama, işe göre gruplanmış yuvarlak köşeli düğmeler.
+-// Araçlar ToolRegistry'den okunur.
++String _lc(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
++
++// Araçlar ekranı: arama, kategori düğmeleri, 4'lü küçük simgeler.
+ class ToolsHubView extends StatefulWidget {
+   const ToolsHubView({super.key});
+ 
+@@ -72,8 +109,8 @@
+ 
+ class _ToolsHubViewState extends State<ToolsHubView> {
+   String _q = '';
+-  bool _searching = false;
+   String _sel = 'all';
++
+   @override
+   void initState() {
+     super.initState();
+@@ -85,152 +122,156 @@
+     });
+   }
+ 
+-  List<RegTool> _all() {
+-    final seen = <String>{};
+-    final out = <RegTool>[];
+-    for (final t in ToolRegistry.items.values) {
+-      if (seen.add(_lc(t.label))) out.add(t);
++  Future<void> _tap(_Item item, List<RegTool> tools) async {
++    if (tools.length == 1) {
++      tools.first.onTap();
++      return;
+     }
+-    return out;
+-  }
+-
+-  Widget _tile(_Cat c, RegTool t) {
+-    return Material(
+-      color: AppTheme.card(context),
+-      borderRadius: BorderRadius.circular(20),
+-      child: InkWell(
+-        borderRadius: BorderRadius.circular(20),
+-        onTap: t.onTap,
+-        child: Container(
+-          padding: const EdgeInsets.all(12),
+-          decoration: BoxDecoration(
+-            borderRadius: BorderRadius.circular(20),
+-            border: Border.all(color: AppTheme.line(context)),
+-          ),
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: [
+-              Container(
+-                width: 44,
+-                height: 44,
+-                decoration: BoxDecoration(color: c.color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(14)),
+-                child: Icon(t.icon, color: c.color, size: 25),
+-              ),
+-              const Spacer(),
+-              Text(
+-                t.label,
+-                maxLines: 3,
+-                overflow: TextOverflow.ellipsis,
+-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.2, color: AppTheme.text(context)),
+-              ),
+-            ],
+-          ),
++    final pick = await showModalBottomSheet<RegTool>(
++      context: context,
++      builder: (ctx) => SafeArea(
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            const SizedBox(height: 8),
++            for (final t in tools) ListTile(leading: Icon(t.icon), title: Text(t.label), onTap: () => Navigator.pop(ctx, t)),
++            const SizedBox(height: 8),
++          ],
+         ),
+       ),
+     );
++    if (pick != null) pick.onTap();
+   }
+ 
+-  Widget _group(_Cat c, List<RegTool> tools) {
+-    return Column(
+-      crossAxisAlignment: CrossAxisAlignment.start,
+-      children: [
+-        Padding(
+-          padding: const EdgeInsets.only(top: 22, bottom: 10),
+-          child: Row(
+-            children: [
+-              Icon(c.icon, color: c.color, size: 22),
+-              const SizedBox(width: 8),
+-              Text(c.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
+-            ],
++  Widget _tile(IconData icon, String title, Color color, VoidCallback onTap) {
++    final dark = AppTheme.isDark(context);
++    return InkWell(
++      borderRadius: BorderRadius.circular(15),
++      onTap: onTap,
++      child: Column(
++        children: [
++          Container(
++            width: 52,
++            height: 52,
++            decoration: BoxDecoration(color: color.withValues(alpha: dark ? 0.24 : 0.11), borderRadius: BorderRadius.circular(15)),
++            child: Icon(icon, color: color, size: 26),
+           ),
+-        ),
+-        GridView.count(
+-          crossAxisCount: 2,
+-          shrinkWrap: true,
+-          physics: const NeverScrollableScrollPhysics(),
+-          mainAxisSpacing: 10,
+-          crossAxisSpacing: 10,
+-          childAspectRatio: 1.35,
+-          children: [for (final t in tools) _tile(c, t)],
+-        ),
+-      ],
++          const SizedBox(height: 7),
++          Text(
++            title,
++            maxLines: 2,
++            overflow: TextOverflow.ellipsis,
++            textAlign: TextAlign.center,
++            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, height: 1.25, color: AppTheme.text(context)),
++          ),
++        ],
++      ),
+     );
+   }
+ 
++  Widget _grid(List<Widget> tiles) => GridView(
++        shrinkWrap: true,
++        padding: EdgeInsets.zero,
++        physics: const NeverScrollableScrollPhysics(),
++        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 14, crossAxisSpacing: 6, mainAxisExtent: 96),
++        children: tiles,
++      );
++
+   @override
+   Widget build(BuildContext context) {
+-    final all = _all();
+     final q = _lc(_q.trim());
+-    final byCat = <String, List<RegTool>>{};
+-    for (final t in all) {
+-      if (q.isNotEmpty && !_lc(t.label).contains(q)) continue;
+-      byCat.putIfAbsent(_catOf(t.label), () => []).add(t);
++    final reg = ToolRegistry.items;
++    final used = <String>{..._hidden};
++    for (final s in _secs) {
++      for (final i in s.items) {
++        used.addAll(i.labels);
++      }
+     }
+-    for (final l in byCat.values) {
+-      l.sort((a, b) => _rank(a.label).compareTo(_rank(b.label)));
++    final body = <Widget>[];
++    var lastTitle = '';
++    for (final s in _secs) {
++      if (_sel != 'all' && _sel != s.id && q.isEmpty) continue;
++      final tiles = <Widget>[];
++      for (final i in s.items) {
++        final tools = [for (final l in i.labels) if (reg[l] != null) reg[l]!];
++        if (tools.isEmpty) continue;
++        if (q.isNotEmpty && !_lc('${i.title} ${i.labels.join(' ')}').contains(q)) continue;
++        tiles.add(_tile(i.icon, i.title, s.color, () => _tap(i, tools)));
++      }
++      if (tiles.isEmpty) continue;
++      final title = s.title.isEmpty ? 'Dönüştür' : s.title;
++      if (title != lastTitle) {
++        body.add(Padding(
++          padding: const EdgeInsets.fromLTRB(4, 20, 4, 12),
++          child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
++        ));
++        lastTitle = title;
++      } else {
++        body.add(const SizedBox(height: 8));
++      }
++      if (s.sub.isNotEmpty) {
++        body.add(Padding(
++          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
++          child: Text(s.sub, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
++        ));
++      }
++      body.add(_grid(tiles));
+     }
+-    return ListView(
+-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+-      children: [
+-        Row(
+-          children: [
+-            Expanded(
+-              child: Text('Araçlar', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppTheme.text(context))),
+-            ),
+-            IconButton(
+-              icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded, color: AppTheme.text(context)),
+-              onPressed: () => setState(() {
+-                _searching = !_searching;
+-                if (!_searching) _q = '';
+-              }),
+-            ),
+-          ],
+-        ),
+-        if (_searching) ...[
+-          const SizedBox(height: 6),
+-          TextField(
+-            autofocus: true,
+-            onChanged: (v) => setState(() => _q = v),
+-            decoration: const InputDecoration(
+-              hintText: 'Araç ara...',
+-              prefixIcon: Icon(Icons.search_rounded),
+-            ),
++    // Listede olmayan (sonradan eklenen) araclar kaybolmasin.
++    if (_sel == 'all' || q.isNotEmpty) {
++      final extra = [
++        for (final t in reg.values)
++          if (!used.contains(t.label) && (q.isEmpty || _lc(t.label).contains(q))) _tile(t.icon, t.label, _grey, t.onTap),
++      ];
++      if (extra.isNotEmpty) {
++        body.add(const SizedBox(height: 14));
++        body.add(_grid(extra));
++      }
++    }
++    return ColoredBox(
++      color: Ds.surface(context),
++      child: Column(
++        children: [
++          DsHeader(
++            children: [
++              const DsTitle('Araçlar'),
++              const SizedBox(height: 10),
++              DsSearch(hint: 'Araç ara', onChanged: (v) => setState(() => _q = v)),
++              const SizedBox(height: 10),
++              SizedBox(
++                height: 40,
++                child: ListView(
++                  scrollDirection: Axis.horizontal,
++                  children: [
++                    for (final c in _chips)
++                      Padding(
++                        padding: const EdgeInsets.only(right: 8),
++                        child: ChoiceChip(
++                          label: Text(c.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _sel == c.$1 ? Colors.white : AppTheme.text(context))),
++                          selected: _sel == c.$1,
++                          showCheckmark: false,
++                          selectedColor: AppTheme.accent(context),
++                          backgroundColor: Ds.field(context),
++                          side: BorderSide.none,
++                          shape: const StadiumBorder(),
++                          onSelected: (_) => setState(() => _sel = c.$1),
++                        ),
++                      ),
++                  ],
++                ),
++              ),
++            ],
+           ),
+-        ],
+-        if (q.isEmpty) ...[
+-          const SizedBox(height: 8),
+-          SizedBox(
+-            height: 40,
++          Expanded(
+             child: ListView(
+-              scrollDirection: Axis.horizontal,
+-              children: [
+-                for (final e in <MapEntry<String, String>>[const MapEntry('all', 'Tümü'), for (final c in _cats) MapEntry(c.id, c.title)])
+-                  Padding(
+-                    padding: const EdgeInsets.only(right: 8),
+-                    child: ChoiceChip(
+-                      label: Text(e.value, style: TextStyle(fontWeight: FontWeight.w700, color: _sel == e.key ? Colors.white : AppTheme.text(context))),
+-                      selected: _sel == e.key,
+-                      showCheckmark: false,
+-                      selectedColor: AppTheme.accent(context),
+-                      backgroundColor: AppTheme.fill(context),
+-                      side: BorderSide.none,
+-                      shape: const StadiumBorder(),
+-                      onSelected: (_) => setState(() => _sel = e.key),
+-                    ),
+-                  ),
+-              ],
++              padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
++              children: body.isEmpty
++                  ? [Padding(padding: const EdgeInsets.only(top: 40), child: Center(child: Text('Araç bulunamadı.', style: TextStyle(color: AppTheme.sub(context)))))]
++                  : body,
+             ),
+           ),
+         ],
+-        if (byCat.isEmpty)
+-          Padding(
+-            padding: const EdgeInsets.only(top: 40),
+-            child: Center(child: Text('Araç bulunamadı.', style: TextStyle(color: AppTheme.sub(context)))),
+-          )
+-        else
+-          for (final c in _cats)
+-            if ((byCat[c.id] ?? const []).isNotEmpty && (_sel == 'all' || _sel == c.id || q.isNotEmpty)) _group(c, byCat[c.id]!),
+-      ],
++      ),
+     );
+   }
+ }
+diff -ruN a/lib/tools_screen.dart b/lib/tools_screen.dart
+--- a/lib/tools_screen.dart	2026-12-25 05:05:13.259190390 +0300
++++ b/lib/tools_screen.dart	2026-12-25 05:05:13.261932616 +0300
+@@ -814,6 +814,9 @@
+     ToolRegistry.reg(Icons.sticky_note_2_outlined, 'Vurgu ve Notlar', Colors.amber.shade800, () => NotesList.pick(context));
+     ToolRegistry.reg(Icons.note_add_outlined, 'Boş Defter', Colors.indigo, () => PaperTool.run(context));
+     ToolRegistry.reg(Icons.manage_search, 'OCR (Metin Tanıma)', Colors.teal, () => OcrTool.pick(context));
++    ToolRegistry.reg(Icons.drive_file_move_outlined, 'Sayfaları Başka PDF\'e Kopyala / Taşı', Colors.deepPurple, () => PageTransferTool.run(context));
++    ToolRegistry.reg(Icons.compress, 'Toplu Sıkıştır', Colors.orange, () => BatchTool.compress(context));
++    ToolRegistry.reg(Icons.dynamic_feed_rounded, 'Toplu Dönüştür', Colors.teal, () => BatchTool.convert(context));
+     return Scaffold(
+       body: Stack(
+         children: [
