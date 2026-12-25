@@ -231,7 +231,11 @@ class _AppShellState extends State<AppShell> {
               _TabFade(active: _index == 3, child: const SettingsPage()),
             ],
           ),
-          floatingActionButton: _index < 2 ? _newButton() : null,
+          // Yuva hep dolu: Scaffold'un buyutup dondurme animasyonu calismaz, dugme yerinde belirir/kaybolur.
+          floatingActionButton: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 150),
+            child: _index < 2 ? _newButton() : const SizedBox.shrink(),
+          ),
           bottomNavigationBar: _bottomBar(),
         ),
       ),
