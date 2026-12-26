@@ -685,10 +685,10 @@ class _ProToolsSectionState extends State<ProToolsSection> {
         final format = sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.center, lineAlignment: sfpdf.PdfVerticalAlignment.middle);
         for (int i = 0; i < doc.pages.count; i++) {
           final page = doc.pages[i];
-          final sz = page.getClientSize();
-          final fontSize = (sz.width / 8).clamp(24.0, 68.0);
           final g = page.graphics;
           final state = g.save();
+          final sz = uprightGraphics(g, page.getClientSize(), page.rotation.index);
+          final fontSize = (sz.width / 8).clamp(24.0, 68.0);
           g.translateTransform(sz.width / 2, sz.height / 2);
           g.setTransparency(opacity);
           if (angle != 0) g.rotateTransform(angle);
@@ -829,14 +829,17 @@ class _ProToolsSectionState extends State<ProToolsSection> {
         final brush = sfpdf.PdfSolidBrush(sfpdf.PdfColor(60, 60, 60));
         for (int i = 0; i < total; i++) {
           final page = doc.pages[i];
-          final sz = page.getClientSize();
+          final g = page.graphics;
+          final state = g.save();
+          final sz = uprightGraphics(g, page.getClientSize(), page.rotation.index);
           final n = i + 1;
           final text = style == 'sayfa' ? 'Sayfa $n' : (style == 'bates' ? '${prefixCtrl.text.trim()}${n.toString().padLeft(4, '0')}' : '$n / $total');
           final isTop = pos == 'top_right';
           final isCenter = pos == 'bottom_center';
           final bounds = isCenter ? Rect.fromLTWH(0, sz.height - 28, sz.width, 20) : Rect.fromLTWH(0, isTop ? 12 : sz.height - 28, sz.width - 24, 20);
           final align = isCenter ? sfpdf.PdfTextAlignment.center : sfpdf.PdfTextAlignment.right;
-          _drawSafeText(page.graphics, text, fontBytes, 10, brush: brush, bounds: bounds, format: sfpdf.PdfStringFormat(alignment: align));
+          _drawSafeText(g, text, fontBytes, 10, brush: brush, bounds: bounds, format: sfpdf.PdfStringFormat(alignment: align));
+          g.restore(state);
         }
         return Uint8List.fromList(await doc.save());
       } finally {

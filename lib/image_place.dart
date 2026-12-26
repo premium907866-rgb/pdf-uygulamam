@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -77,7 +78,8 @@ class _ImagePlaceScreenState extends State<ImagePlaceScreen> {
       try {
         _pageCount = doc.pages.count;
         _pageNo = _pageNo.clamp(0, _pageCount - 1).toInt();
-        final s = doc.pages[_pageNo].size;
+        final pg0 = doc.pages[_pageNo];
+        final s = pg0.rotation.index.isOdd ? Size(pg0.size.height, pg0.size.width) : pg0.size;
         _pt = Size(s.width, s.height);
         _pageAr = s.width / s.height;
       } finally {
@@ -153,6 +155,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         final cy = _cn.dy * _box.height * k;
         final g = page.graphics;
         final st = g.save();
+        uprightGraphics(g, page.size, page.rotation.index);
         g.translateTransform(cx, cy);
         g.rotateTransform(_rot * 180 / math.pi);
         final r = Rect.fromLTWH(-w / 2, -h / 2, w, h);

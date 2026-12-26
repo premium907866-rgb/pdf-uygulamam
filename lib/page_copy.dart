@@ -15,3 +15,23 @@ void copyPage(sf.PdfDocument out, sf.PdfPage src) {
   sec.pageSettings.rotate = src.rotation;
   sec.pages.add().graphics.drawPdfTemplate(t, Offset.zero);
 }
+
+// Dondurulmus (/Rotate) yuklu sayfada cizim koordinatlarini ekranda gorunen
+// yone cevirir. Cagiran g.save/g.restore ile sarmalamali. Gorunen boyutu dondurur.
+Size uprightGraphics(sf.PdfGraphics g, Size s, int quarter) {
+  switch (quarter % 4) {
+    case 1:
+      g.translateTransform(0, s.height);
+      g.rotateTransform(-90);
+      return Size(s.height, s.width);
+    case 2:
+      g.translateTransform(s.width, s.height);
+      g.rotateTransform(-180);
+      return s;
+    case 3:
+      g.translateTransform(s.width, 0);
+      g.rotateTransform(-270);
+      return Size(s.height, s.width);
+  }
+  return s;
+}

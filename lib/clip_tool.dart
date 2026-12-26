@@ -175,7 +175,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
         doc.pageSettings.orientation = pageOrientation(size);
         doc.pageSettings.size = size;
         _place(doc, clip);
-        await pick.writeAsBytes(Uint8List.fromList(await doc.save()), flush: true);
+        final out = Uint8List.fromList(await doc.save());
+        await PdfService.backupBeforeOverwrite(pick);
+        await pick.writeAsBytes(out, flush: true);
       } finally {
         doc.dispose();
       }

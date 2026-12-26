@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -109,7 +110,9 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
         final last = start + (to - from);
         for (var i = from - 1; i < to; i++) {
           final page = doc.pages[i];
-          final size = page.size;
+          final g = page.graphics;
+          final state = g.save();
+          final size = uprightGraphics(g, page.size, page.rotation.index);
           final n = start + (i - (from - 1));
           const m = 24.0;
           final top = _pos < 3;
@@ -118,13 +121,14 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
               ? sf.PdfTextAlignment.left
               : (col == 1 ? sf.PdfTextAlignment.center : sf.PdfTextAlignment.right);
           final y = top ? m : size.height - m - _size - 4;
-          page.graphics.drawString(
+          g.drawString(
             _text(n, last),
             font as sf.PdfFont,
             brush: brush,
             bounds: Rect.fromLTWH(m, y, size.width - 2 * m, _size + 6),
             format: sf.PdfStringFormat(alignment: align),
           );
+          g.restore(state);
         }
         final out = Uint8List.fromList(await doc.save());
         if (!mounted) return;

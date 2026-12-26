@@ -16,6 +16,8 @@ class InlineText {
   String font;
   final String initial;
   final Object? original; // duzenlenen eski yazi
+  final double initialFs;
+  final String initialFont;
   final TextEditingController ctrl;
   final FocusNode focus = FocusNode();
 
@@ -29,7 +31,9 @@ class InlineText {
     required this.font,
     this.initial = '',
     this.original,
-  }) : ctrl = TextEditingController(text: initial);
+  })  : initialFs = fs,
+        initialFont = font,
+        ctrl = TextEditingController(text: initial);
 
   int get family {
     final n = font.toLowerCase();

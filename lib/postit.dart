@@ -1,3 +1,4 @@
+import 'page_copy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -661,8 +662,10 @@ class PostItUi {
           final idx = n.page - 1;
           if (idx < 0 || idx >= doc.pages.count) continue;
           final pg = doc.pages[idx];
-          final pw = pg.size.width;
-          final ph = pg.size.height;
+          final rot = pg.rotation.index;
+          final view = rot.isOdd ? Size(pg.size.height, pg.size.width) : pg.size;
+          final pw = view.width;
+          final ph = view.height;
           final side = n.s * pw;
           final cx = n.fx * pw + side / 2;
           final cy = n.fy * ph + side / 2;
@@ -670,6 +673,7 @@ class PostItUi {
           final f = side * 0.16;
           final dynamic g = pg.graphics;
           g.save();
+          uprightGraphics(pg.graphics, pg.size, rot);
           g.translateTransform(cx, cy);
           g.rotateTransform(n.rot * 180 / math.pi);
           g.save();

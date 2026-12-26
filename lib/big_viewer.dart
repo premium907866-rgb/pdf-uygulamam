@@ -827,6 +827,11 @@ Future<Uint8List> _burn(
     Isolate.run(() async {
       var doc = sf.PdfDocument(inputBytes: File(path).readAsBytesSync());
       try {
+        // Sayfa dondurmeleri (karartilan sayfalar resim oldugu icin 0 sayilir).
+        final rots = <int>[
+          for (int i = 0; i < doc.pages.count; i++)
+            reds.containsKey(i + 1) ? 0 : doc.pages[i].rotation.index,
+        ];
         // Karartma: o sayfalar resim olarak yeniden kurulur (alttaki yazi tamamen silinir).
         if (reds.isNotEmpty) {
           final out = sf.PdfDocument();
@@ -867,15 +872,16 @@ Future<Uint8List> _burn(
           if (pIdx < 0 || pIdx >= doc.pages.count || flat.length < 2) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
-          final pw = page.size.width;
-          final ph = page.size.height;
+          final st = g.save();
+          final view = uprightGraphics(g, page.size, rots[pIdx]);
+          final pw = view.width;
+          final ph = view.height;
           final pen = sf.PdfPen(
             sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
             width: wf * pw,
           );
           pen.lineCap = (kind == 3 || (kind == 1 && opt == 0)) ? sf.PdfLineCap.flat : sf.PdfLineCap.round;
           pen.lineJoin = sf.PdfLineJoin.round;
-          final st = g.save();
           if (kind == 1) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 0.35);
           if (kind == 3) g.setTransparency(((argb >> 24) & 255) < 250 ? ((argb >> 24) & 255) / 255.0 : 1.0);
           if (kind == 0 && penT == 2) {
@@ -927,8 +933,10 @@ Future<Uint8List> _burn(
           if (pIdx < 0 || pIdx >= doc.pages.count) continue;
           final page = doc.pages[pIdx];
           final g = page.graphics;
-          final pw = page.size.width;
-          final ph = page.size.height;
+          final st = g.save();
+          final view = uprightGraphics(g, page.size, rots[pIdx]);
+          final pw = view.width;
+          final ph = view.height;
           final rect = Rect.fromLTRB(t.l * pw, t.t * ph, t.r * pw, t.b * ph);
           if (t.cover) {
             g.drawRectangle(brush: sf.PdfBrushes.white, bounds: rect);
@@ -940,6 +948,7 @@ Future<Uint8List> _burn(
               sf.PdfBitmap(png),
               Rect.fromLTWH(rect.left, rect.top, t.w, t.h),
             );
+            g.restore(st);
             continue;
           }
           final argb = t.argb;
@@ -952,10 +961,12 @@ Future<Uint8List> _burn(
             bounds: Rect.fromLTWH(
               rect.left,
               rect.top,
-              math.max(20.0, pw - rect.left),
-              math.max(rect.height, size * 1.3),
+              // Ekrandaki gibi: kapatmayan yazi kendi kutu genisliginde sarilir.
+              t.cover ? math.max(20.0, pw - rect.left) : math.max(20.0, rect.width + size * 0.5),
+              t.cover ? math.max(rect.height, size * 1.3) : math.max(size * 1.3, ph - rect.top),
             ),
           );
+          g.restore(st);
         }
         return Uint8List.fromList(await doc.save());
       } finally {
@@ -1137,7 +1148,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
     _tick.value++;
     await _checkDraft();
-    if (mounted) _runStartAction();
+    _draftChecked = true;
+    _maybeStart();
+  }
+
+  bool _draftChecked = false;
+  bool _viewerReady = false;
+  bool _started = false;
+
+  // Baslangic araci, sifre girilip belge acildiktan sonra calisir.
+  void _maybeStart() {
+    if (!mounted || _started || !_draftChecked || !_viewerReady) return;
+    _started = true;
+    _runStartAction();
   }
 
   void _runStartAction() {
@@ -1699,6 +1722,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _scheduleDraft();
   }
 
+  Map<int, List<_Item>>? _ePre;
+
+  void _eraseCommit() {
+    final pre = _ePre;
+    if (pre == null || !_erased) return;
+    _ePre = null;
+    _hist.add(pre);
+    if (_hist.length > 60) _hist.removeAt(0);
+    _redo.clear();
+    _scheduleDraft();
+  }
+
   Timer? _draftT;
 
   void _scheduleDraft() {
@@ -1739,6 +1774,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
+        barrierDismissible: false,
         builder: (ctx) => AlertDialog(
           title: const Text('Kaydedilmemiş çizimler bulundu'),
           content: const Text('Bu belgede kaydedilmemiş çizimleriniz var. Geri yüklensin mi?'),
@@ -1760,7 +1796,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _ver++;
         });
         _tick.value++;
-      } else {
+      } else if (yes == false) {
         await f.delete();
       }
     } catch (_) {}
@@ -1776,6 +1812,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _ver++;
     });
     _tick.value++;
+    _scheduleDraft();
   }
 
   void _redoAct() {
@@ -1788,6 +1825,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _ver++;
     });
     _tick.value++;
+    _scheduleDraft();
   }
 
   Future<void> _confirmClearPage() async {
@@ -2244,9 +2282,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (it is _BStroke) {
         repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
       } else if (it is _BText) {
-        final a = f(it.rect.topLeft);
-        final b = f(it.rect.bottomRight);
-        repl = _BText(Rect.fromPoints(a, b), it.text, it.color, it.fs * fsScale, it.cover, it.font);
+        final r = Rect.fromCenter(center: f(it.rect.center), width: it.rect.width * wScale, height: it.rect.height * wScale);
+        repl = _BText(r, it.text, it.color, it.fs * fsScale, it.cover, it.font);
       }
       if (repl != null) {
         list[i] = repl;
@@ -2746,6 +2783,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  bool _multi = false;
+
   void _pDown(PointerDownEvent e, int pn, Size size) {
     if (_ed != null) {
       // Yazi kutusunun disina dokunmak yazmayi bitirir.
@@ -2777,9 +2816,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_stylusOnly && e.kind == PointerDeviceKind.touch) return;
     if (!_drawing || size.width <= 0 || size.height <= 0 || _ptr != null) {
       // Ikinci parmak: islemi iptal et.
+      if (_ptr != null) _multi = true;
       _cancelLive();
       return;
     }
+    if (_multi && e.kind == PointerDeviceKind.touch) return;
     _ptr = e.pointer;
     _pSum = 0;
     _pN = 0;
@@ -2799,11 +2840,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.text:
         _liveStart = n;
       case _Tool.eraser:
-        _pushHist();
+        _ePre = _snapshot();
         _erased = false;
         _eRing = e.localPosition;
         _eRingR = _eraseR[_sizeIdx] * _eraseMul * size.width;
         _eraseAt(pn, e.localPosition, size);
+        _eraseCommit();
       case _Tool.off:
         break;
     }
@@ -2848,6 +2890,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _eRing = e.localPosition;
         _eRingR = _eraseR[_sizeIdx] * _eraseMul * size.width;
         _eraseAt(_livePage, e.localPosition, size);
+        _eraseCommit();
       case _Tool.text:
       case _Tool.off:
         break;
@@ -3047,14 +3090,23 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             return;
           }
           if (_snapHl && fin.kind == 1 && fin.pts.length > 1) {
-            final snapped = await _snapHighlight(pn, fin);
-            if (snapped != null && snapped.isNotEmpty) {
-              _pushHist();
-              _items.putIfAbsent(pn, () => []).addAll(snapped);
-              _tick.value++;
-              if (mounted) setState(() => _ver++);
-              return;
-            }
+            // Once ham cizgi eklenir; metne oturtma bitince yerine konur.
+            _pushHist();
+            _items.putIfAbsent(pn, () => []).add(fin);
+            _tick.value++;
+            if (mounted) setState(() => _ver++);
+            try {
+              final snapped = await _snapHighlight(pn, fin);
+              final cur = _items[pn];
+              final at = cur == null ? -1 : cur.indexOf(fin);
+              if (snapped != null && snapped.isNotEmpty && cur != null && at >= 0) {
+                cur.replaceRange(at, at + 1, snapped);
+                _tick.value++;
+                if (mounted) setState(() => _ver++);
+                _scheduleDraft();
+              }
+            } catch (_) {}
+            return;
           }
           if (s.kind != 1 && s.kind != 2 && _isScribble(s) && _scribbleErase(pn, s)) {
             HapticFeedback.heavyImpact();
@@ -3083,7 +3135,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _liveStart = null;
         if (p != null) await _placeText(pn, p);
       case _Tool.eraser:
-        if (!_erased && _hist.isNotEmpty) _hist.removeLast();
+        _ePre = null;
+        if (_erased) _scheduleDraft();
         if (_eraseBack) _setTool(_Tool.pen);
       case _Tool.off:
         break;
@@ -3183,7 +3236,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
     } else if (!delete && text.isNotEmpty) {
       // Duzeltme aracinda hicbir sey degismediyse bir sey eklenmez.
-      final untouched = e.cover && text == e.initial.trim() && e.color == _toolColor[_Tool.fix];
+      final untouched = e.cover && text == e.initial.trim() && e.color == _toolColor[_Tool.fix] && e.fs == e.initialFs && e.font == e.initialFont;
       if (!untouched) {
         _pushHist();
         list.add(next);
@@ -3745,7 +3798,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 it.color,
                 it.fs * sz.height,
                 it.font,
-                (1 - it.rect.left) * sz.width,
+                (it.cover ? 1 - it.rect.left : it.rect.width) * sz.width,
               );
               if (res != null) {
                 png = res.$1;
@@ -3861,7 +3914,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         await _saveInk();
         if (!mounted || _dirty) return;
       }
+      final len0 = await widget.file.length();
+      final mod0 = await widget.file.lastModified();
+      if (!mounted) return;
       await ClipTool.run(context, widget.file, _page.value - 1);
+      if (mounted && (await widget.file.length() != len0 || await widget.file.lastModified() != mod0)) {
+        await _busyRun(() async => _applyBytes(await widget.file.readAsBytes(), 'Kesit bu deftere eklendi.'));
+      }
       return;
     }
     if (v == 'marks') {
@@ -5183,7 +5242,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (box == null) return;
     final pn = _selPage;
     try {
-      final bytes = await widget.file.readAsBytes();
+      final bytes = await _view.readAsBytes();
       ui.Image? img;
       await for (final pg in Printing.raster(bytes, pages: [pn - 1], dpi: 170.0)) {
         final codec = await ui.instantiateImageCodec(await pg.toPng());
@@ -5863,6 +5922,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   final d = _down;
                   _pointers = _pointers > 0 ? _pointers - 1 : 0;
                   if (_pointers == 0) {
+                    _multi = false;
                     if (_tapMax >= 2 && _tapMax <= 3 && _tool != _Tool.off && e.kind == PointerDeviceKind.touch && e.timeStamp.inMilliseconds - _tapStart < 300 && _tapMove < 16) {
                       HapticFeedback.selectionClick();
                       if (_tapMax == 2) {
@@ -5883,6 +5943,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   _down = null;
                 },
                 onPointerCancel: (_) {
+                  _multi = false;
                   _pointers = 0;
                   _down = null;
                 },
@@ -5895,6 +5956,8 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   useProgressiveLoading: false,
                   params: PdfViewerParams(
                     onViewerReady: (doc, c) async {
+                    _viewerReady = true;
+                    _maybeStart();
                       if (_resumed) return;
                       _resumed = true;
                       final m = await _resumeF;

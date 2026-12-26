@@ -180,9 +180,9 @@ class ProViewerOps {
         final brush = sfpdf.PdfSolidBrush(sfpdf.PdfColor(211, 47, 47));
         for (int i = 0; i < doc.pages.count; i++) {
           final page = doc.pages[i];
-          final sz = page.getClientSize();
           final g = page.graphics;
           final st = g.save();
+          final sz = uprightGraphics(g, page.getClientSize(), page.rotation.index);
           g.setTransparency(0.25);
           g.translateTransform(sz.width / 2, sz.height / 2);
           g.rotateTransform(-45);
