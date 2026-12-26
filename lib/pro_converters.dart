@@ -302,9 +302,9 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
           sec.pageSettings.orientation = pageOrientation(tpl.size);
           sec.pageSettings.size = tpl.size;
           sec.pageSettings.margins.all = 0;
+          sec.pageSettings.rotate = sp.rotation;
           final dp = sec.pages.add();
           dp.graphics.drawPdfTemplate(tpl, Offset.zero);
-          dp.rotation = sp.rotation;
         }
         return Uint8List.fromList(await outDoc.save());
       } finally {

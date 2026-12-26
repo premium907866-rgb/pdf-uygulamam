@@ -421,6 +421,7 @@ class ProViewerOps {
           sec.pageSettings.orientation = pageOrientation(tpl.size);
           sec.pageSettings.size = tpl.size;
           sec.pageSettings.margins.all = 0;
+          sec.pageSettings.rotate = sp.rotation;
           final dp = sec.pages.add();
           if (i == pageIndex) {
             final bmp = sfpdf.PdfBitmap(pagePng);
@@ -431,7 +432,6 @@ class ProViewerOps {
           } else {
             dp.graphics.drawPdfTemplate(tpl, Offset.zero);
           }
-          dp.rotation = sp.rotation;
         }
         return Uint8List.fromList(await out.save());
       } finally {

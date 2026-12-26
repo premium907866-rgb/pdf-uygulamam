@@ -1,4 +1,7 @@
 import 'page_copy.dart';
+import 'page_render.dart';
+import 'dart:isolate';
+import 'package:pdfrx/pdfrx.dart' as rx;
 import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -8,7 +11,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 
@@ -23,7 +25,8 @@ class _StudioPage {
   final String id;
   final int? srcDocIndex;
   final int srcPageIndex;
-  final Uint8List? thumb;
+  Future<Uint8List?>? thumb;
+  rx.PdfDocument? source;
   int turns = 0;
   bool selected = false;
 
@@ -31,8 +34,76 @@ class _StudioPage {
     required this.id,
     required this.srcDocIndex,
     required this.srcPageIndex,
-    required this.thumb,
   });
+}
+
+// Sayfa listesi: (kaynak belge, sayfa, ceyrek donus). Kaynak null ise bos sayfa.
+typedef _PageSpec = (int?, int, int);
+
+Future<Uint8List> _compileIsolate(List<Uint8List> sources, List<_PageSpec> spec) => Isolate.run(() => _compileStudio(sources, spec));
+
+sfpdf.PdfPageRotateAngle _turned(int quarter) => sfpdf.PdfPageRotateAngle.values[quarter % 4];
+
+Future<Uint8List> _compileStudio(List<Uint8List> sources, List<_PageSpec> spec) async {
+  // Sira degismeden sadece silme/dondurme varsa asil belge duzenlenir (hizli, yer imleri kalir).
+  var inPlace = true;
+  var prev = -1;
+  for (final p in spec) {
+    if (p.$1 != 0 || p.$2 <= prev) {
+      inPlace = false;
+      break;
+    }
+    prev = p.$2;
+  }
+  if (inPlace) {
+    final doc = sfpdf.PdfDocument(inputBytes: sources[0]);
+    try {
+      final turns = {for (final p in spec) p.$2: p.$3};
+      for (var i = doc.pages.count - 1; i >= 0; i--) {
+        final t = turns[i];
+        if (t == null) {
+          doc.pages.removeAt(i);
+        } else if (t % 4 != 0) {
+          final page = doc.pages[i];
+          page.rotation = _turned(page.rotation.index + t);
+        }
+      }
+      return Uint8List.fromList(await doc.save());
+    } finally {
+      doc.dispose();
+    }
+  }
+  final openDocs = <int, sfpdf.PdfDocument>{};
+  final out = sfpdf.PdfDocument();
+  try {
+    for (final p in spec) {
+      final dIdx = p.$1;
+      if (dIdx == null) {
+        final sec = out.sections!.add();
+        sec.pageSettings.orientation = pageOrientation(sfpdf.PdfPageSize.a4);
+        sec.pageSettings.size = sfpdf.PdfPageSize.a4;
+        sec.pageSettings.margins.all = 0;
+        sec.pageSettings.rotate = _turned(p.$3);
+        sec.pages.add();
+      } else {
+        openDocs[dIdx] ??= sfpdf.PdfDocument(inputBytes: sources[dIdx]);
+        final src = openDocs[dIdx]!.pages[p.$2];
+        final tpl = src.createTemplate();
+        final sec = out.sections!.add();
+        sec.pageSettings.orientation = pageOrientation(tpl.size);
+        sec.pageSettings.size = tpl.size;
+        sec.pageSettings.margins.all = 0;
+        sec.pageSettings.rotate = _turned(src.rotation.index + p.$3);
+        sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero);
+      }
+    }
+    return Uint8List.fromList(await out.save());
+  } finally {
+    for (final d in openDocs.values) {
+      d.dispose();
+    }
+    out.dispose();
+  }
 }
 
 class ProPageOrganizerScreen extends StatefulWidget {
@@ -59,25 +130,52 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     _loadSource(0, widget.bytes);
   }
 
+  final List<rx.PdfDocument> _docs = [];
+  Future<void> _renderChain = Future.value();
+
+  // Tum sayfalar hemen listelenir; kucuk resimler goruldukce sirayla cizilir.
   Future<void> _loadSource(int docIdx, Uint8List bytes) async {
     try {
-      int p = 0;
-      await for (final page in Printing.raster(bytes, dpi: 36)) {
-        _pages.add(
-          _StudioPage(
-            id: 'doc_${docIdx}_page_$p',
-            srcDocIndex: docIdx,
-            srcPageIndex: p,
-            thumb: await page.toPng(),
-          ),
-        );
-        p++;
-        if (p % 4 == 0 && mounted) setState(() => _loading = false);
+      rx.pdfrxFlutterInitialize();
+      final doc = await rx.PdfDocument.openData(bytes, sourceName: 'studio_${docIdx}_${DateTime.now().microsecondsSinceEpoch}');
+      if (!mounted) {
+        await doc.dispose();
+        return;
       }
-      if (mounted) setState(() { _loading = false; if (_pages.isEmpty) _error = 'Sayfalar okunamadı.'; });
+      _docs.add(doc);
+      for (var p = 0; p < doc.pages.length; p++) {
+        _pages.add(_StudioPage(id: 'doc_${docIdx}_page_$p', srcDocIndex: docIdx, srcPageIndex: p)..source = doc);
+      }
+      setState(() { _loading = false; if (_pages.isEmpty) _error = 'Sayfalar okunamadı.'; });
     } catch (e) {
-      if (mounted) setState(() { _loading = false; _error = 'Sayfalar okunamadı: $e'; });
+      if (!mounted) return;
+      setState(() { _loading = false; if (_pages.isEmpty) _error = 'Sayfalar okunamadı: $e'; });
+      if (_pages.isNotEmpty) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('PDF eklenemedi.')));
     }
+  }
+
+  Future<Uint8List?> _thumbOf(_StudioPage e) => e.thumb ??= () {
+        final c = _renderChain.then((_) async {
+          if (!mounted) return null;
+          try {
+            return await renderPagePng(e.source!.pages[e.srcPageIndex], 0.5);
+          } catch (_) {
+            return null;
+          }
+        });
+        _renderChain = c.then((_) {}, onError: (_) {});
+        return c;
+      }();
+
+  @override
+  void dispose() {
+    final docs = List.of(_docs);
+    _renderChain.whenComplete(() {
+      for (final d in docs) {
+        d.dispose();
+      }
+    });
+    super.dispose();
   }
 
   void _addBlankPage() {
@@ -86,7 +184,6 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
         id: 'blank_${DateTime.now().millisecondsSinceEpoch}',
         srcDocIndex: null,
         srcPageIndex: 0,
-        thumb: null,
       ));
     });
   }
@@ -140,45 +237,12 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     }
   }
 
-  Future<Uint8List> _compile(List<_StudioPage> list) async {
-    final openDocs = <int, sfpdf.PdfDocument>{};
-    final out = sfpdf.PdfDocument();
-    try {
-      for (final item in list) {
-        if (item.srcDocIndex == null) {
-          final sec = out.sections!.add();
-          sec.pageSettings.orientation = pageOrientation(sfpdf.PdfPageSize.a4);
-          sec.pageSettings.size = sfpdf.PdfPageSize.a4;
-          sec.pageSettings.margins.all = 0;
-          final page = sec.pages.add();
-          page.rotation = sfpdf.PdfPageRotateAngle.values[item.turns % 4];
-        } else {
-          final dIdx = item.srcDocIndex!;
-          openDocs[dIdx] ??= sfpdf.PdfDocument(inputBytes: _sources[dIdx]);
-          final srcPage = openDocs[dIdx]!.pages[item.srcPageIndex];
-          final tpl = srcPage.createTemplate();
-          final sec = out.sections!.add();
-          sec.pageSettings.orientation = pageOrientation(tpl.size);
-          sec.pageSettings.size = tpl.size;
-          sec.pageSettings.margins.all = 0;
-          final page = sec.pages.add();
-          page.graphics.drawPdfTemplate(tpl, Offset.zero);
-          page.rotation = sfpdf.PdfPageRotateAngle.values[(srcPage.rotation.index + item.turns) % 4];
-        }
-      }
-      return Uint8List.fromList(await out.save());
-    } finally {
-      for (final d in openDocs.values) { d.dispose(); }
-      out.dispose();
-    }
-  }
-
   Future<void> _save({required bool onlySelected}) async {
     final targets = onlySelected ? _pages.where((e) => e.selected).toList() : _pages;
     if (targets.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final outBytes = await _compile(targets);
+      final outBytes = await _compileIsolate(List.of(_sources), [for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)]);
       var stem = widget.name;
       if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
       final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';
@@ -252,9 +316,15 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Container(
                   color: Colors.white,
-                  child: e.thumb == null
+                  child: e.srcDocIndex == null
                       ? Container(color: Colors.grey.shade100, child: const Center(child: Text('Boş A4', style: TextStyle(color: Colors.grey))))
-                      : RotatedBox(quarterTurns: e.turns, child: Image.memory(e.thumb!, fit: BoxFit.contain)),
+                      : FutureBuilder<Uint8List?>(
+                          key: ValueKey(e.id),
+                          future: _thumbOf(e),
+                          builder: (_, snap) => snap.data == null
+                              ? const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+                              : RotatedBox(quarterTurns: e.turns, child: Image.memory(snap.data!, fit: BoxFit.contain)),
+                        ),
                 ),
               ),
             ),
@@ -815,9 +885,8 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           sec.pageSettings.orientation = pageOrientation(target);
           sec.pageSettings.size = target;
           sec.pageSettings.margins.all = 0;
-          final dp = sec.pages.add();
-          dp.graphics.drawPdfTemplate(tpl, Offset.zero, target);
-          dp.rotation = sp.rotation;
+          sec.pageSettings.rotate = sp.rotation;
+          sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero, target);
         }
         return Uint8List.fromList(await outDoc.save());
       } finally {

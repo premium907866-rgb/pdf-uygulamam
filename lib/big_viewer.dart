@@ -847,9 +847,8 @@ Future<Uint8List> _burn(
               final tpl = sp.createTemplate();
               sec.pageSettings.orientation = pageOrientation(tpl.size);
               sec.pageSettings.size = tpl.size;
-              final pg = sec.pages.add();
-              pg.graphics.drawPdfTemplate(tpl, Offset.zero);
-              pg.rotation = sp.rotation;
+              sec.pageSettings.rotate = sp.rotation;
+              sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero);
             }
           }
           doc.dispose();

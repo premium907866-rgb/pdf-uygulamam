@@ -239,9 +239,18 @@ class _DocCoverState extends State<DocCover> {
     );
   }
 
+  // Yatay sayfa kirpilmadan, yatay gorunur.
+  double get _ratio {
+    final b = _bytes;
+    if (b == null || b.length < 24) return 0;
+    final d = ByteData.sublistView(b, 16, 24);
+    final w = d.getUint32(0), h = d.getUint32(4);
+    return (w > 0 && h > 0) ? w / h : 0;
+  }
+
   Widget _page() => Container(
-        width: 82,
-        height: dsCoverHeight,
+        width: _ratio > 1.05 ? dsCoverHeight : 82,
+        height: _ratio > 1.05 ? dsCoverHeight / _ratio : dsCoverHeight,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(6),

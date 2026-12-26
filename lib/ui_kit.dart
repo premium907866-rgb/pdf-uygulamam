@@ -1,10 +1,11 @@
+import 'package:pdfrx/pdfrx.dart' show PdfDocument, pdfrxFlutterInitialize;
+import 'page_render.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
 
 import 'app_theme.dart';
 
@@ -282,12 +283,12 @@ class PdfThumb extends StatefulWidget {
       if (_cache.containsKey(key)) return _cache[key];
       Uint8List? out;
       try {
-        if (await f.length() <= 60 * 1024 * 1024) {
-          final b = await f.readAsBytes();
-          await for (final p in Printing.raster(b, pages: [0], dpi: 48)) {
-            out = await p.toPng();
-            break;
-          }
+        pdfrxFlutterInitialize();
+        final doc = await PdfDocument.openFile(f.path);
+        try {
+          out = await renderPagePng(doc.pages.first, 48 / 72);
+        } finally {
+          await doc.dispose();
         }
       } catch (_) {}
       _cache[key] = out;

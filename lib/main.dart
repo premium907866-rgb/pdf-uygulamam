@@ -289,13 +289,13 @@ class PdfService {
         sec.pageSettings.orientation = pageOrientation(tpl.size);
         sec.pageSettings.size = tpl.size;
         sec.pageSettings.margins.all = 0;
+        sec.pageSettings.rotate = sp.rotation;
         final page = sec.pages.add();
         page.graphics.drawRectangle(
           brush: sfpdf.PdfBrushes.white,
           bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
         );
         page.graphics.drawPdfTemplate(tpl, Offset.zero);
-        page.rotation = sp.rotation;
 
         final singleBytes = Uint8List.fromList(await singleDoc.save());
         singleDoc.dispose();
