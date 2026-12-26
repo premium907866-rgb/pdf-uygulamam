@@ -1,0 +1,363 @@
+diff -ru a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-26 07:10:15.628423091 +0000
++++ b/lib/big_viewer.dart	2026-12-26 07:11:15.119302911 +0000
+@@ -1818,7 +1818,42 @@
+ 
+   // ---- Arac secimi ----
+ 
++  static const String _lockedMsg = 'Şifreli PDF salt okunur; üzerinde düzenleme yapılamaz.';
++  bool _locked = false;
++  int _passTries = 0;
++
++  Future<String?> _askPassword() async {
++    if (!mounted) return null;
++    _locked = true;
++    final wrong = _passTries++ > 0;
++    var text = '';
++    final r = await showDialog<String>(
++      context: context,
++      barrierDismissible: false,
++      builder: (d) => AlertDialog(
++        title: Text(wrong ? 'Şifre yanlış, tekrar dene' : 'PDF şifreli'),
++        content: TextField(
++          obscureText: true,
++          autofocus: true,
++          decoration: const InputDecoration(labelText: 'Şifre'),
++          onChanged: (v) => text = v,
++          onSubmitted: (v) => Navigator.pop(d, v),
++        ),
++        actions: [
++          TextButton(onPressed: () => Navigator.pop(d), child: const Text('İptal')),
++          FilledButton(onPressed: () => Navigator.pop(d, text), child: const Text('Aç')),
++        ],
++      ),
++    );
++    if (r == null && mounted) Navigator.pop(context);
++    return r;
++  }
++
+   void _setTool(_Tool t) {
++    if (_locked && t != _Tool.off) {
++      _snack(_lockedMsg);
++      return;
++    }
+     _commitEdit();
+     _tape = false;
+     setState(() {
+@@ -3487,6 +3522,10 @@
+   }
+ 
+   Future<Uint8List?> _readEditable() async {
++    if (_locked) {
++      _snack(_lockedMsg);
++      return null;
++    }
+     final len = await widget.file.length();
+     if (len > kEditMaxBytes) {
+       _snack(
+@@ -3663,6 +3702,10 @@
+ 
+   Future<void> _saveInk() async {
+     _commitEdit();
++    if (_locked) {
++      _snack(_lockedMsg);
++      return;
++    }
+     if (!_dirty) {
+       _snack('Kaydedilecek değişiklik yok.');
+       return;
+@@ -3784,10 +3827,14 @@
+ 
+   Future<void> _menu(String v) async {
+     _commitEdit();
+-    if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
+-      _snack('Çizimler henüz kaydedilmedi; çıktıya dahil olmaz. Önce ✓ Kaydet.');
++    if (_locked && !const {'jump', 'search', 'notes', 'marks', 'share'}.contains(v)) {
++      _snack(_lockedMsg);
+       return;
+     }
++    if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
++      await _saveInk();
++      if (!mounted || _dirty) return;
++    }
+     if (v == 'delete') {
+       final okDel = await showDialog<bool>(
+         context: context,
+@@ -3811,8 +3858,8 @@
+     }
+     if (v == 'clip') {
+       if (_dirty) {
+-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+-        return;
++        await _saveInk();
++        if (!mounted || _dirty) return;
+       }
+       await ClipTool.run(context, widget.file, _page.value - 1);
+       return;
+@@ -3837,8 +3884,8 @@
+     }
+     if (v == 'stickyburn') {
+       if (_dirty) {
+-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+-        return;
++        await _saveInk();
++        if (!mounted || _dirty) return;
+       }
+       if (_postits.notes.isEmpty) {
+         _snack('Henüz post-it yok.');
+@@ -3866,8 +3913,8 @@
+     }
+     if (v == 'form') {
+       if (_dirty) {
+-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+-        return;
++        await _saveInk();
++        if (!mounted || _dirty) return;
+       }
+       final formOut = await ViewerExtras.fillForm(context, widget.file);
+       if (formOut != null) await _applyBytes(formOut, 'Form kaydedildi.');
+@@ -3880,8 +3927,8 @@
+       return;
+     }
+     if (_dirty && v != 'print' && v != 'saveas') {
+-      _snack('Önce çizimleri kaydedin (✓ Kaydet).');
+-      return;
++      await _saveInk();
++      if (!mounted || _dirty) return;
+     }
+     if (v == 'word') {
+       await _busyRun(_toWord);
+@@ -5843,6 +5890,9 @@
+                   _view.path,
+                   key: ValueKey(_rev),
+                   controller: _controller,
++                  passwordProvider: _askPassword,
++                  // Sayfa boyutlari bastan okunur; yatay ilk sayfada gecici esneme olmaz.
++                  useProgressiveLoading: false,
+                   params: PdfViewerParams(
+                     onViewerReady: (doc, c) async {
+                       if (_resumed) return;
+diff -ru a/lib/compare_tool.dart b/lib/compare_tool.dart
+--- a/lib/compare_tool.dart	2026-12-26 07:10:15.622122077 +0000
++++ b/lib/compare_tool.dart	2026-12-26 07:11:03.389586980 +0000
+@@ -43,7 +43,6 @@
+     .split(RegExp(r'[\r\n]+'))
+     .map((e) => e.trim())
+     .where((e) => e.isNotEmpty)
+-    .take(400)
+     .toList();
+ 
+ // Arka plan isi: [sayfaSayisiA, sayfaSayisiB, satirlar]
+@@ -161,12 +160,12 @@
+               Text('Sadece 1. dosyada (${widget.nameA}):',
+                   style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+               if (r.onlyA.isEmpty) const Text('—'),
+-              for (final l in r.onlyA.take(60)) Text('• $l'),
++              for (final l in r.onlyA) Text('• $l'),
+               const SizedBox(height: 12),
+               Text('Sadece 2. dosyada (${widget.nameB}):',
+                   style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+               if (r.onlyB.isEmpty) const Text('—'),
+-              for (final l in r.onlyB.take(60)) Text('• $l'),
++              for (final l in r.onlyB) Text('• $l'),
+             ],
+           ),
+         ),
+diff -ru a/lib/ocr_tool.dart b/lib/ocr_tool.dart
+--- a/lib/ocr_tool.dart	2026-12-26 07:10:15.624114007 +0000
++++ b/lib/ocr_tool.dart	2026-12-26 07:11:03.390654648 +0000
+@@ -7,6 +7,7 @@
+ import 'package:flutter/services.dart';
+ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+ import 'package:path_provider/path_provider.dart';
++import 'package:pdfrx/pdfrx.dart' show PdfDocument, pdfrxFlutterInitialize;
+ import 'package:printing/printing.dart';
+ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
+ 
+@@ -61,6 +62,33 @@
+   bool _done = false;
+   String? _err;
+   bool _saving = false;
++  // Taranan ilk sayfa (0 tabanli) ve dosyadaki toplam sayfa.
++  int _first = 0;
++  int _count = 0;
++  static const int _maxPages = 40;
++
++  Future<int?> _askStart(int count) async {
++    var text = '1';
++    final r = await showDialog<String>(
++      context: context,
++      barrierDismissible: false,
++      builder: (d) => AlertDialog(
++        title: Text('$count sayfalık PDF'),
++        content: TextFormField(
++          initialValue: '1',
++          keyboardType: TextInputType.number,
++          decoration: const InputDecoration(labelText: 'Başlangıç sayfası', helperText: 'Her seferinde en çok 40 sayfa okunur.'),
++          onChanged: (v) => text = v,
++        ),
++        actions: [
++          TextButton(onPressed: () => Navigator.pop(d), child: const Text('İptal')),
++          FilledButton(onPressed: () => Navigator.pop(d, text), child: const Text('Tara')),
++        ],
++      ),
++    );
++    if (r == null) return null;
++    return (int.tryParse(r.trim()) ?? 1).clamp(1, count).toInt() - 1;
++  }
+ 
+   bool get _isPdf => widget.name.toLowerCase().endsWith('.pdf');
+   static const double _dpi = 200;
+@@ -77,11 +105,29 @@
+       final dir = await getTemporaryDirectory();
+       final imgs = <Uint8List>[];
+       if (_isPdf) {
++        List<int>? wanted;
++        try {
++          pdfrxFlutterInitialize();
++          final d = await PdfDocument.openData(widget.bytes, sourceName: 'ocr-${DateTime.now().microsecondsSinceEpoch}');
++          _count = d.pages.length;
++          await d.dispose();
++        } catch (_) {}
++        if (_count > _maxPages) {
++          await WidgetsBinding.instance.endOfFrame;
++          if (!mounted) return;
++          final start = await _askStart(_count);
++          if (start == null) {
++            if (mounted) Navigator.pop(context);
++            return;
++          }
++          _first = start;
++          wanted = [for (var i = start; i < _count && i < start + _maxPages; i++) i];
++        }
+         var n = 0;
+-        await for (final p in Printing.raster(widget.bytes, dpi: _dpi)) {
++        await for (final p in Printing.raster(widget.bytes, pages: wanted, dpi: _dpi)) {
+           imgs.add(await p.toPng());
+           n++;
+-          if (n >= 40) break;
++          if (n >= _maxPages) break;
+         }
+       } else {
+         imgs.add(widget.bytes);
+@@ -89,7 +135,7 @@
+       for (var i = 0; i < imgs.length; i++) {
+         if (!mounted) return;
+         setState(() {
+-          _status = 'Sayfa ${i + 1} / ${imgs.length} okunuyor…';
++          _status = 'Sayfa ${_first + i + 1} okunuyor… (${i + 1} / ${imgs.length})';
+           _prog = i / imgs.length;
+         });
+         final f = File('${dir.path}/ocr_$i.${_isPdf ? 'png' : 'img'}');
+@@ -126,7 +172,7 @@
+   String get _text {
+     final sb = StringBuffer();
+     for (var i = 0; i < _pages.length; i++) {
+-      if (_pages.length > 1) sb.writeln('--- Sayfa ${i + 1} ---');
++      if (_pages.length > 1) sb.writeln('--- Sayfa ${_first + i + 1} ---');
+       for (final l in _pages[i].lines) {
+         sb.writeln(l.text);
+       }
+@@ -189,7 +235,8 @@
+         }
+         final out = Uint8List.fromList(await doc.save());
+         final base = widget.name.replaceAll(RegExp(r'\.[^.]+$'), '');
+-        final name = 'OCR_$base.pdf';
++        final range = _count > _maxPages ? '_s${_first + 1}-${_first + _pages.length}' : '';
++        final name = 'OCR_$base$range.pdf';
+         final file = await PdfService.saveBytesToLibrary(out, name);
+         if (!mounted) return;
+         setState(() => _saving = false);
+diff -ru a/lib/pro_tools.dart b/lib/pro_tools.dart
+--- a/lib/pro_tools.dart	2026-12-26 07:10:15.625494447 +0000
++++ b/lib/pro_tools.dart	2026-12-26 07:11:29.785546073 +0000
+@@ -44,6 +44,36 @@
+ 
+ sfpdf.PdfPageRotateAngle _turned(int quarter) => sfpdf.PdfPageRotateAngle.values[quarter % 4];
+ 
++// Bos sayfa yoksa PDFium ile birlestirilir: cok daha hizli ve yer imleri korunur.
++Future<Uint8List?> _nativeCompile(List<Uint8List> sources, List<_PageSpec> spec) async {
++  if (spec.any((s) => s.$1 == null)) return null;
++  final docs = <int, rx.PdfDocument>{};
++  try {
++    final pages = <rx.PdfPage>[];
++    for (final s in spec) {
++      final di = s.$1!;
++      final d = docs[di] ??= await rx.PdfDocument.openData(sources[di], sourceName: 'studio-save-$di-${DateTime.now().microsecondsSinceEpoch}');
++      final page = d.pages[s.$2];
++      final turns = s.$3 % 4;
++      pages.add(turns == 0 ? page : page.rotatedBy(rx.PdfPageRotation.values[turns]));
++    }
++    final out = docs[0] ?? docs[spec.first.$1!]!;
++    out.pages = pages;
++    final bytes = await out.encodePdf();
++    // Sayfa sayisi tutmuyorsa eski yontem kullanilir (sayfa kaybina karsi).
++    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'studio-check-${DateTime.now().microsecondsSinceEpoch}');
++    final count = check.pages.length;
++    await check.dispose();
++    return count == spec.length ? bytes : null;
++  } catch (_) {
++    return null;
++  } finally {
++    for (final d in docs.values) {
++      await d.dispose();
++    }
++  }
++}
++
+ Future<Uint8List> _compileStudio(List<Uint8List> sources, List<_PageSpec> spec) async {
+   // Sira degismeden sadece silme/dondurme varsa asil belge duzenlenir (hizli, yer imleri kalir).
+   var inPlace = true;
+@@ -242,7 +272,8 @@
+     if (targets.isEmpty) return;
+     setState(() => _saving = true);
+     try {
+-      final outBytes = await _compileIsolate(List.of(_sources), [for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)]);
++      final spec = <_PageSpec>[for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)];
++      final outBytes = await _nativeCompile(_sources, spec) ?? await _compileIsolate(List.of(_sources), spec);
+       var stem = widget.name;
+       if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
+       final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';
+@@ -355,7 +386,32 @@
+   }
+ 
+   @override
+-  Widget build(BuildContext context) {
++  Widget build(BuildContext context) => PopScope(
++        canPop: !_saving,
++        child: Stack(
++          children: [
++            _screen(context),
++            if (_saving)
++              const Positioned.fill(
++                child: Material(
++                  color: Colors.black54,
++                  child: Center(
++                    child: Column(
++                      mainAxisSize: MainAxisSize.min,
++                      children: [
++                        CircularProgressIndicator(),
++                        SizedBox(height: 14),
++                        Text('Kaydediliyor…', style: TextStyle(color: Colors.white, fontSize: 16)),
++                      ],
++                    ),
++                  ),
++                ),
++              ),
++          ],
++        ),
++      );
++
++  Widget _screen(BuildContext context) {
+     final selectedCount = _pages.where((e) => e.selected).length;
+     return Scaffold(
+       backgroundColor: AppTheme.bg(context),
+@@ -370,7 +426,7 @@
+           if (!_loading && _error == null)
+             IconButton(
+               tooltip: 'Tümünü Kaydet',
+-              icon: _saving ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Icon(Icons.check),
++              icon: const Icon(Icons.check),
+               onPressed: _saving ? null : () => _save(onlySelected: false),
+             ),
+         ],
