@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart' show PdfDocument, pdfrxFlutterInitialize;
 import 'package:printing/printing.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
@@ -61,6 +62,33 @@ class _OcrScreenState extends State<_OcrScreen> {
   bool _done = false;
   String? _err;
   bool _saving = false;
+  // Taranan ilk sayfa (0 tabanli) ve dosyadaki toplam sayfa.
+  int _first = 0;
+  int _count = 0;
+  static const int _maxPages = 40;
+
+  Future<int?> _askStart(int count) async {
+    var text = '1';
+    final r = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (d) => AlertDialog(
+        title: Text('$count sayfalık PDF'),
+        content: TextFormField(
+          initialValue: '1',
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Başlangıç sayfası', helperText: 'Her seferinde en çok 40 sayfa okunur.'),
+          onChanged: (v) => text = v,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(d, text), child: const Text('Tara')),
+        ],
+      ),
+    );
+    if (r == null) return null;
+    return (int.tryParse(r.trim()) ?? 1).clamp(1, count).toInt() - 1;
+  }
 
   bool get _isPdf => widget.name.toLowerCase().endsWith('.pdf');
   static const double _dpi = 200;
@@ -77,11 +105,29 @@ class _OcrScreenState extends State<_OcrScreen> {
       final dir = await getTemporaryDirectory();
       final imgs = <Uint8List>[];
       if (_isPdf) {
+        List<int>? wanted;
+        try {
+          pdfrxFlutterInitialize();
+          final d = await PdfDocument.openData(widget.bytes, sourceName: 'ocr-${DateTime.now().microsecondsSinceEpoch}');
+          _count = d.pages.length;
+          await d.dispose();
+        } catch (_) {}
+        if (_count > _maxPages) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted) return;
+          final start = await _askStart(_count);
+          if (start == null) {
+            if (mounted) Navigator.pop(context);
+            return;
+          }
+          _first = start;
+          wanted = [for (var i = start; i < _count && i < start + _maxPages; i++) i];
+        }
         var n = 0;
-        await for (final p in Printing.raster(widget.bytes, dpi: _dpi)) {
+        await for (final p in Printing.raster(widget.bytes, pages: wanted, dpi: _dpi)) {
           imgs.add(await p.toPng());
           n++;
-          if (n >= 40) break;
+          if (n >= _maxPages) break;
         }
       } else {
         imgs.add(widget.bytes);
@@ -89,7 +135,7 @@ class _OcrScreenState extends State<_OcrScreen> {
       for (var i = 0; i < imgs.length; i++) {
         if (!mounted) return;
         setState(() {
-          _status = 'Sayfa ${i + 1} / ${imgs.length} okunuyor…';
+          _status = 'Sayfa ${_first + i + 1} okunuyor… (${i + 1} / ${imgs.length})';
           _prog = i / imgs.length;
         });
         final f = File('${dir.path}/ocr_$i.${_isPdf ? 'png' : 'img'}');
@@ -126,7 +172,7 @@ class _OcrScreenState extends State<_OcrScreen> {
   String get _text {
     final sb = StringBuffer();
     for (var i = 0; i < _pages.length; i++) {
-      if (_pages.length > 1) sb.writeln('--- Sayfa ${i + 1} ---');
+      if (_pages.length > 1) sb.writeln('--- Sayfa ${_first + i + 1} ---');
       for (final l in _pages[i].lines) {
         sb.writeln(l.text);
       }
@@ -189,7 +235,8 @@ class _OcrScreenState extends State<_OcrScreen> {
         }
         final out = Uint8List.fromList(await doc.save());
         final base = widget.name.replaceAll(RegExp(r'\.[^.]+$'), '');
-        final name = 'OCR_$base.pdf';
+        final range = _count > _maxPages ? '_s${_first + 1}-${_first + _pages.length}' : '';
+        final name = 'OCR_$base$range.pdf';
         final file = await PdfService.saveBytesToLibrary(out, name);
         if (!mounted) return;
         setState(() => _saving = false);

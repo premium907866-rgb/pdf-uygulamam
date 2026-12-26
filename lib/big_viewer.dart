@@ -1818,7 +1818,42 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Arac secimi ----
 
+  static const String _lockedMsg = 'Şifreli PDF salt okunur; üzerinde düzenleme yapılamaz.';
+  bool _locked = false;
+  int _passTries = 0;
+
+  Future<String?> _askPassword() async {
+    if (!mounted) return null;
+    _locked = true;
+    final wrong = _passTries++ > 0;
+    var text = '';
+    final r = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (d) => AlertDialog(
+        title: Text(wrong ? 'Şifre yanlış, tekrar dene' : 'PDF şifreli'),
+        content: TextField(
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Şifre'),
+          onChanged: (v) => text = v,
+          onSubmitted: (v) => Navigator.pop(d, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(d, text), child: const Text('Aç')),
+        ],
+      ),
+    );
+    if (r == null && mounted) Navigator.pop(context);
+    return r;
+  }
+
   void _setTool(_Tool t) {
+    if (_locked && t != _Tool.off) {
+      _snack(_lockedMsg);
+      return;
+    }
     _commitEdit();
     _tape = false;
     setState(() {
@@ -3487,6 +3522,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   Future<Uint8List?> _readEditable() async {
+    if (_locked) {
+      _snack(_lockedMsg);
+      return null;
+    }
     final len = await widget.file.length();
     if (len > kEditMaxBytes) {
       _snack(
@@ -3663,6 +3702,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Future<void> _saveInk() async {
     _commitEdit();
+    if (_locked) {
+      _snack(_lockedMsg);
+      return;
+    }
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
       return;
@@ -3784,9 +3827,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Future<void> _menu(String v) async {
     _commitEdit();
-    if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
-      _snack('Çizimler henüz kaydedilmedi; çıktıya dahil olmaz. Önce ✓ Kaydet.');
+    if (_locked && !const {'jump', 'search', 'notes', 'marks', 'share'}.contains(v)) {
+      _snack(_lockedMsg);
       return;
+    }
+    if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
+      await _saveInk();
+      if (!mounted || _dirty) return;
     }
     if (v == 'delete') {
       final okDel = await showDialog<bool>(
@@ -3811,8 +3858,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (v == 'clip') {
       if (_dirty) {
-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
-        return;
+        await _saveInk();
+        if (!mounted || _dirty) return;
       }
       await ClipTool.run(context, widget.file, _page.value - 1);
       return;
@@ -3837,8 +3884,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (v == 'stickyburn') {
       if (_dirty) {
-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
-        return;
+        await _saveInk();
+        if (!mounted || _dirty) return;
       }
       if (_postits.notes.isEmpty) {
         _snack('Henüz post-it yok.');
@@ -3866,8 +3913,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (v == 'form') {
       if (_dirty) {
-        _snack('Önce çizimleri kaydedin (✓ Kaydet).');
-        return;
+        await _saveInk();
+        if (!mounted || _dirty) return;
       }
       final formOut = await ViewerExtras.fillForm(context, widget.file);
       if (formOut != null) await _applyBytes(formOut, 'Form kaydedildi.');
@@ -3880,8 +3927,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (_dirty && v != 'print' && v != 'saveas') {
-      _snack('Önce çizimleri kaydedin (✓ Kaydet).');
-      return;
+      await _saveInk();
+      if (!mounted || _dirty) return;
     }
     if (v == 'word') {
       await _busyRun(_toWord);
@@ -5843,6 +5890,9 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                   _view.path,
                   key: ValueKey(_rev),
                   controller: _controller,
+                  passwordProvider: _askPassword,
+                  // Sayfa boyutlari bastan okunur; yatay ilk sayfada gecici esneme olmaz.
+                  useProgressiveLoading: false,
                   params: PdfViewerParams(
                     onViewerReady: (doc, c) async {
                       if (_resumed) return;

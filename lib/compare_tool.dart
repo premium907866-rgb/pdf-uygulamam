@@ -43,7 +43,6 @@ List<String> _lines(String t) => t
     .split(RegExp(r'[\r\n]+'))
     .map((e) => e.trim())
     .where((e) => e.isNotEmpty)
-    .take(400)
     .toList();
 
 // Arka plan isi: [sayfaSayisiA, sayfaSayisiB, satirlar]
@@ -161,12 +160,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               Text('Sadece 1. dosyada (${widget.nameA}):',
                   style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
               if (r.onlyA.isEmpty) const Text('—'),
-              for (final l in r.onlyA.take(60)) Text('• $l'),
+              for (final l in r.onlyA) Text('• $l'),
               const SizedBox(height: 12),
               Text('Sadece 2. dosyada (${widget.nameB}):',
                   style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
               if (r.onlyB.isEmpty) const Text('—'),
-              for (final l in r.onlyB.take(60)) Text('• $l'),
+              for (final l in r.onlyB) Text('• $l'),
             ],
           ),
         ),

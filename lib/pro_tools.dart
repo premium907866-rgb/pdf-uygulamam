@@ -44,6 +44,36 @@ Future<Uint8List> _compileIsolate(List<Uint8List> sources, List<_PageSpec> spec)
 
 sfpdf.PdfPageRotateAngle _turned(int quarter) => sfpdf.PdfPageRotateAngle.values[quarter % 4];
 
+// Bos sayfa yoksa PDFium ile birlestirilir: cok daha hizli ve yer imleri korunur.
+Future<Uint8List?> _nativeCompile(List<Uint8List> sources, List<_PageSpec> spec) async {
+  if (spec.any((s) => s.$1 == null)) return null;
+  final docs = <int, rx.PdfDocument>{};
+  try {
+    final pages = <rx.PdfPage>[];
+    for (final s in spec) {
+      final di = s.$1!;
+      final d = docs[di] ??= await rx.PdfDocument.openData(sources[di], sourceName: 'studio-save-$di-${DateTime.now().microsecondsSinceEpoch}');
+      final page = d.pages[s.$2];
+      final turns = s.$3 % 4;
+      pages.add(turns == 0 ? page : page.rotatedBy(rx.PdfPageRotation.values[turns]));
+    }
+    final out = docs[0] ?? docs[spec.first.$1!]!;
+    out.pages = pages;
+    final bytes = await out.encodePdf();
+    // Sayfa sayisi tutmuyorsa eski yontem kullanilir (sayfa kaybina karsi).
+    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'studio-check-${DateTime.now().microsecondsSinceEpoch}');
+    final count = check.pages.length;
+    await check.dispose();
+    return count == spec.length ? bytes : null;
+  } catch (_) {
+    return null;
+  } finally {
+    for (final d in docs.values) {
+      await d.dispose();
+    }
+  }
+}
+
 Future<Uint8List> _compileStudio(List<Uint8List> sources, List<_PageSpec> spec) async {
   // Sira degismeden sadece silme/dondurme varsa asil belge duzenlenir (hizli, yer imleri kalir).
   var inPlace = true;
@@ -242,7 +272,8 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     if (targets.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final outBytes = await _compileIsolate(List.of(_sources), [for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)]);
+      final spec = <_PageSpec>[for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)];
+      final outBytes = await _nativeCompile(_sources, spec) ?? await _compileIsolate(List.of(_sources), spec);
       var stem = widget.name;
       if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
       final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';
@@ -355,7 +386,32 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_saving,
+        child: Stack(
+          children: [
+            _screen(context),
+            if (_saving)
+              const Positioned.fill(
+                child: Material(
+                  color: Colors.black54,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(height: 14),
+                        Text('Kaydediliyor…', style: TextStyle(color: Colors.white, fontSize: 16)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _screen(BuildContext context) {
     final selectedCount = _pages.where((e) => e.selected).length;
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
@@ -370,7 +426,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
           if (!_loading && _error == null)
             IconButton(
               tooltip: 'Tümünü Kaydet',
-              icon: _saving ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Icon(Icons.check),
+              icon: const Icon(Icons.check),
               onPressed: _saving ? null : () => _save(onlySelected: false),
             ),
         ],
