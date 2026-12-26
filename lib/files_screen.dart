@@ -654,13 +654,7 @@ class _FilesScreenState extends State<FilesScreen> {
       favChanged = true;
     }
     if (favChanged) await _saveFavs();
-    try {
-      final docsDir = await getApplicationDocumentsDirectory();
-      final oh = oldPath.hashCode.toUnsigned(32).toRadixString(16);
-      final nh = newPath.hashCode.toUnsigned(32).toRadixString(16);
-      final pf = File('${docsDir.path}/postits/$oh.json');
-      if (await pf.exists()) await pf.rename('${docsDir.path}/postits/$nh.json');
-    } catch (_) {}
+    await movePostIts(oldPath, newPath);
   }
 
   Future<File> _moveFile(File f, String folderRel) async {
@@ -913,13 +907,26 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     try {
       final dir = Directory('${_root!.path}/$f');
-      if (await dir.exists()) await dir.delete(recursive: true);
+      if (await dir.exists()) {
+        // Listede gorunmeyen veya tasinamayan dosyalar once cope alinir;
+        // alinamayan kalirsa klasor silinmez.
+        var left = false;
+        for (final e in await dir.list(recursive: true).toList()) {
+          if (e is! File) continue;
+          final p = e.path;
+          if (p.endsWith('.draft.json') || p.endsWith('.tmp') || p.endsWith('.base') || p.endsWith('.ink.json')) continue;
+          await Trash.move(e);
+          if (await e.exists()) left = true;
+        }
+        if (left) throw 'Bazı dosyalar çöp kutusuna taşınamadı.';
+        await dir.delete(recursive: true);
+      }
     } catch (e) {
       if (mounted) _snack('Silinemedi: $e');
     }
     if (_folder != null && (_folder == f || _folder!.startsWith('$f/'))) _folder = _parentOf(f).isEmpty ? null : _parentOf(f);
     await _load();
-    if (mounted) _snack('Klasör silindi.');
+    if (mounted && !await Directory('${_root!.path}/$f').exists()) _snack('Klasör silindi.');
   }
 
   Future<void> _renameFolder(String f) async {

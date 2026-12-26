@@ -14,11 +14,11 @@ class Trash {
   static Future<void> move(File f) async {
     try {
       final t = await LibraryService.trashDir();
-      await f.rename('${t.path}/${DateTime.now().millisecondsSinceEpoch}__${_base(f.path)}');
+      await f.rename(await LibraryService.uniquePath(t, '${DateTime.now().millisecondsSinceEpoch}__${_base(f.path)}'));
     } catch (_) {
       try {
         final t = await LibraryService.trashDir();
-        await f.copy('${t.path}/${DateTime.now().millisecondsSinceEpoch}__${_base(f.path)}');
+        await f.copy(await LibraryService.uniquePath(t, '${DateTime.now().millisecondsSinceEpoch}__${_base(f.path)}'));
         await f.delete();
       } catch (_) {}
     }

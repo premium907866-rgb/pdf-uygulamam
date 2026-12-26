@@ -107,7 +107,7 @@ class TrashService {
     if (!await file.exists()) return;
     final trash = await LibraryService.trashDir();
     final name = '${DateTime.now().millisecondsSinceEpoch}__${LibraryService.baseName(file.path)}';
-    final target = '${trash.path}/$name';
+    final target = await LibraryService.uniquePath(trash, name);
     try {
       await file.rename(target);
     } catch (_) {
