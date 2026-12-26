@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,7 +15,8 @@ import 'package:signature/signature.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'app_main.dart' show AppShell, PdfMasterShellApp;
-import 'tools_screen.dart' show TrashService;
+import 'tools_screen.dart' show LibraryService, TrashService;
+import 'postit.dart' show movePostIts;
 
 final GlobalKey<ScaffoldMessengerState> pdfMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -96,9 +98,19 @@ class PdfService {
     if (!clean.toLowerCase().endsWith('.pdf')) {
       clean = '$clean.pdf';
     }
-    final file = File('${dir.path}/$clean');
-    await backupBeforeOverwrite(file);
-    await file.writeAsBytes(bytes, flush: true);
+    // Ayni adda farkli icerikli dosya varsa uzerine yazilmaz; ayni icerikse o kullanilir.
+    final stem = clean.substring(0, clean.length - 4);
+    final ext = clean.substring(clean.length - 4);
+    var file = File('${dir.path}/$clean');
+    var same = false;
+    for (var i = 2; await file.exists(); i++) {
+      if (await file.length() == bytes.length && listEquals(await file.readAsBytes(), bytes)) {
+        same = true;
+        break;
+      }
+      file = File('${dir.path}/${stem}_$i$ext');
+    }
+    if (!same) await file.writeAsBytes(bytes, flush: true);
     _announceSaved(file);
     return file;
   }
@@ -207,8 +219,13 @@ class PdfService {
   static Future<File> renameSavedPdf(File file, String newName) async {
     var clean = newName.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     if (!clean.toLowerCase().endsWith('.pdf')) clean = '$clean.pdf';
-    final newPath = '${file.parent.path}/$clean';
-    return file.rename(newPath);
+    if (clean == file.path.split('/').last) return file;
+    // Ayni ad varsa uzerine yazmak yerine _2, _3 eklenir.
+    final newPath = await LibraryService.uniquePath(file.parent, clean);
+    final oldPath = file.path;
+    final renamed = await file.rename(newPath);
+    await movePostIts(oldPath, renamed.path);
+    return renamed;
   }
 
   static Future<({sfpdf.PdfFont font, bool isUnicode})> _loadFont(

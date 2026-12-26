@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart' show PlatformFile;
 import 'package:path_provider/path_provider.dart';
 
 import 'main.dart' show PdfService;
+import 'postit.dart' show movePostIts;
 
 class RecentEntry {
   final String path;
@@ -310,10 +311,12 @@ class RecentStore {
     final f = File(r.path);
     final dst = await _unique(f.parent.path, n);
     await f.rename(dst.path);
+    await movePostIts(r.path, dst.path);
     var lib = r.lib;
     if (lib != null && lib != r.path && await File(lib).exists()) {
       final ld = await _unique(File(lib).parent.path, n);
       await File(lib).rename(ld.path);
+      await movePostIts(lib, ld.path);
       lib = ld.path;
     }
     final list = await _read();

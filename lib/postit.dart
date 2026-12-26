@@ -129,6 +129,21 @@ class PNote {
   }
 }
 
+// Ad degisince post-it'ler ve kaydedilmemis taslak yeni dosyaya tasinir.
+Future<void> movePostIts(String oldPath, String newPath) async {
+  if (oldPath == newPath) return;
+  try {
+    final d = await getApplicationDocumentsDirectory();
+    String h(String p) => p.hashCode.toUnsigned(32).toRadixString(16);
+    final f = File('${d.path}/postits/${h(oldPath)}.json');
+    if (await f.exists()) await f.rename('${d.path}/postits/${h(newPath)}.json');
+  } catch (_) {}
+  try {
+    final draft = File('$oldPath.draft.json');
+    if (await draft.exists()) await draft.rename('$newPath.draft.json');
+  } catch (_) {}
+}
+
 class PostItController extends ChangeNotifier {
   final String path;
   PostItController(this.path);

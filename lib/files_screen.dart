@@ -18,6 +18,8 @@ import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
 import 'trash_screen.dart';
 import 'recent_store.dart';
+import 'tools_screen.dart' show LibraryService;
+import 'postit.dart' show movePostIts;
 
 class _Doc {
   final File file;
@@ -975,7 +977,11 @@ class _FilesScreenState extends State<FilesScreen> {
         var nn = n.trim().replaceAll(RegExp(r'[\\/]'), '_');
         if (ext.isNotEmpty && !nn.toLowerCase().endsWith(ext.toLowerCase())) nn = nn + ext;
         try {
-          await d.file.rename('${d.file.parent.path}/$nn');
+          if (nn != d.name) {
+            final old = d.file.path;
+            final moved = await d.file.rename(await LibraryService.uniquePath(d.file.parent, nn));
+            await movePostIts(old, moved.path);
+          }
         } catch (_) {}
       }
       await _load();
