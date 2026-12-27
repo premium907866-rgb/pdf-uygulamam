@@ -426,11 +426,6 @@ class _NoteViewState extends State<_NoteView> {
 
   PNote get n => widget.n;
 
-  double _z() {
-    final z = widget.zoom();
-    return z <= 0 ? 1.0 : z;
-  }
-
   void _start2() {
     final l = _pp.values.take(2).toList();
     _d0 = math.max((l[0] - l[1]).distance, 1.0);
@@ -452,10 +447,9 @@ class _NoteViewState extends State<_NoteView> {
     _pp[e.pointer] = e.position;
     final w = widget.pageSize.width;
     final h = widget.pageSize.height;
-    final z = _z();
     if (_pp.length == 1) {
-      n.fx += e.delta.dx / z / w;
-      n.fy += e.delta.dy / z / h;
+      n.fx += e.delta.dx / w;
+      n.fy += e.delta.dy / h;
     } else {
       final l = _pp.values.take(2).toList();
       final d = (l[0] - l[1]).distance;
@@ -471,8 +465,8 @@ class _NoteViewState extends State<_NoteView> {
       n.rot = _r0 + da;
       n.fx -= (n.s - old) / 2;
       n.fy -= (n.s - old) * w / h / 2;
-      n.fx += e.delta.dx / 2 / z / w;
-      n.fy += e.delta.dy / 2 / z / h;
+      n.fx += e.delta.dx / 2 / w;
+      n.fy += e.delta.dy / 2 / h;
     }
     widget.c.changed();
   }
@@ -616,7 +610,7 @@ class _NoteViewState extends State<_NoteView> {
                       },
                       onPointerMove: (e) {
                         if (e.pointer != _hp) return;
-                        final dd = (e.delta.dx + e.delta.dy) / 2 / _z() / w;
+                        final dd = (e.delta.dx + e.delta.dy) / 2 / w;
                         n.s = (n.s + dd).clamp(0.1, 0.9).toDouble();
                         widget.c.changed();
                       },

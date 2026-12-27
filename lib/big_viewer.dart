@@ -11,6 +11,9 @@ import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
 import 'image_place.dart';
+import 'image_objects.dart';
+import 'package:file_picker/file_picker.dart' show FilePicker, FileType;
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'inline_text.dart';
 import 'dart:async' show Timer;
 import 'color_palette.dart';
@@ -1104,6 +1107,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
 
   bool get _drawing => _tool != _Tool.off && !_nav;
+  // Kaydedilmemis cizim ya da sabitlenmemis gorsel var.
+  bool get _pending => _dirty || _imgs.items.isNotEmpty;
   bool get _dirty => _inkKey == null
       ? _items.values.any((l) => l.isNotEmpty)
       : !_sameInk(_items, _savedInk);
@@ -1201,6 +1206,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _searcher.removeListener(_onSearch);
     _fsT?.cancel();
     _fsPos.dispose();
+    _imgs.dispose();
     _fsShow.dispose();
     _fsDrag.dispose();
     _searcher.dispose();
@@ -2661,6 +2667,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   int _lastTapMs = 0;
 
   void _onTapUp(Offset p) {
+    if (_imgs.sel != null) {
+      _selectImg(null);
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     final prev = _lastTapPos;
     if (prev != null && now - _lastTapMs < 320 && (p - prev).distance < 56) {
@@ -3561,6 +3571,23 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           },
         ),
       ),
+      // Gorunen sayfayi bulmak icin.
+      Positioned.fill(
+        child: IgnorePointer(
+          child: Builder(builder: (c) {
+            _pageCtx[pn] = c;
+            return const SizedBox.expand();
+          }),
+        ),
+      ),
+      Positioned.fill(
+        child: ImageLayer(
+          controller: _imgs,
+          page: pn,
+          pageSize: pageRect.size,
+          onSelect: () => setState(() {}),
+        ),
+      ),
     ];
   }
 
@@ -3759,6 +3786,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _snack(_lockedMsg);
       return;
     }
+    if (_imgs.items.isNotEmpty && !_fixing) {
+      await _fixImgs();
+      return;
+    }
     if (!_dirty) {
       _snack('Kaydedilecek değişiklik yok.');
       return;
@@ -3876,6 +3907,158 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
+  // ---- Sayfa ustune gorsel ----
+
+  final ImgController _imgs = ImgController();
+  final Map<int, BuildContext> _pageCtx = {};
+  bool _fixing = false;
+
+  // Ekranda en cok gorunen sayfa ve o gorunen parcanin ortasi.
+  (int, double, double) _visiblePage() {
+    var best = (_page.value, 0.5, 0.5);
+    var bestArea = 0.0;
+    final ab = _areaKey.currentContext?.findRenderObject();
+    if (ab is! RenderBox || !ab.hasSize) return best;
+    final area = ab.localToGlobal(Offset.zero) & ab.size;
+    for (final e in _pageCtx.entries) {
+      if (!e.value.mounted) continue;
+      final rb = e.value.findRenderObject();
+      if (rb is! RenderBox || !rb.attached || !rb.hasSize) continue;
+      final r = Rect.fromPoints(rb.localToGlobal(Offset.zero), rb.localToGlobal(rb.size.bottomRight(Offset.zero)));
+      final v = r.intersect(area);
+      if (v.width <= 0 || v.height <= 0) continue;
+      final a = v.width * v.height;
+      if (a > bestArea) {
+        bestArea = a;
+        final c = rb.globalToLocal(v.center);
+        best = (e.key, (c.dx / rb.size.width).clamp(0.0, 1.0).toDouble(), (c.dy / rb.size.height).clamp(0.0, 1.0).toDouble());
+      }
+    }
+    return best;
+  }
+
+  Future<void> _addImage() async {
+    if (_locked) {
+      _snack(_lockedMsg);
+      return;
+    }
+    if (_fileLen > kEditMaxBytes) {
+      _snack('100 MB üstü dosyalara görsel eklenemiyor.');
+      return;
+    }
+    final src = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Galeriden'), onTap: () => Navigator.pop(ctx, 'g')),
+            ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Kameradan'), onTap: () => Navigator.pop(ctx, 'c')),
+            ListTile(leading: const Icon(Icons.folder_open), title: const Text('Dosyalardan'), onTap: () => Navigator.pop(ctx, 'f')),
+          ],
+        ),
+      ),
+    );
+    if (src == null || !mounted) return;
+    try {
+      Uint8List? b;
+      if (src == 'f') {
+        final f = await FilePicker.pickFile(type: FileType.image);
+        b = await f?.readAsBytes();
+      } else {
+        final x = await ImagePicker().pickImage(source: src == 'g' ? ImageSource.gallery : ImageSource.camera, imageQuality: 92);
+        b = await x?.readAsBytes();
+      }
+      if (b == null || !mounted) return;
+      final r = await prepareImage(b);
+      if (!mounted) return;
+      if (_drawing) _setTool(_Tool.off);
+      final at = _visiblePage();
+      final sz = _pageSz[at.$1] ?? const Size(595, 842);
+      // Sayfanin genisliginin %45'i; boyu sayfanin %60'ini gecmez.
+      final w = math.min(0.45, 0.6 * sz.height * r.$2 / sz.width);
+      final m = PImg(bytes: r.$1, page: at.$1, cx: at.$2, cy: at.$3, w: w, ar: r.$2);
+      _imgs.items.add(m);
+      _imgs.sel = m;
+      _imgs.changed();
+      setState(() {});
+    } catch (e) {
+      _snack('Görsel açılamadı: $e');
+    }
+  }
+
+  void _selectImg(PImg? m) {
+    _imgs.sel = m;
+    _imgs.changed();
+    setState(() {});
+  }
+
+  // Bekleyen gorselleri sayfalara isler. Hepsi islendiyse true doner.
+  Future<bool> _fixImgs() async {
+    if (_imgs.items.isEmpty) return true;
+    if (_fixing) return false;
+    _fixing = true;
+    try {
+      if (_dirty) {
+        await _saveInk();
+        if (!mounted || _dirty) return false;
+      }
+      await _busyRun(() async {
+        final bytes = await _readEditable();
+        if (bytes == null) return;
+        final jobs = [for (final m in _imgs.items) imgJob(m)];
+        final out = await burnImages(bytes, jobs);
+        final nb = await _inkBaseEdit((b) => burnImages(b, jobs));
+        await _applyBytes(out, 'Görseller sayfaya sabitlendi.', base: nb, ink: _copyInk(_items));
+        _imgs.items.clear();
+        _imgs.sel = null;
+        _imgs.changed();
+      });
+      return _imgs.items.isEmpty;
+    } finally {
+      _fixing = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Widget _imgBar() {
+    final m = _imgs.sel;
+    Widget b(IconData i, String t, VoidCallback? f, {Color? color}) => TextButton(
+          onPressed: f,
+          style: TextButton.styleFrom(foregroundColor: color ?? Colors.white, padding: const EdgeInsets.symmetric(horizontal: 6)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(i, size: 22), Text(t, style: const TextStyle(fontSize: 11))]),
+        );
+    return Material(
+      color: const Color(0xFF121417),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            b(Icons.add_photo_alternate_outlined, 'Görsel ekle', _addImage),
+            if (m != null)
+              b(Icons.copy_rounded, 'Kopyala', () {
+                final c = m.copy();
+                _imgs.items.add(c);
+                _selectImg(c);
+              }),
+            if (m != null)
+              b(m.cover ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, 'Altını kapat', () {
+                m.cover = !m.cover;
+                _selectImg(m);
+              }),
+            if (m != null)
+              b(Icons.delete_outline_rounded, 'Sil', () {
+                _imgs.items.remove(m);
+                _selectImg(null);
+              }),
+            b(Icons.check_rounded, 'Sabitle', () => _fixImgs(), color: const Color(0xFF4AA3FF)),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ---- Menü (eski düzenleme modundaki üç nokta menüsü) ----
 
   Future<void> _menu(String v) async {
@@ -3883,6 +4066,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (_locked && !const {'jump', 'search', 'notes', 'marks', 'share'}.contains(v)) {
       _snack(_lockedMsg);
       return;
+    }
+    if (v == 'imgplace') {
+      await _addImage();
+      return;
+    }
+    // Diger islemlerden once bekleyen gorseller sayfaya islenir.
+    if (_imgs.items.isNotEmpty && !const {'jump', 'search', 'notes', 'marks'}.contains(v)) {
+      if (!await _fixImgs() || !mounted) return;
     }
     if (_dirty && (v == 'share' || v == 'print' || v == 'saveas')) {
       await _saveInk();
@@ -3910,9 +4101,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (v == 'clip') {
-      if (_dirty) {
+      if (_pending) {
         await _saveInk();
-        if (!mounted || _dirty) return;
+        if (!mounted || _pending) return;
       }
       final len0 = await widget.file.length();
       final mod0 = await widget.file.lastModified();
@@ -3942,9 +4133,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (v == 'stickyburn') {
-      if (_dirty) {
+      if (_pending) {
         await _saveInk();
-        if (!mounted || _dirty) return;
+        if (!mounted || _pending) return;
       }
       if (_postits.notes.isEmpty) {
         _snack('Henüz post-it yok.');
@@ -3971,9 +4162,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (v == 'form') {
-      if (_dirty) {
+      if (_pending) {
         await _saveInk();
-        if (!mounted || _dirty) return;
+        if (!mounted || _pending) return;
       }
       final formOut = await ViewerExtras.fillForm(context, widget.file);
       if (formOut != null) await _applyBytes(formOut, 'Form kaydedildi.');
@@ -4025,13 +4216,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             MaterialPageRoute(builder: (_) => ImagePlaceScreen(bytes: base, pageIndex: pIdx, signature: sig)),
           );
           if (outS != null) await _applyBytes(outS, 'İmza eklendi.');
-        case 'imgplace':
-          if (!mounted) return;
-          final outI = await Navigator.push<Uint8List?>(
-            context,
-            MaterialPageRoute(builder: (_) => ImagePlaceScreen(bytes: base, pageIndex: pIdx)),
-          );
-          if (outI != null) await _applyBytes(outI, 'Resim eklendi.');
         case 'rotate':
           final out2 = await ProViewerOps.rotatePage(base, pIdx, null);
           await _applyBytes(out2, 'Sayfa döndürüldü.');
@@ -4529,8 +4713,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.undo_rounded, size: 21), onPressed: _hist.isEmpty ? null : _undo),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.redo_rounded, size: 21), onPressed: _redo.isEmpty ? null : _redoAct),
           const SizedBox(width: 2),
-          _pill(_dirty ? 'Kaydet' : 'Bitti', false, () {
-            if (_dirty) {
+          _pill(_pending ? 'Kaydet' : 'Bitti', false, () {
+            if (_pending) {
               _saveInk();
             } else {
               _setTool(_Tool.off);
@@ -4594,9 +4778,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // Bu sayfadan sonra ayni kagitla sayfa ekler; kagit bilgisi yoksa sablon sorulur.
   Future<void> _quickAddPage() async {
-    if (_dirty) {
+    if (_pending) {
       await _saveInk();
-      if (!mounted || _dirty) return;
+      if (!mounted || _pending) return;
     }
     var ask = false;
     await _busyRun(() async {
@@ -5803,9 +5987,9 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       OpenDocs.register(r.$2!.path, r.$2!.title);
       await _goDoc(r.$2!);
     } else if (r.$1 == 'close') {
-      if (_dirty) {
+      if (_pending) {
         await _saveInk();
-        if (!mounted || _dirty) return;
+        if (!mounted || _pending) return;
       }
       final cur = widget.file.path;
       final rest = OpenDocs.list.value.where((e) => e.path != cur).toList();
@@ -5824,9 +6008,9 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
       _snack('Dosya bulunamad\u0131.');
       return;
     }
-    if (_dirty) {
+    if (_pending) {
       await _saveInk();
-      if (!mounted || _dirty) return;
+      if (!mounted || _pending) return;
     }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -5868,7 +6052,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     const dur = Duration(milliseconds: 260);
     const curve = Curves.easeInOutCubic;
     return PopScope(
-      canPop: !_dirty && !_searchOpen && _ed == null,
+      canPop: !_dirty && !_searchOpen && _ed == null && _imgs.items.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_ed != null) {
@@ -6021,6 +6205,7 @@ popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                 ),
               ),
             ),
+            if (_imgs.items.isNotEmpty) Positioned(left: 0, right: 0, bottom: 0, child: _imgBar()),
             if (_ed != null) Positioned.fill(child: _editorLayer(context, area, keyboard, lift)),
             if (_busy)
               Positioned.fill(
