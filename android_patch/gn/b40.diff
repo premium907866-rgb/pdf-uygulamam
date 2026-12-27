@@ -1,0 +1,68 @@
+diff -ruN a/lib/page_add.dart b/lib/page_add.dart
+--- a/lib/page_add.dart	2026-12-27 10:27:39.680001858 +0000
++++ b/lib/page_add.dart	2026-12-27 10:27:39.779915957 +0000
+@@ -78,9 +78,12 @@
+       try {
+         final n = doc.pages.count;
+         final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
+-        final size = doc.pages[ref].size;
++        // Dondurulmus sayfada ekranda gorunen en/boy kullanilir.
++        final s = doc.pages[ref].size;
++        final size = doc.pages[ref].rotation.index.isOdd ? Size(s.height, s.width) : s;
+         final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
+-        final page = doc.pages.insert(at, size);
++        // Kenar boslugu verilmezse sablon kayik ve kesik cizilir.
++        final page = doc.pages.insert(at, size, sf.PdfMargins()..all = 0);
+         _paper(page, size.width, size.height, kind);
+         return Uint8List.fromList(await doc.save());
+       } finally {
+@@ -143,8 +146,12 @@
+         final n = doc.pages.count;
+         for (var i = 0; i < n; i++) {
+           if (!all && i != idx) continue;
+-          final size = doc.pages[i].size;
+-          _paper(doc.pages[i], size.width, size.height, kind);
++          final page = doc.pages[i];
++          final g = page.graphics;
++          final st = g.save();
++          final size = uprightGraphics(g, page.size, page.rotation.index);
++          _paper(page, size.width, size.height, kind);
++          g.restore(st);
+         }
+         return Uint8List.fromList(await doc.save());
+       } finally {
+diff -ruN a/lib/paper_tool.dart b/lib/paper_tool.dart
+--- a/lib/paper_tool.dart	2026-12-27 10:27:39.601523648 +0000
++++ b/lib/paper_tool.dart	2026-12-27 10:27:39.780160127 +0000
+@@ -23,7 +23,9 @@
+       final m = RegExp(r'^pm-paper:(\d+),(\d+)').firstMatch(doc.documentInformation.subject);
+       if (m == null) return null;
+       final at = afterIdx.clamp(0, doc.pages.count - 1).toInt();
+-      final page = doc.pages.insert(at + 1, doc.pages[at].size, sf.PdfMargins()..all = 0);
++      final s = doc.pages[at].size;
++      final size = doc.pages[at].rotation.index.isOdd ? Size(s.height, s.width) : s;
++      final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0);
+       _drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
+       return Uint8List.fromList(await doc.save());
+     } finally {
+diff -ruN a/lib/postit.dart b/lib/postit.dart
+--- a/lib/postit.dart	2026-12-27 10:27:39.601621703 +0000
++++ b/lib/postit.dart	2026-12-27 10:27:39.780265152 +0000
+@@ -138,6 +138,17 @@
+     await ResumeStore.move(oldPath, newPath);
+   } catch (_) {}
+   try {
++    // Favori isareti de yeni ada tasinir.
++    final d = await getApplicationDocumentsDirectory();
++    final f = File('${d.path}/favorites.json');
++    if (await f.exists()) {
++      final data = jsonDecode(await f.readAsString());
++      if (data is List && data.contains(oldPath)) {
++        await f.writeAsString(jsonEncode([for (final e in data) e == oldPath ? newPath : e]));
++      }
++    }
++  } catch (_) {}
++  try {
+     final d = await getApplicationDocumentsDirectory();
+     String h(String p) => p.hashCode.toUnsigned(32).toRadixString(16);
+     final f = File('${d.path}/postits/${h(oldPath)}.json');
