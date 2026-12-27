@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import 'main.dart' show PdfService;
 import 'pdf_to_word.dart';
 import 'pro_viewer_ops.dart';
+import 'tools_screen.dart' show LibraryService;
 
 // Toplu işlemler: birden çok PDF'i tek seferde sıkıştırır veya Word / metne dönüştürür.
 class BatchTool {
@@ -90,7 +91,7 @@ class BatchTool {
             lines.add('$name: dönüştürülemedi');
             continue;
           }
-          final file = File('${dir.path}/$stem.docx');
+          final file = File(await LibraryService.uniquePath(dir, '$stem.docx'));
           await file.writeAsBytes(out, flush: true);
           outFiles.add(XFile(file.path));
         } else {
@@ -99,7 +100,7 @@ class BatchTool {
             lines.add('$name: metin bulunamadı');
             continue;
           }
-          final file = File('${dir.path}/$stem.txt');
+          final file = File(await LibraryService.uniquePath(dir, '$stem.txt'));
           await file.writeAsString(text, flush: true);
           outFiles.add(XFile(file.path));
         }

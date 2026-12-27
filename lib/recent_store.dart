@@ -278,6 +278,7 @@ class RecentStore {
         final dst = old != null && await File(old).exists()
             ? File(old)
             : await _unique((await PdfService.getSavedPdfsDir()).path, e.name);
+        await PdfService.backupBeforeOverwrite(dst);
         await f.copy(dst.path);
         list[i] = RecentEntry(e.path, e.name, DateTime.now().millisecondsSinceEpoch, st.size, lib: dst.path);
         changed = true;
@@ -292,6 +293,7 @@ class RecentStore {
     if (r.path.startsWith(lib)) return;
     final old = r.lib;
     final dst = old != null && await File(old).exists() ? File(old) : await _unique(lib, r.name);
+    await PdfService.backupBeforeOverwrite(dst);
     await File(r.path).copy(dst.path);
     final list = await _read();
     final i = list.indexWhere((e) => e.path == r.path);

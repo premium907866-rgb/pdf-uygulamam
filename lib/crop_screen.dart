@@ -18,10 +18,13 @@ Future<_Pg> _prepOne(Uint8List bytes, int pageIndex, String? password) =>
         final total = doc.pages.count;
         final idx = pageIndex.clamp(0, total - 1).toInt();
         final tpl = doc.pages[idx].createTemplate();
+        final rot = doc.pages[idx].rotation;
+        final side = rot.index.isOdd;
         final sec = one.sections!.add();
         sec.pageSettings.orientation = pageOrientation(tpl.size);
         sec.pageSettings.size = tpl.size;
         sec.pageSettings.margins.all = 0;
+        sec.pageSettings.rotate = rot;
         final page = sec.pages.add();
         page.graphics.drawRectangle(
           brush: sfpdf.PdfBrushes.white,
@@ -29,7 +32,8 @@ Future<_Pg> _prepOne(Uint8List bytes, int pageIndex, String? password) =>
         );
         page.graphics.drawPdfTemplate(tpl, Offset.zero);
         final out = Uint8List.fromList(await one.save());
-        return (bytes: out, w: tpl.size.width, h: tpl.size.height, total: total);
+        // Dondurulmus sayfada ekranda gorunen en/boy yer degistirir.
+        return (bytes: out, w: side ? tpl.size.height : tpl.size.width, h: side ? tpl.size.width : tpl.size.height, total: total);
       } finally {
         doc.dispose();
         one.dispose();
@@ -56,14 +60,26 @@ Future<Uint8List> _cropDoc(
           final w = tpl.size.width;
           final h = tpl.size.height;
           final crop = only == null || only == i;
-          final x = crop ? l * w : 0.0;
-          final y = crop ? t * h : 0.0;
-          final cw = crop ? (r - l) * w : w;
-          final ch = crop ? (b - t) * h : h;
+          final rot = src.pages[i].rotation;
+          // Secim ekrandaki (dondurulmus) gorunume gore; sayfanin kendi eksenine cevrilir.
+          var (cl, ct, cr, cb) = (l, t, r, b);
+          switch (rot.index) {
+            case 1:
+              (cl, ct, cr, cb) = (t, 1 - r, b, 1 - l);
+            case 2:
+              (cl, ct, cr, cb) = (1 - r, 1 - b, 1 - l, 1 - t);
+            case 3:
+              (cl, ct, cr, cb) = (1 - b, l, 1 - t, r);
+          }
+          final x = crop ? cl * w : 0.0;
+          final y = crop ? ct * h : 0.0;
+          final cw = crop ? (cr - cl) * w : w;
+          final ch = crop ? (cb - ct) * h : h;
           final sec = out.sections!.add();
           sec.pageSettings.orientation = pageOrientation(Size(cw, ch));
           sec.pageSettings.size = Size(cw, ch);
           sec.pageSettings.margins.all = 0;
+          sec.pageSettings.rotate = rot;
           final page = sec.pages.add();
           page.graphics.drawRectangle(
             brush: sfpdf.PdfBrushes.white,
