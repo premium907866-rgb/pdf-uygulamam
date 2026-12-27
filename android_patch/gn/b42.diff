@@ -1,0 +1,180 @@
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-27 16:24:49.659171261 +0000
++++ b/lib/big_viewer.dart	2026-12-27 16:24:49.699353996 +0000
+@@ -4572,8 +4572,16 @@
+             var y = 6.0;
+             for (final e in inline) {
+               if (e.$1 == 'search') {
+-                void flip() {
++                Future<void> flip() async {
+                   Navigator.pop(ctx);
++                  // Okuma moduna gecmeden bekleyen degisiklikler kaydedilir.
++                  if (!_ro) {
++                    _commitEdit();
++                    if (_pending) {
++                      await _saveInk();
++                      if (!mounted || _pending) return;
++                    }
++                  }
+                   _setReadMode(!_ro);
+                 }
+                 kids.add(row(
+@@ -4646,7 +4654,11 @@
+                     elevation: 12,
+                     borderRadius: BorderRadius.circular(22),
+                     clipBehavior: Clip.antiAlias,
+-                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: kids)),
++                    // Kisa ekranda (yatay tutus) menu kaydirilabilir.
++                    child: ConstrainedBox(
++                      constraints: BoxConstraints(maxHeight: math.max(100.0, sh - topPad - mq.padding.bottom - 12)),
++                      child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: kids))),
++                    ),
+                   ),
+                 ),
+                 if (sub != null) sub,
+@@ -5876,6 +5888,7 @@
+             onSmoothingChanged: (v) => _smoothOn = v,
+             stylusOnly: _stylusOnly,
+             snapHl: _snapHl,
++            rulerOn: _ruler,
+             navOn: _nav,
+             eraseMode: _eraseMode,
+             onColorChanged: _penColor,
+diff -ruN a/lib/color_palette.dart b/lib/color_palette.dart
+--- a/lib/color_palette.dart	2026-12-27 16:24:49.659098798 +0000
++++ b/lib/color_palette.dart	2026-12-27 16:24:49.700648535 +0000
+@@ -213,7 +213,7 @@
+                     controller: _hex,
+                     maxLength: 7,
+                     style: const TextStyle(color: Colors.white),
+-                    decoration: const InputDecoration(prefixText: '#', counterText: '', isDense: true),
++                    decoration: const InputDecoration(prefixText: '#', prefixStyle: TextStyle(color: Colors.white), counterText: '', isDense: true, fillColor: Color(0x1FFFFFFF)),
+                     onChanged: _applyHex,
+                   ),
+                 ),
+diff -ruN a/lib/pdf_pen_toolbar.dart b/lib/pdf_pen_toolbar.dart
+--- a/lib/pdf_pen_toolbar.dart	2026-12-27 16:24:49.659384506 +0000
++++ b/lib/pdf_pen_toolbar.dart	2026-12-27 16:24:49.700049907 +0000
+@@ -31,6 +31,7 @@
+   final bool canRedo;
+   final bool stylusOnly;
+   final bool snapHl;
++  final bool rulerOn;
+   final bool navOn;
+   final int eraseMode;
+   final String activeName;
+@@ -50,6 +51,7 @@
+     this.canRedo = true,
+     this.stylusOnly = false,
+     this.snapHl = true,
++    this.rulerOn = false,
+     this.navOn = false,
+     this.eraseMode = 0,
+     this.activeName = 'Kalem',
+@@ -710,6 +712,7 @@
+   }
+ 
+   void _rulerSheet() {
++    _ruleOn = widget.rulerOn;
+     showModalBottomSheet<void>(
+       context: context,
+       builder: (ctx) => StatefulBuilder(
+diff -ruN a/lib/pen_more_sheet.dart b/lib/pen_more_sheet.dart
+--- a/lib/pen_more_sheet.dart	2026-12-27 16:24:49.658681971 +0000
++++ b/lib/pen_more_sheet.dart	2026-12-27 16:24:49.701108261 +0000
+@@ -130,13 +130,6 @@
+     _saveOrder();
+   }
+ 
+-  void _togglePin(String k) {
+-    setState(() {
+-      if (!widget.pins.remove(k)) widget.pins.add(k);
+-    });
+-    widget.onPinsChanged();
+-  }
+-
+   Widget _body(PenAct a, {bool dim = false}) {
+     final txt = AppTheme.text(context);
+     return Opacity(
+@@ -179,7 +172,6 @@
+         child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _body(a)),
+       );
+     }
+-    final pinned = widget.pins.contains(k);
+     return DragTarget<String>(
+       onWillAcceptWithDetails: (d) => d.data != k,
+       onAcceptWithDetails: (d) => _move(d.data, k),
+@@ -190,33 +182,7 @@
+           child: SizedBox(width: 74, child: _body(a)),
+         ),
+         childWhenDragging: _body(a, dim: true),
+-        child: Stack(
+-          clipBehavior: Clip.none,
+-          children: [
+-            Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: _body(a))),
+-            Positioned(
+-              right: 2,
+-              top: 0,
+-              child: GestureDetector(
+-                onTap: () => _togglePin(k),
+-                child: Container(
+-                  width: 26,
+-                  height: 26,
+-                  decoration: BoxDecoration(
+-                    color: pinned ? AppTheme.accent(context) : AppTheme.card(context),
+-                    shape: BoxShape.circle,
+-                    border: Border.all(color: pinned ? AppTheme.accent(context) : AppTheme.line(context)),
+-                  ),
+-                  child: Icon(
+-                    pinned ? Icons.push_pin : Icons.push_pin_outlined,
+-                    size: 15,
+-                    color: pinned ? AppTheme.onAccent(context) : AppTheme.sub(context),
+-                  ),
+-                ),
+-              ),
+-            ),
+-          ],
+-        ),
++        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: _body(a))),
+       ),
+     );
+   }
+@@ -248,23 +214,10 @@
+           ),
+           if (_edit)
+             Padding(
+-              padding: const EdgeInsets.fromLTRB(18, 0, 12, 4),
+-              child: Row(
+-                children: [
+-                  Expanded(
+-                    child: Text(
+-                      'Basılı tutup sürükleyerek sırala. Raptiye ile üst çubuğa ekle.',
+-                      style: TextStyle(fontSize: 12, color: AppTheme.sub(context)),
+-                    ),
+-                  ),
+-                  TextButton(
+-                    onPressed: () {
+-                      widget.onReset();
+-                      setState(() {});
+-                    },
+-                    child: const Text('Çubuğu sıfırla'),
+-                  ),
+-                ],
++              padding: const EdgeInsets.fromLTRB(18, 0, 12, 8),
++              child: Text(
++                'Basılı tutup sürükleyerek sırala.',
++                style: TextStyle(fontSize: 12, color: AppTheme.sub(context)),
+               ),
+             ),
+           Expanded(
+diff -ruN a/lib/settings_page.dart b/lib/settings_page.dart
+--- a/lib/settings_page.dart	2026-12-27 16:24:49.659526424 +0000
++++ b/lib/settings_page.dart	2026-12-27 16:24:49.700515195 +0000
+@@ -193,7 +193,6 @@
+                   feat('Sınırsız PDF birleştirme, bölme ve sıkıştırma'),
+                   feat('Tara ve metin tanıma (OCR) ile aranabilir PDF'),
+                   feat('Filigran, karartma ve gelişmiş dışa aktarma'),
+-                  feat('Bulut yedekleme ve cihazlar arası senkron'),
+                   const SizedBox(height: 14),
+                   planRow(0, 'Yıllık', 'En avantajlı · ayda ₺83,25', '₺999,99'),
+                   planRow(1, 'Aylık', 'İstediğinde iptal et', '₺149,99'),
