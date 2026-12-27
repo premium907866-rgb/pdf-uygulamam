@@ -1,0 +1,24 @@
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-27 15:44:29.274598905 +0000
++++ b/lib/big_viewer.dart	2026-12-27 15:44:29.316440123 +0000
+@@ -4713,12 +4713,16 @@
+           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.undo_rounded, size: 21), onPressed: _hist.isEmpty ? null : _undo),
+           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.redo_rounded, size: 21), onPressed: _redo.isEmpty ? null : _redoAct),
+           const SizedBox(width: 2),
+-          _pill(_pending ? 'Kaydet' : 'Bitti', false, () {
+-            if (_pending) {
+-              _saveInk();
+-            } else {
++          _pill(_pending ? 'Kaydet' : 'Bitti', false, () async {
++            // Acik yazi kutusu once islenir; yoksa Bitti kaydetmeden cikiyordu.
++            final typing = _ed != null;
++            _commitEdit();
++            if (!_pending) {
+               _setTool(_Tool.off);
++              return;
+             }
++            await _saveInk();
++            if (typing && mounted && !_pending) _setTool(_Tool.off);
+           }),
+           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.more_vert_rounded, size: 22), onPressed: _docMenu),
+         ],
