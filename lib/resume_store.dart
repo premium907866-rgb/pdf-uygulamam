@@ -40,6 +40,23 @@ class ResumeStore {
     }();
   }
 
+  // Okuyucu ayarlari (yatay gorunum, kelimeye yapisma).
+  static Future<bool> flag(String key, bool def) async {
+    try {
+      final m = await _load();
+      final v = (m['prefs'] is Map) ? (m['prefs'] as Map)[key] : null;
+      if (v is bool) return v;
+    } catch (_) {}
+    return def;
+  }
+
+  static Future<void> setFlag(String key, bool value) async {
+    final m = await _load();
+    if (m['prefs'] is! Map) m['prefs'] = <String, dynamic>{};
+    (m['prefs'] as Map)[key] = value;
+    _flush();
+  }
+
   static Future<List<double>?> get(String path) async {
     try {
       final m = await _load();
