@@ -52,6 +52,49 @@ class _PShape {
   List<double> cols = <double>[];
   List<double> rows = <double>[];
   bool isLine = false;
+  bool flipH = false, flipV = false;
+}
+
+// Sunudaki sekil grubu: metindeki araligi ve alt sekilleri slayta tasiyan donusum.
+class _PGroup {
+  final int start;
+  int end = 0;
+  double ox = 0, oy = 0, cx = 0, cy = 0, sx = 1, sy = 1;
+  _PGroup(this.start);
+}
+
+// Baslangic sirasina gore doner (icteki grup listede daha sonradir).
+List<_PGroup> _groups(String xml) {
+  final out = <_PGroup>[];
+  final open = <_PGroup>[];
+  for (final m in RegExp(r'<p:grpSp>|</p:grpSp>').allMatches(xml)) {
+    if (m.group(0) == '<p:grpSp>') {
+      final g = _PGroup(m.start);
+      final pr = RegExp(r'<p:grpSpPr\b[^>]*?(?:/>|>(.*?)</p:grpSpPr>)', dotAll: true).matchAsPrefix(xml, xml.indexOf('<p:grpSpPr', m.end).clamp(0, xml.length).toInt())?.group(1) ?? '';
+      List<double>? pair(String tag, String a, String b) {
+        final t = RegExp('<a:$tag $a="(-?\\d+)" $b="(-?\\d+)"').firstMatch(pr);
+        return t == null ? null : [double.parse(t.group(1)!), double.parse(t.group(2)!)];
+      }
+
+      final off = pair('off', 'x', 'y');
+      final ext = pair('ext', 'cx', 'cy');
+      final cOff = pair('chOff', 'x', 'y');
+      final cExt = pair('chExt', 'cx', 'cy');
+      if (off != null && ext != null && cOff != null && cExt != null) {
+        g.ox = off[0];
+        g.oy = off[1];
+        g.cx = cOff[0];
+        g.cy = cOff[1];
+        if (cExt[0] != 0) g.sx = ext[0] / cExt[0];
+        if (cExt[1] != 0) g.sy = ext[1] / cExt[1];
+      }
+      out.add(g);
+      open.add(g);
+    } else if (open.isNotEmpty) {
+      open.removeLast().end = m.start;
+    }
+  }
+  return out;
 }
 
 class _PSlide {
@@ -263,12 +306,23 @@ class _PptxParser {
     final dark = s.bg.computeLuminance() < 0.35;
     final defText = dark ? Colors.white : (th['dk1'] ?? Colors.black);
     final re = RegExp(r'<p:(sp|pic|graphicFrame|cxnSp)>(.*?)</p:\1>', dotAll: true);
+    final groups = _groups(xml);
     for (final m in re.allMatches(xml)) {
       final kind = m.group(1)!;
       final body = m.group(2)!;
       try {
         final sh = _shape(kind, body, rels, lx, mx, defText);
-        if (sh != null) s.shapes.add(sh);
+        if (sh != null) {
+          // Gruptaki sekillerin konumu grubun kendi eksenindedir; icten disa cevrilir.
+          for (final g in groups.reversed) {
+            if (m.start <= g.start || m.start >= g.end) continue;
+            sh.x = g.ox + (sh.x - g.cx) * g.sx;
+            sh.y = g.oy + (sh.y - g.cy) * g.sy;
+            sh.w *= g.sx;
+            sh.h *= g.sy;
+          }
+          s.shapes.add(sh);
+        }
       } catch (_) {}
     }
     // konusmaci notlari
@@ -308,6 +362,8 @@ class _PptxParser {
     sh.h = pos[3];
     final xf = RegExp(r'<a:xfrm\b([^>]*)>').firstMatch(b);
     if (xf != null) {
+      sh.flipH = _at(xf.group(1)!, 'flipH') == '1';
+      sh.flipV = _at(xf.group(1)!, 'flipV') == '1';
       final r = _at(xf.group(1)!, 'rot');
       if (r != null) sh.rot = (int.tryParse(r) ?? 0) / 60000.0;
     }
@@ -457,6 +513,24 @@ class _PptxParser {
 
 // ===================== arayuz =====================
 
+class _DiagPainter extends CustomPainter {
+  final Color color;
+  final double width;
+  final bool rising; // sol alttan sag uste
+  _DiagPainter(this.color, this.width, this.rising);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = width;
+    canvas.drawLine(Offset(0, rising ? size.height : 0), Offset(size.width, rising ? 0 : size.height), p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DiagPainter old) => old.color != color || old.width != width || old.rising != rising;
+}
+
 class _SlideView extends StatelessWidget {
   final _PSlide slide;
   final _PDeck deck;
@@ -487,6 +561,12 @@ class _SlideView extends StatelessWidget {
     Widget inner;
     if (s.isLine) {
       final th = (s.lineW * k).clamp(1.0, 20.0);
+      // Capraz cizgi: dolu kutu yerine kosegen cizilir.
+      if (s.w * k > th * 2 && s.h * k > th * 2) {
+        Widget line = CustomPaint(painter: _DiagPainter(s.line ?? Colors.black, th.toDouble(), s.flipH != s.flipV));
+        if (s.rot != 0) line = Transform.rotate(angle: s.rot * 3.14159265 / 180, child: line);
+        return Positioned(left: s.x * k, top: s.y * k, width: s.w * k, height: s.h * k, child: line);
+      }
       return Positioned(
         left: s.x * k,
         top: s.y * k,

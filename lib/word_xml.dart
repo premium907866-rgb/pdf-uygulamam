@@ -571,9 +571,9 @@ String _roman(int v, bool upper) {
 String _numFmt(int v, String fmt) {
   switch (fmt) {
     case 'lowerLetter':
-      return String.fromCharCode(97 + (v - 1) % 26);
+      return String.fromCharCode(97 + (v - 1) % 26) * ((v - 1) ~/ 26 + 1);
     case 'upperLetter':
-      return String.fromCharCode(65 + (v - 1) % 26);
+      return String.fromCharCode(65 + (v - 1) % 26) * ((v - 1) ~/ 26 + 1);
     case 'lowerRoman':
       return _roman(v, false);
     case 'upperRoman':

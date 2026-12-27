@@ -249,6 +249,11 @@ class _Fmt {
         .replaceAll('?', '');
   }
 
+  static bool isDateId(int id, Map<int, String> custom) {
+    final code = custom[id] ?? _builtin[id] ?? 'General';
+    return code != 'General' && code != '@' && code.isNotEmpty && _isDate(_split(code)[0]);
+  }
+
   static String apply(double n, int id, Map<int, String> custom) {
     final code = custom[id] ?? _builtin[id] ?? 'General';
     if (code == 'General' || code == '@' || code.isEmpty) return gen(n);
@@ -401,6 +406,7 @@ class _Book {
   final List<_Sheet> sheets = [];
   final _Styles st = _Styles();
   _Book(this.files);
+  bool date1904 = false; // Mac kaynakli dosyalarda tarih baslangici farklidir.
 
   static Color? _clr(String a, List<Color> theme) {
     Color? c;
@@ -547,6 +553,8 @@ class _Book {
     final files = book.files;
     final theme = book._theme();
     book._parseStyles(theme);
+    final wbx = files['xl/workbook.xml'];
+    book.date1904 = wbx != null && RegExp(r'<workbookPr\b[^>]*\bdate1904="(?:1|true)"').hasMatch(utf8.decode(wbx, allowMalformed: true));
 
     final shared = <String>[];
     final ss = files['xl/sharedStrings.xml'];
@@ -670,6 +678,7 @@ class _Book {
             isNum = true;
             n = d;
             text = v;
+            if (date1904 && s >= 0 && s < st.xfs.length && _Fmt.isDateId(st.xfs[s].numFmt, st.fmts)) n += 1462;
           } else {
             text = _unesc(v);
           }

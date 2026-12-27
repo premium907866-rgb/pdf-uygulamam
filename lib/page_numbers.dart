@@ -89,6 +89,10 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
   }
 
   Future<void> _apply() async {
+    if (_total < 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('PDF açılamadı.')));
+      return;
+    }
     final start = int.tryParse(_start.text.trim()) ?? 1;
     var from = int.tryParse(_from.text.trim()) ?? 1;
     var to = int.tryParse(_to.text.trim()) ?? _total;
