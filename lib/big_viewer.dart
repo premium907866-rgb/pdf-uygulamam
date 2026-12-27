@@ -4713,12 +4713,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.undo_rounded, size: 21), onPressed: _hist.isEmpty ? null : _undo),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.redo_rounded, size: 21), onPressed: _redo.isEmpty ? null : _redoAct),
           const SizedBox(width: 2),
-          _pill(_pending ? 'Kaydet' : 'Bitti', false, () {
-            if (_pending) {
-              _saveInk();
-            } else {
+          _pill(_pending ? 'Kaydet' : 'Bitti', false, () async {
+            // Acik yazi kutusu once islenir; yoksa Bitti kaydetmeden cikiyordu.
+            final typing = _ed != null;
+            _commitEdit();
+            if (!_pending) {
               _setTool(_Tool.off);
+              return;
             }
+            await _saveInk();
+            if (typing && mounted && !_pending) _setTool(_Tool.off);
           }),
           IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.more_vert_rounded, size: 22), onPressed: _docMenu),
         ],
