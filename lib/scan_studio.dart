@@ -692,6 +692,32 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Taranan sayfa varken yanlislikla geri basilirsa once sorulur.
+    return PopScope(
+      canPop: _pages.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: _scaffold(context),
+    );
+  }
+
+  Future<void> _confirmLeave() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tarama kaydedilmedi'),
+        content: const Text('Çıkarsanız taranan sayfalar silinir.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Çık')),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.pop(context);
+  }
+
+  Widget _scaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       body: SafeArea(
