@@ -30,10 +30,6 @@ const List<String> _pref = [
 Future<void> showPenMoreSheet(
   BuildContext context, {
   required List<PenAct> acts,
-  required List<String> pins,
-  required VoidCallback onPinsChanged,
-  required VoidCallback onReset,
-  required VoidCallback onCloseDrawing,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -41,26 +37,14 @@ Future<void> showPenMoreSheet(
     useSafeArea: true,
     builder: (_) => _MoreSheet(
       acts: acts,
-      pins: pins,
-      onPinsChanged: onPinsChanged,
-      onReset: onReset,
-      onCloseDrawing: onCloseDrawing,
     ),
   );
 }
 
 class _MoreSheet extends StatefulWidget {
   final List<PenAct> acts;
-  final List<String> pins;
-  final VoidCallback onPinsChanged;
-  final VoidCallback onReset;
-  final VoidCallback onCloseDrawing;
   const _MoreSheet({
     required this.acts,
-    required this.pins,
-    required this.onPinsChanged,
-    required this.onReset,
-    required this.onCloseDrawing,
   });
 
   @override
@@ -228,23 +212,6 @@ class _MoreSheetState extends State<_MoreSheet> {
               children: [
                 for (final k in _order)
                   if (!_hidden.contains(k)) _cell(k),
-                if (false)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () {
-                      Navigator.pop(context);
-                      widget.onCloseDrawing();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: _body((
-                        'close',
-                        Icons.close_rounded,
-                        'Çizimi kapat',
-                        () {},
-                      )),
-                    ),
-                  ),
               ],
             ),
           ),

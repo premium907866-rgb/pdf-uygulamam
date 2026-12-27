@@ -160,21 +160,6 @@ class PageAdd {
     });
   }
 
-  // Hizli not: post-it boyutunda tek kare beyaz sayfa.
-  static Future<Uint8List> quickNote() async {
-    final doc = sf.PdfDocument();
-    try {
-      doc.pageSettings.orientation = pageOrientation(const Size(288, 288));
-      doc.pageSettings.size = const Size(288, 288);
-      doc.pageSettings.margins.all = 0;
-      doc.documentInformation.subject = 'pm-paper:0,0';
-      doc.pages.add();
-      return Uint8List.fromList(await doc.save());
-    } finally {
-      doc.dispose();
-    }
-  }
-
   static void _paper(sf.PdfPage page, double w, double h, int kind) {
     final g = page.graphics;
     final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);

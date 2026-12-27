@@ -9,15 +9,6 @@ import 'package:flutter/services.dart';
 
 import 'app_theme.dart';
 
-// Ortak tasarım parçaları: yaylanan yumuşak kart, renkli ikon kutusu, bölüm başlığı, hap seçici, PDF küçük resmi.
-class Tones {
-  static const List<Color> list = [
-    Color(0xFF6D4AFF), Color(0xFF2F6FE6), Color(0xFF22A06B), Color(0xFFF08A24),
-    Color(0xFFEF5DA8), Color(0xFFF5B301), Color(0xFF1A8FD1),
-  ];
-  static Color of(int i) => list[i % list.length];
-}
-
 // Dokununca hafifçe küçülür (yay gibi), titreşim verir; ekrana ilk gelişinde yumuşakça belirir.
 class SoftCard extends StatefulWidget {
   final Widget child;
@@ -91,93 +82,6 @@ class _SoftCardState extends State<SoftCard> {
   }
 }
 
-// Sürekli, çok hafif süzülme efekti (hero resmi için).
-class Float extends StatefulWidget {
-  final Widget child;
-  final double dy;
-  const Float({super.key, required this.child, this.dy = 6});
-
-  @override
-  State<Float> createState() => _FloatState();
-}
-
-class _FloatState extends State<Float> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 3800))..repeat(reverse: true);
-  late final Animation<double> _t = CurvedAnimation(parent: _c, curve: Curves.easeInOutSine);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _t,
-      child: widget.child,
-      builder: (_, child) => Transform.translate(
-        offset: Offset(0, -widget.dy * _t.value),
-        child: Transform.rotate(angle: 0.018 * (_t.value - 0.5), child: child),
-      ),
-    );
-  }
-}
-
-class TintIcon extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final double size;
-  final double iconSize;
-  final double radius;
-  const TintIcon(this.icon, this.color, {super.key, this.size = 46, this.iconSize = 23, this.radius = 15});
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        color: color.withValues(alpha: dark ? 0.22 : 0.13),
-      ),
-      child: Icon(icon, color: color, size: iconSize),
-    );
-  }
-}
-
-class SectionHeader extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String? action;
-  final VoidCallback? onAction;
-  const SectionHeader(this.title, this.icon, {super.key, this.action, this.onAction});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 19, color: AppTheme.accent(context)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.text(context))),
-        ),
-        if (action != null)
-          InkWell(
-            onTap: onAction,
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text('$action →', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.accent(context))),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class PillChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -218,41 +122,6 @@ class PillChip extends StatelessWidget {
       ),
     );
   }
-}
-
-// El cizimi gibi dalgali alt cizgi.
-class SketchUnderline extends StatelessWidget {
-  final Color color;
-  const SketchUnderline(this.color, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(size: const Size(double.infinity, 10), painter: _SketchPainter(color));
-  }
-}
-
-class _SketchPainter extends CustomPainter {
-  final Color color;
-  _SketchPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Path()..moveTo(2, size.height * 0.6);
-    final w = size.width;
-    p.cubicTo(w * 0.25, 0, w * 0.5, size.height, w * 0.75, size.height * 0.3);
-    p.quadraticBezierTo(w * 0.9, size.height * 0.05, w - 2, size.height * 0.45);
-    canvas.drawPath(
-      p,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.4
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SketchPainter old) => old.color != color;
 }
 
 // PDF ilk sayfa kucuk resmi (sirayla uretilir, bellekte onbellek, yumusak belirir).

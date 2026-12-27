@@ -1,4 +1,2 @@
 #!/bin/bash
-python3 -I android_patch/gn/clean43.py || true
-rm -rf android_patch/gn
-exit 0
+# Yamalar kaynak koda islendi. Artik tum degisiklikler dogrudan lib/ icinde yapilir.

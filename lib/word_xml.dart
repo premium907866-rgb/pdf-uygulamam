@@ -440,13 +440,6 @@ class _Styles {
     return out;
   }
 
-  String? idByName(String lname) {
-    for (final s in m.values) {
-      if (s.name.toLowerCase() == lname) return s.id;
-    }
-    return null;
-  }
-
   bool tblBordered(String? id) {
     var cur = id;
     var n = 0;

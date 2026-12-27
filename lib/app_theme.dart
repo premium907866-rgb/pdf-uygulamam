@@ -1,10 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
-class AppSettingsHolder {
-  static void set(int v) {}
-}
-
 class IosScrollBehavior extends MaterialScrollBehavior {
   const IosScrollBehavior();
 
@@ -41,19 +37,12 @@ class AppTheme {
   static const Color blue = Color(0xFF305BEA);
   static const Color navy = Color(0xFF18233A);
   static const Color purple = Color(0xFF5146B8);
-  static const Color gold = Color(0xFFFFC94A);
   static const Color red = Color(0xFFE84F55);
   static const Color amber = Color(0xFFFFB938);
   static const Color danger = Color(0xFFD84B55);
 
-  // Eski adlar (diğer dosyalar kullanıyor)
-  static const Color night = Color(0xFF131722);
-  static const Color anthracite = Color(0xFF1B2130);
   static const Color edge = Color(0xFF2B3344);
-  static const Color electric = blue;
   static const Color ink = navy;
-  static const Color violet = blue;
-  static const Color lilac = blue;
 
   static const _Pal _light = _Pal(
     bg: Color(0xFFF5F5F7),
@@ -106,11 +95,6 @@ class AppTheme {
     blurRadius: 18,
     offset: Offset(0, 6),
   );
-
-  static Color glass(BuildContext c) => _of(c).card.withValues(alpha: 0.8);
-  static Color glassBorder(BuildContext c) => _of(c).line;
-  static List<Color> accentGradient(BuildContext c) => [_of(c).accent, _of(c).accent];
-  static List<Color> bgGradient(bool dark) => dark ? const [Color(0xFF000000), Color(0xFF000000)] : const [Color(0xFFF5F5F7), Color(0xFFF5F5F7)];
 
   static ThemeData data(Brightness b) {
     final dark = b == Brightness.dark;

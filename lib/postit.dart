@@ -224,25 +224,6 @@ class PostItController extends ChangeNotifier {
     changed();
   }
 
-  PNote copyOf(PNote n) {
-    final c = PNote(
-      id: '${DateTime.now().microsecondsSinceEpoch}',
-      page: n.page,
-      fx: n.fx + 0.04,
-      fy: n.fy + 0.03,
-      s: n.s,
-      rot: n.rot,
-      ci: n.ci,
-      text: n.text,
-      locked: false,
-      color: n.color,
-      strokes: List<PStroke>.of(n.strokes),
-    );
-    notes.add(c);
-    changed();
-    return c;
-  }
-
   @override
   void dispose() {
     _dead = true;

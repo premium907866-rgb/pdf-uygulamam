@@ -11,13 +11,6 @@ import 'color_palette.dart' show PaletteStore, showColorPalette;
 import 'fav_pens.dart';
 
 // Kalem çubuğu (Paperline): koyu lacivert araç çubuğu + açılır ayar paneli (kalem / fosforlu / silgi).
-class PenExtra {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const PenExtra(this.icon, this.label, this.onTap);
-}
-
 class PdfPenToolbar extends StatefulWidget {
   final ValueChanged<Color>? onColorChanged;
   final ValueChanged<double>? onWidthChanged;
@@ -25,7 +18,6 @@ class PdfPenToolbar extends StatefulWidget {
   final ValueChanged<String>? onToolChanged;
   final ValueChanged<bool>? onPressureChanged;
   final ValueChanged<bool>? onSmoothingChanged;
-  final VoidCallback? onSave;
   final bool dirty;
   final bool canUndo;
   final bool canRedo;
@@ -35,7 +27,6 @@ class PdfPenToolbar extends StatefulWidget {
   final bool navOn;
   final int eraseMode;
   final String activeName;
-  final List<PenExtra> extras;
 
   const PdfPenToolbar({
     super.key,
@@ -45,7 +36,6 @@ class PdfPenToolbar extends StatefulWidget {
     this.onToolChanged,
     this.onPressureChanged,
     this.onSmoothingChanged,
-    this.onSave,
     this.dirty = false,
     this.canUndo = true,
     this.canRedo = true,
@@ -55,7 +45,6 @@ class PdfPenToolbar extends StatefulWidget {
     this.navOn = false,
     this.eraseMode = 0,
     this.activeName = 'Kalem',
-    this.extras = const [],
   });
 
   @override
@@ -87,27 +76,6 @@ class _Dashed extends CustomPainter {
   bool shouldRepaint(covariant _Dashed old) => old.color != color;
 }
 
-class _Checker extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.width / 2)));
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
-    final g = Paint()..color = const Color(0xFFBDBDC4);
-    const n = 5;
-    final c = size.width / n;
-    for (var i = 0; i < n; i++) {
-      for (var j = 0; j < n; j++) {
-        if ((i + j) % 2 == 0) canvas.drawRect(Rect.fromLTWH(i * c, j * c, c, c), g);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _Checker old) => false;
-}
-
 class _Wave extends CustomPainter {
   final double w;
   final Color color;
@@ -135,10 +103,8 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   static Map<String, dynamic>? _mem;
 
   bool settingsOpen = false;
-  bool fine = false;
   bool pressure = true;
   bool smoothing = true;
-  bool ruler = false;
   bool collapsed = false;
   bool leftHand = false;
   int smoothLevel = 2;
@@ -181,7 +147,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   List<FavPen> _favs = [];
 
   static const Color _bar = Color(0xFF1A2347);
-  static const Color _hi = Color(0xFF305BEA);
 
   final List<Color> colors = const [
     Colors.black,
@@ -457,13 +422,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     _persist();
   }
 
-  void _setOpacity(double v) {
-    final o = v.clamp(0.05, 1.0).toDouble();
-    setState(() => opacity = o);
-    widget.onOpacityChanged?.call(o);
-    _persist();
-  }
-
   Future<void> _addFav() async {
     if (_favs.length >= 3) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En fazla 3 kayıtlı kalem.')));
@@ -548,56 +506,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                   ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _dockTab(IconData? icon, String label, {String? call, bool panel = false, bool? active}) {
-    final on = active ?? widget.activeName == label;
-    final accent = AppTheme.accent(context);
-    final c = on ? accent : AppTheme.sub(context);
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (panel && on) {
-            setState(() => settingsOpen = !settingsOpen);
-          } else {
-            if (call == 'DahaFazla') {
-              _moreSheet();
-            } else {
-              widget.onToolChanged?.call(call ?? label);
-            }
-            if (settingsOpen) setState(() => settingsOpen = false);
-          }
-        },
-        child: Container(
-          height: 54,
-          decoration: BoxDecoration(
-            color: on ? Color.alphaBlend(accent.withValues(alpha: 0.10), AppTheme.bg(context)) : Colors.transparent,
-            border: on ? Border(bottom: BorderSide(color: accent, width: 2)) : null,
-          ),
-          child: Stack(
-            children: [
-              Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    icon == null ? CustomPaint(size: const Size(22, 22), painter: _Dashed(c)) : Icon(icon, size: 22, color: c),
-                    const SizedBox(height: 3),
-                    Text(label, maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: c)),
-                  ],
-                ),
-              ),
-              if (panel)
-                Positioned(
-                  right: 3,
-                  top: 3,
-                  child: Icon(settingsOpen && on ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 14, color: c),
-                ),
-            ],
           ),
         ),
       ),
@@ -828,118 +736,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _qDot(Color c, bool picked, VoidCallback tap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: tap,
-      child: Container(
-        width: 31,
-        height: 30,
-        alignment: Alignment.center,
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(shape: BoxShape.circle, border: picked ? Border.all(color: AppTheme.accent(context), width: 1.6) : null),
-          child: Container(
-            width: 17,
-            height: 17,
-            decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: AppTheme.line(context))),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _qSep() => Container(width: 1, height: 19, margin: const EdgeInsets.symmetric(horizontal: 7), color: AppTheme.line(context));
-
-  Widget _quickBar() {
-    final accent = AppTheme.accent(context);
-    final tool = widget.activeName;
-    final colorTool = tool == 'Kalem' || tool == 'Fosforlu' || tool == 'Bant';
-    final left = <Widget>[];
-    if (colorTool) {
-      final pal = _pal;
-      for (var i = 0; i < pal.length && i < 5; i++) {
-        left.add(_qDot(pal[i], _isSel(pal[i]), () => _pickColor(pal[i], index: i)));
-      }
-      left.add(_qSep());
-      for (var i = 0; i < _presets.length; i++) {
-        final w = _presets[i];
-        final sel = (strokeWidth - w).abs() < 0.01;
-        left.add(GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _setWidth(w),
-          child: Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: sel ? AppTheme.accentSoft(context) : Colors.transparent, borderRadius: BorderRadius.circular(8)),
-            child: Container(
-              width: 4.0 + i * 4,
-              height: 4.0 + i * 4,
-              decoration: BoxDecoration(color: sel ? accent : AppTheme.text2(context), shape: BoxShape.circle),
-            ),
-          ),
-        ));
-      }
-      if (tool == 'Kalem' && _favs.isNotEmpty) {
-        left.add(_qSep());
-        for (final f in _favs) {
-          left.add(GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _applyFav(f),
-            child: SizedBox(width: 30, height: 30, child: Icon(f.tool == 1 ? Icons.border_color : Icons.edit, size: 18, color: Color(f.color))),
-          ));
-        }
-      }
-      if (tool == 'Bant') {
-        left.add(_qSep());
-        left.add(GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onToolChanged?.call('BantTemizle'),
-          child: SizedBox(width: 34, height: 30, child: Icon(Icons.layers_clear_outlined, size: 20, color: AppTheme.text(context))),
-        ));
-      }
-    } else if (tool == 'Silgi') {
-      left.add(Text('${_eName(_em)} silgi · ayar için silgiye tekrar dokun', style: TextStyle(fontSize: 12, color: AppTheme.sub(context))));
-    } else {
-      final hint = tool == 'Seçim'
-          ? 'Çizimin çevresini işaretle'
-          : (tool == 'Metin' ? 'Sayfaya dokunarak yerleştir' : (tool == 'Lazer' ? 'Parmağınla sayfada işaret et' : 'Şekil çiz'));
-      left.add(Text(hint, style: TextStyle(fontSize: 12, color: AppTheme.sub(context))));
-    }
-    for (final e in widget.extras) {
-      left.add(GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: e.onTap,
-        child: SizedBox(width: 34, height: 30, child: Icon(e.icon, size: 20, color: AppTheme.text(context))),
-      ));
-    }
-    final paneled = tool == 'Kalem' || tool == 'Fosforlu' || tool == 'Silgi' || tool == 'Bant';
-    return Container(
-      height: 43,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      color: AppTheme.bg(context),
-      child: Row(
-        children: [
-          Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: left))),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() {
-              collapsed = true;
-              settingsOpen = false;
-            }),
-            child: SizedBox(width: 34, height: 30, child: Icon(Icons.unfold_less_rounded, size: 20, color: AppTheme.sub(context))),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _eName(int m) => m == 1 ? 'Standart' : (m == 3 ? 'Hassas' : 'Çizgi');
-
-  double _pdx = 0;
-  double _pdy = 0;
-
   Widget _pillBtn(IconData? icon, String label, {String? call, bool panel = false, bool? active}) {
     final on = active ?? widget.activeName == label;
     final accent = AppTheme.accent(context);
@@ -1027,83 +823,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       ),
     );
   }
-
-  Widget _plain(double w, IconData icon, String tip, VoidCallback onTap, {Color? color}) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: w,
-        height: 44,
-        child: Icon(icon, size: 24, color: color ?? AppTheme.text(context)),
-      ),
-    );
-  }
-
-  Widget _penButton(double w) {
-    final on = widget.activeName == 'Kalem';
-    return GestureDetector(
-      onTap: () {
-        if (on) {
-          setState(() => settingsOpen = !settingsOpen);
-        } else {
-          widget.onToolChanged?.call(penNames[selectedPen]);
-          setState(() => settingsOpen = false);
-        }
-      },
-      child: Container(
-        width: w,
-        height: 44,
-        decoration: BoxDecoration(
-          color: on ? _hi : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Icon(penIcons[selectedPen], size: 24, color: on ? Colors.white : AppTheme.text(context)),
-      ),
-    );
-  }
-
-  // panel: true ise araç zaten seçiliyken ikinci dokunuş ayar panelini açar.
-  Widget _btn(double w, IconData? icon, String name, {bool enabled = true, bool? active, Color? tint, bool panel = false}) {
-    final on = active ?? widget.activeName == name;
-    final c = !enabled ? const Color(0xFF9AA3BD) : (on ? Colors.white : (tint ?? AppTheme.text(context)));
-    return GestureDetector(
-      onTap: enabled
-          ? () {
-              if (panel && on) {
-                setState(() => settingsOpen = !settingsOpen);
-              } else {
-                widget.onToolChanged?.call(name);
-                if (settingsOpen) setState(() => settingsOpen = false);
-              }
-            }
-          : null,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: w,
-        height: 44,
-        decoration: BoxDecoration(
-          color: on ? _hi : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: icon == null
-            ? Center(child: CustomPaint(size: const Size(24, 24), painter: _Dashed(c)))
-            : Icon(icon, size: 24, color: c),
-      ),
-    );
-  }
-
-  Widget _vDivider() => Container(
-        width: 1,
-        height: 30,
-        margin: const EdgeInsets.symmetric(horizontal: 8),
-        color: AppTheme.line(context),
-      );
-
-  Widget _hDivider() => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Divider(height: 1, color: AppTheme.line(context)),
-      );
 
   Widget _settingsPanel() {
     return Container(
@@ -1536,18 +1255,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _bittiBtn() {
-    return SizedBox(
-      width: double.infinity,
-      height: 46,
-      child: FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: AppTheme.accent(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        onPressed: () => setState(() => settingsOpen = false),
-        child: const Text('Bitti', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
-      ),
-    );
-  }
-
   Widget _optRow(bool isPen) {
     final names = isPen ? const ['Düz', 'Kesikli', 'Noktalı'] : const ['Kare uç', 'Yuvarlak uç'];
     final cur = isPen ? _dash : _tip;
@@ -1619,39 +1326,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _penTypes() {
-    return Row(
-      children: List.generate(penIcons.length, (i) {
-        final sel = selectedPen == i;
-        return Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() => selectedPen = i);
-              widget.onToolChanged?.call(penNames[i]);
-              _persist();
-            },
-            child: Container(
-              height: 46,
-              margin: const EdgeInsets.only(right: 4),
-              decoration: BoxDecoration(
-                color: sel ? AppTheme.accentSoft(context) : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                penIcons[i],
-                size: 24,
-                color: sel
-                    ? AppTheme.accent(context)
-                    : (i == 4 ? const Color(0xFFE8A200) : AppTheme.text2(context)),
-              ),
-            ),
-          ),
-        );
-      }),
     );
   }
 
@@ -1829,28 +1503,5 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _stepBtn(IconData icon, VoidCallback onTap) {
-    return InkWell(
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(color: AppTheme.accentSoft(context), shape: BoxShape.circle),
-        child: Icon(icon, size: 18, color: AppTheme.accent(context)),
-      ),
-    );
-  }
-
-  Widget _sliderRow(String label, double value, double min, double max, ValueChanged<double> onChanged) {
-    return Row(
-      children: [
-        SizedBox(width: 70, child: Text(label, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context)))),
-        Expanded(
-          child: Slider(value: value.clamp(min, max).toDouble(), min: min, max: max, onChanged: onChanged),
-        ),
-      ],
-    );
-  }
 }
 

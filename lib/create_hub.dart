@@ -19,9 +19,6 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 // Ortadaki + dugmesi: PDF olustur (bos defter, kamera, galeri, dosya, metin, pano) ve dosya ice aktar.
 class CreateHub {
-  // Ana sayfadaki "Hızlı Not" ve "Tara" kısayolları için.
-  static Future<void> quickNote(BuildContext context) => _text(context, '', square: true);
-  static Future<void> scan(BuildContext context) => _camera(context);
 
   static Future<void> show(BuildContext context, {String initial = 'root'}) async {
     var level = initial;

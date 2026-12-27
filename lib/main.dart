@@ -13,7 +13,6 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:signature/signature.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sfpdf;
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'app_main.dart' show AppShell, PdfMasterShellApp;
 import 'tools_screen.dart' show LibraryService, TrashService;
 import 'postit.dart' show movePostIts;
@@ -25,40 +24,6 @@ final GlobalKey<NavigatorState> pdfNavKey = GlobalKey<NavigatorState>();
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const PdfMasterShellApp());
-}
-
-class PdfMasterApp extends StatelessWidget {
-  const PdfMasterApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PDF Master',
-      debugShowCheckedModeBanner: false,
-      // Ekran görüntünüzdeki koyu lacivert / mor pro tema paleti
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7E57C2),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7E57C2),
-          primary: const Color(0xFF9575CD),
-          surface: const Color(0xFF121218),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0D0D12),
-        useMaterial3: true,
-      ),
-      themeMode: ThemeMode.system,
-      scaffoldMessengerKey: pdfMessengerKey,
-      navigatorKey: pdfNavKey,
-      home: const AppShell(),
-    );
-  }
 }
 
 // ==================== PDF MOTORU ====================
@@ -73,19 +38,6 @@ class PdfService {
       await pdfDir.create(recursive: true);
     }
     return pdfDir;
-  }
-
-  static Future<List<File>> listSavedPdfs() async {
-    final dir = await getSavedPdfsDir();
-    final entities = await dir.list().toList();
-    final files = entities
-        .whereType<File>()
-        .where((f) => f.path.toLowerCase().endsWith('.pdf'))
-        .toList();
-    files.sort(
-      (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
-    );
-    return files;
   }
 
   static Future<File> saveBytesToLibrary(
@@ -190,32 +142,6 @@ class PdfService {
     } catch (_) {}
   }
 
-  // Dosya ile yedegin yerini degistirir (tekrar basinca geri doner).
-  static Future<bool> restoreBackup(File f) async {
-    try {
-      final b = File(backupPathFor(f));
-      if (!await b.exists()) return false;
-      final keep = '${b.path}.new';
-      await f.copy(keep);
-      await b.copy(f.path);
-      await File(keep).rename(b.path);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<void> overwriteFile(File file, Uint8List bytes) async {
-    await backupBeforeOverwrite(file);
-    await file.writeAsBytes(bytes, flush: true);
-  }
-
-  static Future<void> deleteSavedPdf(File file) async {
-    if (await file.exists()) {
-      await TrashService.moveToTrash(file);
-    }
-  }
-
   static Future<File> renameSavedPdf(File file, String newName) async {
     var clean = newName.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     if (!clean.toLowerCase().endsWith('.pdf')) clean = '$clean.pdf';
@@ -284,48 +210,6 @@ class PdfService {
       inputBytes: bytes,
       password: hasPass ? password : null,
     );
-  }
-
-  static sfpdf.PdfColor _toPdfColor(Color c) {
-    return sfpdf.PdfColor(
-      (c.r * 255).round(),
-      (c.g * 255).round(),
-      (c.b * 255).round(),
-    );
-  }
-
-  static Future<List<Uint8List>> rasterPagesWithWhiteBackground(Uint8List bytes, double dpi, {String? password}) async {
-    final doc = _openDoc(bytes, password: password);
-    final out = <Uint8List>[];
-    try {
-      for (int i = 0; i < doc.pages.count; i++) {
-        final sp = doc.pages[i];
-        final singleDoc = sfpdf.PdfDocument();
-        final tpl = sp.createTemplate();
-        final sec = singleDoc.sections!.add();
-        sec.pageSettings.orientation = pageOrientation(tpl.size);
-        sec.pageSettings.size = tpl.size;
-        sec.pageSettings.margins.all = 0;
-        sec.pageSettings.rotate = sp.rotation;
-        final page = sec.pages.add();
-        page.graphics.drawRectangle(
-          brush: sfpdf.PdfBrushes.white,
-          bounds: Rect.fromLTWH(0, 0, tpl.size.width, tpl.size.height),
-        );
-        page.graphics.drawPdfTemplate(tpl, Offset.zero);
-
-        final singleBytes = Uint8List.fromList(await singleDoc.save());
-        singleDoc.dispose();
-
-        await for (final r in Printing.raster(singleBytes, pages: [0], dpi: dpi)) {
-          out.add(await r.toPng());
-          break;
-        }
-      }
-    } finally {
-      doc.dispose();
-    }
-    return out;
   }
 
   static Future<Uint8List> createPdfFromText({
@@ -496,99 +380,6 @@ class PdfService {
     }
     doc.fileStructure.incrementalUpdate = false;
     doc.pages.removeAt(pageIndex);
-    final outBytes = Uint8List.fromList(await doc.save());
-    doc.dispose();
-    return outBytes;
-  }
-
-  static Future<Uint8List> addWatermark({
-    required Uint8List bytes,
-    required String text,
-    double opacity = 0.25,
-    Color color = const Color(0xFFD32F2F),
-    String? password,
-  }) async {
-    final doc = _openDoc(bytes, password: password);
-    final fontInfo = await _loadFont(42, style: sfpdf.PdfFontStyle.bold);
-    final safeWatermark = _safeText(text, fontInfo.isUnicode);
-    final brush = sfpdf.PdfSolidBrush(_toPdfColor(color));
-
-    for (int i = 0; i < doc.pages.count; i++) {
-      final page = doc.pages[i];
-      final size = page.getClientSize();
-      final g = page.graphics;
-      g.save();
-      g.setTransparency(opacity);
-      g.translateTransform(size.width / 2, size.height / 2);
-      g.rotateTransform(-45);
-      g.drawString(
-        safeWatermark,
-        fontInfo.font,
-        brush: brush,
-        bounds: Rect.fromLTWH(-size.width / 2, -35, size.width, 70),
-        format: sfpdf.PdfStringFormat(
-          alignment: sfpdf.PdfTextAlignment.center,
-          lineAlignment: sfpdf.PdfVerticalAlignment.middle,
-        ),
-      );
-      g.restore();
-    }
-
-    final outBytes = Uint8List.fromList(await doc.save());
-    doc.dispose();
-    return outBytes;
-  }
-
-  static Future<Uint8List> addTextAt({
-    required Uint8List bytes,
-    required int pageIndex,
-    required Offset position,
-    required String text,
-    double fontSize = 15,
-    Color color = const Color(0xFF111111),
-    String? password,
-  }) async {
-    final doc = _openDoc(bytes, password: password);
-    final page = doc.pages[pageIndex];
-    final fontInfo = await _loadFont(fontSize);
-    final safe = _safeText(text, fontInfo.isUnicode);
-    final availableW = (page.size.width - position.dx - 12).clamp(80.0, 500.0);
-
-    page.graphics.drawString(
-      safe,
-      fontInfo.font,
-      brush: sfpdf.PdfSolidBrush(_toPdfColor(color)),
-      bounds: Rect.fromLTWH(
-        position.dx.clamp(8.0, page.size.width - 80),
-        position.dy.clamp(8.0, page.size.height - 24),
-        availableW,
-        200,
-      ),
-    );
-
-    final outBytes = Uint8List.fromList(await doc.save());
-    doc.dispose();
-    return outBytes;
-  }
-
-  static Future<Uint8List> addSignatureAt({
-    required Uint8List bytes,
-    required int pageIndex,
-    required Offset position,
-    required Uint8List signaturePngBytes,
-    double width = 130,
-    double height = 65,
-    String? password,
-  }) async {
-    final doc = _openDoc(bytes, password: password);
-    final page = doc.pages[pageIndex];
-    final bitmap = sfpdf.PdfBitmap(signaturePngBytes);
-
-    final dx = (position.dx - width / 2).clamp(0.0, page.size.width - width);
-    final dy = (position.dy - height / 2).clamp(0.0, page.size.height - height);
-
-    page.graphics.drawImage(bitmap, Rect.fromLTWH(dx, dy, width, height));
-
     final outBytes = Uint8List.fromList(await doc.save());
     doc.dispose();
     return outBytes;

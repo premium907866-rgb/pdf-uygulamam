@@ -24,7 +24,6 @@ import 'fav_pens.dart';
 import 'dart:async' show Timer;
 import 'shape_fix.dart';
 import 'postit.dart';
-import 'sticky_note.dart';
 import 'notes_list.dart';
 import 'resume_store.dart';
 import 'pdf_tabs.dart';
@@ -52,8 +51,6 @@ import 'pdf_to_word.dart' show PdfToWord;
 import 'pro_tools.dart' show ProPageOrganizerScreen;
 import 'pro_viewer_ops.dart' show ProViewerOps, ProViewerDialogs;
 
-// Bu boyuttan buyuk PDF'ler hizli goruntuleyicide acilir (bayt). 0 = hepsi.
-const int kBigPdfBytes = 0;
 // Cizimi PDF'e isleme ve sayfa islemleri icin ust sinir (bayt).
 const int kEditMaxBytes = 100 * 1024 * 1024;
 
@@ -984,7 +981,6 @@ Future<Uint8List> _burn(
 class BigPdfViewerScreen extends StatefulWidget {
   final File file;
   final String title;
-  final VoidCallback? onEdit;
   // Araclar sekmesinden acilinca hazir gelen arac: sign, text, fix, postit.
   final String? startAction;
 
@@ -992,7 +988,6 @@ class BigPdfViewerScreen extends StatefulWidget {
     super.key,
     required this.file,
     required this.title,
-    this.onEdit,
     this.startAction,
   });
 
@@ -2550,91 +2545,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     return false;
   }
 
-  bool _favsLoaded = false;
-  final List<FavPen> _favs = [];
-
-  Widget _favRow() {
-    if (!_favsLoaded) {
-      _favsLoaded = true;
-      FavStore.load().then((l) {
-        if (!mounted) return;
-        setState(() {
-          _favs
-            ..clear()
-            ..addAll(l);
-        });
-      });
-    }
-    const tools = [_Tool.pen, _Tool.hl, _Tool.line];
-    final ti = tools.indexOf(_tool);
-    const icons = [Icons.edit, Icons.highlight, Icons.horizontal_rule];
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ActionChip(
-              avatar: const Icon(Icons.star_border, size: 16),
-              label: const Text('Favori ekle', style: TextStyle(fontSize: 12)),
-              visualDensity: VisualDensity.compact,
-              onPressed: () {
-                if (ti < 0) return;
-                if (_favs.length >= 8) {
-                  _snack('En fazla 8 favori kalem.');
-                  return;
-                }
-                setState(() => _favs.add(FavPen(
-                      ti,
-                      (_toolColor[_tool] ?? Colors.black).toARGB32(),
-                      _sizeIdx,
-                      _wMul,
-                    )));
-                FavStore.save(_favs);
-                _snack('Favori kalem kaydedildi. Silmek için üzerine uzun bas.');
-              },
-            ),
-          ),
-          for (var i = 0; i < _favs.length; i++)
-            GestureDetector(
-              onTap: () {
-                final f = _favs[i];
-                final t = tools[f.tool.clamp(0, 2).toInt()];
-                _setTool(t);
-                setState(() {
-                  _toolColor[t] = Color(f.color);
-                  _sizeIdx = f.size.clamp(0, 2).toInt();
-                  _wMul = f.mul;
-                });
-              },
-              onLongPress: () {
-                setState(() => _favs.removeAt(i));
-                FavStore.save(_favs);
-                _snack('Favori kalem silindi.');
-              },
-              child: Container(
-                width: 34,
-                height: 34,
-                margin: const EdgeInsets.fromLTRB(0, 5, 8, 5),
-                decoration: BoxDecoration(
-                  color: Color(_favs[i].color),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white54, width: 1.5),
-                ),
-                child: Icon(
-                  icons[_favs[i].tool.clamp(0, 2).toInt()],
-                  size: 10.0 + _favs[i].mul * 4 + _favs[i].size * 2,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _paletteBtn({void Function(Color)? onPick}) {
     return GestureDetector(
       onTap: () async {
@@ -3502,13 +3412,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _ver++;
     }
   }
-
-  Rect _selRect(Rect r, Size s) => Rect.fromLTRB(
-        r.left * s.width,
-        r.top * s.height,
-        r.right * s.width,
-        r.bottom * s.height,
-      );
 
   List<Widget> _pageOverlays(BuildContext context, Rect pageRect, PdfPage page) {
     final pn = page.pageNumber;
@@ -4401,19 +4304,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     );
   }
 
-  PopupMenuItem<String> _mi(String v, IconData ic, String t, {Color? color}) {
-    return PopupMenuItem<String>(
-      value: v,
-      child: Row(
-        children: [
-          Icon(ic, size: 20, color: color),
-          const SizedBox(width: 12),
-          Flexible(child: Text(t)),
-        ],
-      ),
-    );
-  }
-
   // Arama cubugu: yazip klavyedeki ara tusuna bas; asagi ok = sonraki,
   // yukari ok = onceki sonuc (ilk sayfadan son sayfaya dogru).
   Widget _searchBar(BuildContext context) {
@@ -4819,59 +4709,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (ask && mounted) await _menu('addpage');
   }
 
-  Widget _toolBtn(
-    IconData icon,
-    String label,
-    bool on,
-    VoidCallback? tap, {
-    Widget? iconWidget,
-  }) {
-    final accent = AppTheme.accent(context);
-    final col = tap == null
-        ? AppTheme.sub(context).withValues(alpha: 0.4)
-        : (on ? accent : AppTheme.text2(context));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: tap == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              tap();
-            },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: on ? AppTheme.accentSoft(context) : Colors.transparent,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedScale(
-              scale: on ? 1.12 : 1.0,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              child: iconWidget ?? Icon(icon, size: 22, color: col),
-            ),
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: 10.5,
-                color: col,
-                fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _sizeChip(int i, String label) {
     return Padding(
       padding: const EdgeInsets.only(right: 6),
@@ -4951,33 +4788,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     });
   }
 
-  List<String> _pins = [];
-  bool _pinsLoaded = false;
-
-  Future<File> _pinFile() async {
-    final d = await getApplicationDocumentsDirectory();
-    return File('${d.path}/pen_pins.json');
-  }
-
-  Future<void> _loadPins() async {
-    _pinsLoaded = true;
-    try {
-      final f = await _pinFile();
-      if (await f.exists()) {
-        final data = jsonDecode(await f.readAsString());
-        if (data is List && mounted) {
-          setState(() => _pins = data.whereType<String>().toList());
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _savePins() async {
-    try {
-      await (await _pinFile()).writeAsString(jsonEncode(_pins));
-    } catch (_) {}
-  }
-
   void _penPostIt() {
     showModalBottomSheet<void>(
       context: context,
@@ -5051,33 +4861,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('share', Icons.share_outlined, 'Paylaş', () => _menu('share')),
       ];
 
-  List<PenExtra> _pinExtras() {
-    if (!_pinsLoaded) _loadPins();
-    final acts = _penActs();
-    final out = <PenExtra>[];
-    for (final k in _pins) {
-      for (final a in acts) {
-        if (a.$1 == k) out.add(PenExtra(a.$2, a.$3, a.$4));
-      }
-    }
-    return out;
-  }
 
   void _penMore() {
-    if (!_pinsLoaded) _loadPins();
     showPenMoreSheet(
       context,
       acts: _penActs(),
-      pins: _pins,
-      onPinsChanged: () {
-        setState(() {});
-        _savePins();
-      },
-      onReset: () {
-        setState(() => _pins.clear());
-        _savePins();
-      },
-      onCloseDrawing: () => _setTool(_Tool.off),
     );
   }
 
@@ -5878,11 +5666,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _editBar(context),
           PdfPenToolbar(
             activeName: active,
-            extras: _pinExtras(),
             dirty: _dirty,
             canUndo: _hist.isNotEmpty,
             canRedo: _redo.isNotEmpty,
-            onSave: _saveInk,
             onToolChanged: _penEvent,
             onPressureChanged: (v) => _pressOn = v,
             onSmoothingChanged: (v) => _smoothOn = v,
@@ -5911,85 +5697,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: _auxRow(),
             ),
         ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _drawTop(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.surfaceContainer.withValues(alpha: 0.96),
-      child: SafeArea(
-        bottom: false,
-        child: SizedBox(
-          height: 52,
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Kapat',
-                icon: const Icon(Icons.close),
-                onPressed: () => _setTool(_Tool.off),
-              ),
-              IconButton(
-                tooltip: 'Geri al',
-                icon: const Icon(Icons.undo),
-                onPressed: _hist.isEmpty ? null : _undo,
-              ),
-              IconButton(
-                tooltip: 'Yinele',
-                icon: const Icon(Icons.redo),
-                onPressed: _redo.isEmpty ? null : _redoAct,
-              ),
-              const Spacer(),
-              PopupMenuButton<int>(
-popUpAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn, duration: Duration(milliseconds: 300), reverseDuration: Duration(milliseconds: 160)),
-                tooltip: 'Post-it ekle',
-                icon: const Icon(Icons.sticky_note_2_outlined),
-                onSelected: _addPostIt,
-                itemBuilder: (_) => [
-                  for (var i = 0; i < kPaper.length; i++)
-                    PopupMenuItem<int>(
-                      value: i,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 18,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              color: kPaper[i],
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.black26),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(kPaperNames[i]),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              TextButton.icon(
-                onPressed: _toggleNav,
-                icon: Icon(
-                  _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined,
-                  size: 18,
-                ),
-                label: Text(_nav ? 'Çiz' : 'Kaydır'),
-              ),
-              const SizedBox(width: 4),
-              FilledButton.icon(
-                onPressed: _saveInk,
-                icon: Badge(
-                  smallSize: 8,
-                  isLabelVisible: _dirty,
-                  child: const Icon(Icons.check, size: 18),
-                ),
-                label: const Text('Kaydet'),
-              ),
-              const SizedBox(width: 8),
-            ],
           ),
         ),
       ),

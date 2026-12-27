@@ -157,75 +157,6 @@ class DocumentRow extends StatelessWidget {
   }
 }
 
-class FolderRow extends StatefulWidget {
-  final String name;
-  final String count;
-  final VoidCallback? onTap;
-  final ValueChanged<String>? onMenu;
-  final Color? color;
-  final IconData? icon;
-
-  const FolderRow({super.key, required this.name, required this.count, this.onTap, this.onMenu, this.color, this.icon});
-
-  @override
-  State<FolderRow> createState() => _FolderRowState();
-}
-
-class _FolderRowState extends State<FolderRow> {
-  final GlobalKey<PopupMenuButtonState<String>> _mk = GlobalKey<PopupMenuButtonState<String>>();
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: widget.onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppTheme.line(context), width: 0.8))),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(color: widget.color == null ? AppTheme.accentSoft(context) : widget.color!.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
-              child: Icon(widget.icon ?? Icons.folder_rounded, color: widget.color ?? AppTheme.accent(context), size: 28),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(widget.count, style: TextStyle(fontSize: 12.5, color: AppTheme.sub(context))),
-                ],
-              ),
-            ),
-            PopupMenuButton<String>(
-              popUpAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 120), reverseDuration: Duration(milliseconds: 90)),
-              key: _mk,
-              padding: EdgeInsets.zero,
-              icon: Icon(Icons.more_vert_rounded, color: AppTheme.sub(context), size: 22),
-              onSelected: (v) => widget.onMenu?.call(v),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'open', child: Text('Aç')),
-                PopupMenuItem(value: 'rename', child: Text('Yeniden adlandır')),
-                PopupMenuItem(value: 'color', child: Text('Renk')),
-                PopupMenuItem(value: 'icon', child: Text('Simge')),
-                PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class FilesScreen extends StatefulWidget {
   // Ana sayfadaki "Favoriler > Tümü": Dosyalar favoriler sekmesinde acilsin.
   static void showFavorites() {
@@ -1047,8 +978,6 @@ class _FilesScreenState extends State<FilesScreen> {
         const PopupMenuItem(value: 'share', child: Text('Paylaş')),
         const PopupMenuItem(value: 'delete', child: Text('Sil', style: TextStyle(color: Colors.red))),
       ];
-
-  static const List<String> _filters = ['Tümü', 'Favoriler', 'PDF', 'Word', 'Excel', 'PowerPoint', 'Defter', 'Diğer'];
 
   bool _matchFilter(_Doc d) {
     final n = d.name.toLowerCase();

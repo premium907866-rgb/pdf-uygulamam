@@ -268,31 +268,6 @@ class _OcrScreenState extends State<_OcrScreen> {
       .replaceAll('ü', 'u')
       .replaceAll('Ü', 'U');
 
-  Widget _chips(String title, List<String> items, IconData icon) {
-    if (items.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final t in items)
-              ActionChip(
-                avatar: Icon(icon, size: 16),
-                label: Text(t),
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: t));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Kopyalandı')));
-                },
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
   Widget _group(BuildContext context, String title, List<String> items, IconData icon, int idx) {
     if (items.isEmpty) return const SizedBox.shrink();
     return TweenAnimationBuilder<double>(
