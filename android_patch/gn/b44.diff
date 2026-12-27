@@ -1,0 +1,339 @@
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-27 20:52:54.513754532 +0000
++++ b/lib/big_viewer.dart	2026-12-27 20:52:54.579386674 +0000
+@@ -62,7 +62,7 @@
+   final List<Offset> pts; // sayfaya gore 0..1
+   final Color color; // opak taban renk
+   final double widthFrac; // sayfa genisligine oran
+-  final int kind; // 0 kalem, 1 vurgu, 2 alti cizgi
++  final int kind; // 0 kalem, 1 vurgu, 2 alti cizgi, 3 bant, 4 ustu cizgi
+   int pen = 0;
+   int opt = 0; // kalem: 0 duz 1 kesikli 2 noktali; fosforlu: 0 kare 1 yuvarlak uc
+   int sh = 5; // dolma kalem uc keskinligi 0..10
+@@ -379,7 +379,7 @@
+       ? (flat ? s.color.withValues(alpha: 1.0) : s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 0.35))
+       : (s.kind == 3 ? s.color.withValues(alpha: s.color.a < 0.999 ? s.color.a : 1.0) : s.color);
+   var pts = s.pts;
+-  if (s.kind == 2 && pts.length >= 2) {
++  if ((s.kind == 2 || s.kind == 4) && pts.length >= 2) {
+     pts = [pts.first, Offset(pts.last.dx, pts.first.dy)];
+   }
+   if (s.fill && s.kind == 0 && pts.length > 2) {
+@@ -891,7 +891,7 @@
+           }
+           var n = flat.length ~/ 2;
+           var xs = flat;
+-          if (kind == 2 && n >= 2) {
++          if ((kind == 2 || kind == 4) && n >= 2) {
+             xs = [flat[0], flat[1], flat[(n - 1) * 2], flat[1]];
+             n = 2;
+           }
+@@ -1079,6 +1079,66 @@
+ 
+   late final Future<List<double>?> _resumeF = ResumeStore.get(widget.file.path);
+   bool _resumed = false;
++  late final Future<List<int>?> _resumePageF = ResumeStore.page(widget.file.path);
++  bool _paged = false; // yatay, sayfa sayfa gorunum
++  bool _prefsReady = false;
++  int _swipeFrom = 1;
++  Timer? _snapT;
++
++  Future<void> _loadPrefs() async {
++    await _resumePageF; // kayitli sayfa, goruntuleyici ustune yazmadan okunur
++    final paged = await ResumeStore.flag('paged', false);
++    final snap = await ResumeStore.flag('snapHl', true);
++    if (!mounted) return;
++    setState(() {
++      _paged = paged;
++      _snapHl = snap;
++      _prefsReady = true;
++    });
++  }
++
++  PdfPageLayout _pagedLayout(List<PdfPage> pages, PdfViewerParams params) {
++    final m = params.margin;
++    final h = pages.fold<double>(0.0, (v, p) => math.max(v, p.height)) + m * 2;
++    final rects = <Rect>[];
++    var x = m;
++    for (final p in pages) {
++      rects.add(Rect.fromLTWH(x, (h - p.height) / 2, p.width, p.height));
++      x += p.width + m * 3;
++    }
++    return PdfPageLayout(pageLayouts: rects, documentSize: Size(x - m * 2, h));
++  }
++
++  // Parmak birakilinca sayfaya oturtur; yakinlastirilmissa serbest birakir.
++  void _snapPage(ScaleEndDetails d) {
++    if (!_paged || _drawing || !_controller.isReady) return;
++    final vx = d.velocity.pixelsPerSecond.dx;
++    _snapT?.cancel();
++    _snapT = Timer(const Duration(milliseconds: 220), () {
++      if (!mounted || !_paged || _pointers > 0 || !_controller.isReady) return;
++      final cur = _controller.pageNumber;
++      final sz = _pageSz[_swipeFrom];
++      if (cur == null) return;
++      if (sz != null) {
++        final view = _controller.viewSize;
++        final fit = math.min(view.width / (sz.width + 16), view.height / (sz.height + 16));
++        if (_controller.value.getMaxScaleOnAxis() > fit * 1.15) return;
++      }
++      var target = cur;
++      if (vx < -250) target = _swipeFrom + 1;
++      if (vx > 250) target = _swipeFrom - 1;
++      target = target.clamp(1, math.max(1, _controller.pageCount)).toInt();
++      _controller.goToPage(pageNumber: target, duration: const Duration(milliseconds: 180));
++    });
++  }
++
++  void _togglePaged() {
++    _commitEdit();
++    _cancelLive();
++    _snapT?.cancel();
++    setState(() => _paged = !_paged);
++    ResumeStore.setFlag('paged', _paged);
++  }
+ 
+   // Kalici cizim: yuklu kaydin anahtari ve kayitli hali.
+   String? _inkKey;
+@@ -1089,6 +1149,7 @@
+   int _holdT = 0;
+ 
+   bool _tape = false;
++  bool _strike = false;
+   bool _stylusOnly = false;
+   int _smoothPasses = 2;
+   _Tool? _tmpTool;
+@@ -1183,6 +1244,7 @@
+     super.initState();
+     _view = widget.file;
+     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInk());
++    _loadPrefs();
+     RecentStore.add(widget.file.path, widget.title);
+     _controller = PdfViewerController();
+     _searcher = PdfTextSearcher(_controller)..addListener(_onSearch);
+@@ -1199,6 +1261,7 @@
+     ResumeStore.savePage(widget.file.path, _page.value, _total.value);
+     _controller.removeListener(_syncPage);
+     _searcher.removeListener(_onSearch);
++    _snapT?.cancel();
+     _fsT?.cancel();
+     _fsPos.dispose();
+     _imgs.dispose();
+@@ -1895,6 +1958,7 @@
+     }
+     _commitEdit();
+     _tape = false;
++    _strike = false;
+     setState(() {
+       _tool = t;
+       _nav = false;
+@@ -2751,7 +2815,7 @@
+       case _Tool.pen:
+       case _Tool.hl:
+       case _Tool.line:
+-        final kind = _tool == _Tool.hl ? (_tape ? 3 : 1) : (_tool == _Tool.line ? 2 : 0);
++        final kind = _tool == _Tool.hl ? (_tape ? 3 : 1) : (_tool == _Tool.line ? (_strike ? 4 : 2) : 0);
+         _live = _BStroke([n], _toolColor[_tool]!, _widthFor(_tool) * (kind == 3 ? 1.5 : 1.0), kind)..pen = (kind == 0 ? _penType : 0)..opt = (kind == 0 ? _lnStyle : (kind == 1 ? _hlTip : 0))..sh = (kind == 0 && _penType == 1 ? _penSharp : 5);
+       case _Tool.fix:
+       case _Tool.redact:
+@@ -2994,7 +3058,7 @@
+             }
+             fin = _BStroke(pts, fin.color, wf, 0)..pen = s.pen..opt = s.opt..sh = s.sh;
+           }
+-          if (s.kind == 2 && s.pts.length >= 2) {
++          if ((s.kind == 2 || s.kind == 4) && s.pts.length >= 2) {
+             final a = s.pts.first;
+             final b = s.pts.last;
+             if ((b.dx - a.dx).abs() < 0.01) {
+@@ -3002,13 +3066,32 @@
+               if (mounted) setState(() => _ver++);
+               return;
+             }
+-            fin = _BStroke([a, Offset(b.dx, a.dy)], s.color, s.widthFrac, 2);
++            fin = _BStroke([a, Offset(b.dx, a.dy)], s.color, s.widthFrac, s.kind);
+           }
+           if (_dropOnPostIt(pn, fin)) {
+             _tick.value++;
+             if (mounted) setState(() => _ver++);
+             return;
+           }
++          if (fin.kind == 4) {
++            // Metin varsa cizgi satirin tam ortasina, kelime boyunca oturur.
++            _pushHist();
++            _items.putIfAbsent(pn, () => []).add(fin);
++            _tick.value++;
++            if (mounted) setState(() => _ver++);
++            try {
++              final found = await _snapHighlight(pn, fin);
++              final cur = _items[pn];
++              final at = cur == null ? -1 : cur.indexOf(fin);
++              if (found != null && found.isNotEmpty && cur != null && at >= 0) {
++                cur.replaceRange(at, at + 1, [for (final h in found) _BStroke(h.pts, fin.color, fin.widthFrac, 4)]);
++                _tick.value++;
++                if (mounted) setState(() => _ver++);
++              }
++            } catch (_) {}
++            _scheduleDraft();
++            return;
++          }
+           if (_snapHl && fin.kind == 1 && fin.pts.length > 1) {
+             // Once ham cizgi eklenir; metne oturtma bitince yerine konur.
+             _pushHist();
+@@ -3028,7 +3111,7 @@
+             } catch (_) {}
+             return;
+           }
+-          if (s.kind != 1 && s.kind != 2 && _isScribble(s) && _scribbleErase(pn, s)) {
++          if (s.kind != 1 && s.kind != 2 && s.kind != 4 && _isScribble(s) && _scribbleErase(pn, s)) {
+             HapticFeedback.heavyImpact();
+           } else {
+             _pushHist();
+@@ -4486,6 +4569,22 @@
+                   ),
+                 ));
+                 y += rowH;
++                void pageView() {
++                  Navigator.pop(ctx);
++                  _togglePaged();
++                }
++                kids.add(row(
++                  Icons.swipe_outlined,
++                  blue,
++                  'Yatay sayfa sayfa',
++                  onTap: pageView,
++                  trail: SizedBox(
++                    width: 40,
++                    height: 28,
++                    child: FittedBox(child: Switch(value: _paged, onChanged: (_) => pageView())),
++                  ),
++                ));
++                y += rowH;
+               }
+               if (all[e.$1] == null) continue;
+               kids.add(row(e.$3, blue, e.$2, onTap: () => run(e.$1)));
+@@ -4826,6 +4925,10 @@
+         ('sticker', Icons.emoji_emotions_outlined, '\u00c7\u0131kartma', () => _setAux(2)),
+         ('laser', Icons.touch_app_outlined, 'Lazer İşaretçi', () => _setAux(3)),
+         ('underline', Icons.format_underlined, 'Alt Çizgi', () => _setTool(_Tool.line)),
++        ('strike', Icons.strikethrough_s_rounded, 'Üstü Çizili', () {
++          _setTool(_Tool.line);
++          setState(() => _strike = true);
++        }),
+         ('tape', Icons.border_color_outlined, 'Bant Fosforlu', () {
+           _setTool(_Tool.hl);
+           setState(() => _tape = true);
+@@ -5629,6 +5732,7 @@
+           _confirmClearPage();
+         } else if (n.startsWith('Yapisma:')) {
+           setState(() => _snapHl = n.endsWith('1'));
++          ResumeStore.setFlag('snapHl', _snapHl);
+         } else if (n.startsWith('SadeceKalem:')) {
+           setState(() => _stylusOnly = n.endsWith('1'));
+         } else if (n.startsWith('CubukKonum:')) {
+@@ -5855,24 +5959,43 @@
+                   _pointers = 0;
+                   _down = null;
+                 },
+-                child: !_inkReady ? const Center(child: CircularProgressIndicator()) : PdfViewer.file(
++                child: !_inkReady || !_prefsReady ? const Center(child: CircularProgressIndicator()) : PdfViewer.file(
+                   _view.path,
+-                  key: ValueKey(_rev),
++                  key: ValueKey('$_rev-$_paged'),
+                   controller: _controller,
+                   passwordProvider: _askPassword,
+                   // Sayfa boyutlari bastan okunur; yatay ilk sayfada gecici esneme olmaz.
+                   useProgressiveLoading: false,
+                   params: PdfViewerParams(
++                    layoutPages: _paged ? _pagedLayout : null,
++                    pageAnchor: _paged ? PdfPageAnchor.all : PdfPageAnchor.top,
++                    onInteractionStart: (_) {
++                      _snapT?.cancel();
++                      if (_controller.isReady) _swipeFrom = _controller.pageNumber ?? _page.value;
++                    },
++                    onInteractionEnd: _snapPage,
+                     onViewerReady: (doc, c) async {
+                     _viewerReady = true;
+                     _maybeStart();
+-                      if (_resumed) return;
++                      final first = !_resumed;
+                       _resumed = true;
+-                      final m = await _resumeF;
+-                      if (m == null || m.length != 16) return;
++                      // Yatayda ve gorunum degisince sayfa numarasina gidilir.
++                      final saved = first ? await _resumePageF : null;
++                      final m = first ? await _resumeF : null;
++                      final target = first ? saved?.first : _page.value;
++                      if (!_paged && first) {
++                        if (m == null || m.length != 16) return;
++                      }
+                       await Future.delayed(const Duration(milliseconds: 300));
+                       try {
+-                        await c.goTo(Matrix4.fromList(m), duration: Duration.zero);
++                        if (!_paged && m != null && m.length == 16) {
++                          await c.goTo(Matrix4.fromList(m), duration: Duration.zero);
++                        }
++                        if (target != null && target >= 1 && target <= doc.pages.length && (_paged || c.pageNumber != target)) {
++                          await c.goToPage(pageNumber: target, duration: Duration.zero);
++                        } else if (_paged) {
++                          await c.goToPage(pageNumber: c.pageNumber ?? 1, duration: Duration.zero);
++                        }
+                       } catch (_) {}
+                     },
+                     onPageChanged: _onPage,
+@@ -5882,7 +6005,7 @@
+                     calculateInitialPageNumber: (doc, c) =>
+                         math.min(_page.value, doc.pages.length),
+                     // Sabit kaydirma hassasiyeti.
+-                    interactionEndFrictionCoefficient: 0.15,
++                    interactionEndFrictionCoefficient: _paged ? 1e-9 : 0.15,
+                     verticalCacheExtent: 2.0,
+                     horizontalCacheExtent: 1.0,
+                     maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
+@@ -5899,7 +6022,7 @@
+                 ),
+               ),
+             ),
+-            if (_ed == null) Positioned(
++            if (_ed == null && !_paged) Positioned(
+               top: MediaQuery.of(context).padding.top + 70,
+               bottom: MediaQuery.of(context).padding.bottom + 24,
+               right: 0,
+diff -ruN a/lib/pen_more_sheet.dart b/lib/pen_more_sheet.dart
+--- a/lib/pen_more_sheet.dart	2026-12-27 20:52:54.513005857 +0000
++++ b/lib/pen_more_sheet.dart	2026-12-27 20:52:54.579559053 +0000
+@@ -19,7 +19,7 @@
+ 
+ // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
+ const List<String> _pref = [
+-  'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'tape', 'erasemode',
++  'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'strike', 'tape', 'erasemode',
+   'fixtext', 'search', 'jump', 'clip', 'marks', 'notes', 'form', 'crop',
+   'rotate', 'delete', 'compress', 'word', 'print', 'saveas', 'share', 'sticker',
+   'postitburn', 'kaydir',
+diff -ruN a/lib/resume_store.dart b/lib/resume_store.dart
+--- a/lib/resume_store.dart	2026-12-27 20:52:54.517266012 +0000
++++ b/lib/resume_store.dart	2026-12-27 20:52:54.556574424 +0000
+@@ -40,6 +40,23 @@
+     }();
+   }
+ 
++  // Okuyucu ayarlari (yatay gorunum, kelimeye yapisma).
++  static Future<bool> flag(String key, bool def) async {
++    try {
++      final m = await _load();
++      final v = (m['prefs'] is Map) ? (m['prefs'] as Map)[key] : null;
++      if (v is bool) return v;
++    } catch (_) {}
++    return def;
++  }
++
++  static Future<void> setFlag(String key, bool value) async {
++    final m = await _load();
++    if (m['prefs'] is! Map) m['prefs'] = <String, dynamic>{};
++    (m['prefs'] as Map)[key] = value;
++    _flush();
++  }
++
+   static Future<List<double>?> get(String path) async {
+     try {
+       final m = await _load();
