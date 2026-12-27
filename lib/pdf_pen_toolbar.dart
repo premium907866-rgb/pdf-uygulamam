@@ -31,6 +31,7 @@ class PdfPenToolbar extends StatefulWidget {
   final bool canRedo;
   final bool stylusOnly;
   final bool snapHl;
+  final bool rulerOn;
   final bool navOn;
   final int eraseMode;
   final String activeName;
@@ -50,6 +51,7 @@ class PdfPenToolbar extends StatefulWidget {
     this.canRedo = true,
     this.stylusOnly = false,
     this.snapHl = true,
+    this.rulerOn = false,
     this.navOn = false,
     this.eraseMode = 0,
     this.activeName = 'Kalem',
@@ -710,6 +712,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   }
 
   void _rulerSheet() {
+    _ruleOn = widget.rulerOn;
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(

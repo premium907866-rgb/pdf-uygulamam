@@ -213,7 +213,7 @@ class _PaletteSheetState extends State<_PaletteSheet> {
                     controller: _hex,
                     maxLength: 7,
                     style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(prefixText: '#', counterText: '', isDense: true),
+                    decoration: const InputDecoration(prefixText: '#', prefixStyle: TextStyle(color: Colors.white), counterText: '', isDense: true, fillColor: Color(0x1FFFFFFF)),
                     onChanged: _applyHex,
                   ),
                 ),

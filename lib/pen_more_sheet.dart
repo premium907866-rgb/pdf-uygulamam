@@ -130,13 +130,6 @@ class _MoreSheetState extends State<_MoreSheet> {
     _saveOrder();
   }
 
-  void _togglePin(String k) {
-    setState(() {
-      if (!widget.pins.remove(k)) widget.pins.add(k);
-    });
-    widget.onPinsChanged();
-  }
-
   Widget _body(PenAct a, {bool dim = false}) {
     final txt = AppTheme.text(context);
     return Opacity(
@@ -179,7 +172,6 @@ class _MoreSheetState extends State<_MoreSheet> {
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _body(a)),
       );
     }
-    final pinned = widget.pins.contains(k);
     return DragTarget<String>(
       onWillAcceptWithDetails: (d) => d.data != k,
       onAcceptWithDetails: (d) => _move(d.data, k),
@@ -190,33 +182,7 @@ class _MoreSheetState extends State<_MoreSheet> {
           child: SizedBox(width: 74, child: _body(a)),
         ),
         childWhenDragging: _body(a, dim: true),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: _body(a))),
-            Positioned(
-              right: 2,
-              top: 0,
-              child: GestureDetector(
-                onTap: () => _togglePin(k),
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: pinned ? AppTheme.accent(context) : AppTheme.card(context),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: pinned ? AppTheme.accent(context) : AppTheme.line(context)),
-                  ),
-                  child: Icon(
-                    pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                    size: 15,
-                    color: pinned ? AppTheme.onAccent(context) : AppTheme.sub(context),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: _body(a))),
       ),
     );
   }
@@ -248,23 +214,10 @@ class _MoreSheetState extends State<_MoreSheet> {
           ),
           if (_edit)
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 12, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Basılı tutup sürükleyerek sırala. Raptiye ile üst çubuğa ekle.',
-                      style: TextStyle(fontSize: 12, color: AppTheme.sub(context)),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      widget.onReset();
-                      setState(() {});
-                    },
-                    child: const Text('Çubuğu sıfırla'),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(18, 0, 12, 8),
+              child: Text(
+                'Basılı tutup sürükleyerek sırala.',
+                style: TextStyle(fontSize: 12, color: AppTheme.sub(context)),
               ),
             ),
           Expanded(

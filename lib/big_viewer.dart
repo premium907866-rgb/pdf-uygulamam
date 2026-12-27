@@ -4572,8 +4572,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             var y = 6.0;
             for (final e in inline) {
               if (e.$1 == 'search') {
-                void flip() {
+                Future<void> flip() async {
                   Navigator.pop(ctx);
+                  // Okuma moduna gecmeden bekleyen degisiklikler kaydedilir.
+                  if (!_ro) {
+                    _commitEdit();
+                    if (_pending) {
+                      await _saveInk();
+                      if (!mounted || _pending) return;
+                    }
+                  }
                   _setReadMode(!_ro);
                 }
                 kids.add(row(
@@ -4646,7 +4654,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     elevation: 12,
                     borderRadius: BorderRadius.circular(22),
                     clipBehavior: Clip.antiAlias,
-                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: kids)),
+                    // Kisa ekranda (yatay tutus) menu kaydirilabilir.
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: math.max(100.0, sh - topPad - mq.padding.bottom - 12)),
+                      child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: kids))),
+                    ),
                   ),
                 ),
                 if (sub != null) sub,
@@ -5876,6 +5888,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             onSmoothingChanged: (v) => _smoothOn = v,
             stylusOnly: _stylusOnly,
             snapHl: _snapHl,
+            rulerOn: _ruler,
             navOn: _nav,
             eraseMode: _eraseMode,
             onColorChanged: _penColor,

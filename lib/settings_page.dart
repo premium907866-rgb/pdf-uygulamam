@@ -193,7 +193,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   feat('Sınırsız PDF birleştirme, bölme ve sıkıştırma'),
                   feat('Tara ve metin tanıma (OCR) ile aranabilir PDF'),
                   feat('Filigran, karartma ve gelişmiş dışa aktarma'),
-                  feat('Bulut yedekleme ve cihazlar arası senkron'),
                   const SizedBox(height: 14),
                   planRow(0, 'Yıllık', 'En avantajlı · ayda ₺83,25', '₺999,99'),
                   planRow(1, 'Aylık', 'İstediğinde iptal et', '₺149,99'),
