@@ -251,7 +251,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_sign)
+                        if (_sign || _pageCount > 1)
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
