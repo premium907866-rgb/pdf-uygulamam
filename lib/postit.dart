@@ -138,6 +138,17 @@ Future<void> movePostIts(String oldPath, String newPath) async {
     await ResumeStore.move(oldPath, newPath);
   } catch (_) {}
   try {
+    // Favori isareti de yeni ada tasinir.
+    final d = await getApplicationDocumentsDirectory();
+    final f = File('${d.path}/favorites.json');
+    if (await f.exists()) {
+      final data = jsonDecode(await f.readAsString());
+      if (data is List && data.contains(oldPath)) {
+        await f.writeAsString(jsonEncode([for (final e in data) e == oldPath ? newPath : e]));
+      }
+    }
+  } catch (_) {}
+  try {
     final d = await getApplicationDocumentsDirectory();
     String h(String p) => p.hashCode.toUnsigned(32).toRadixString(16);
     final f = File('${d.path}/postits/${h(oldPath)}.json');

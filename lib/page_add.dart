@@ -78,9 +78,12 @@ class PageAdd {
       try {
         final n = doc.pages.count;
         final ref = afterIdx < 0 ? n - 1 : afterIdx.clamp(0, n - 1);
-        final size = doc.pages[ref].size;
+        // Dondurulmus sayfada ekranda gorunen en/boy kullanilir.
+        final s = doc.pages[ref].size;
+        final size = doc.pages[ref].rotation.index.isOdd ? Size(s.height, s.width) : s;
         final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
-        final page = doc.pages.insert(at, size);
+        // Kenar boslugu verilmezse sablon kayik ve kesik cizilir.
+        final page = doc.pages.insert(at, size, sf.PdfMargins()..all = 0);
         _paper(page, size.width, size.height, kind);
         return Uint8List.fromList(await doc.save());
       } finally {
@@ -143,8 +146,12 @@ class PageAdd {
         final n = doc.pages.count;
         for (var i = 0; i < n; i++) {
           if (!all && i != idx) continue;
-          final size = doc.pages[i].size;
-          _paper(doc.pages[i], size.width, size.height, kind);
+          final page = doc.pages[i];
+          final g = page.graphics;
+          final st = g.save();
+          final size = uprightGraphics(g, page.size, page.rotation.index);
+          _paper(page, size.width, size.height, kind);
+          g.restore(st);
         }
         return Uint8List.fromList(await doc.save());
       } finally {

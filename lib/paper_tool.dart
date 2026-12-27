@@ -23,7 +23,9 @@ Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
       final m = RegExp(r'^pm-paper:(\d+),(\d+)').firstMatch(doc.documentInformation.subject);
       if (m == null) return null;
       final at = afterIdx.clamp(0, doc.pages.count - 1).toInt();
-      final page = doc.pages.insert(at + 1, doc.pages[at].size, sf.PdfMargins()..all = 0);
+      final s = doc.pages[at].size;
+      final size = doc.pages[at].rotation.index.isOdd ? Size(s.height, s.width) : s;
+      final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0);
       _drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
       return Uint8List.fromList(await doc.save());
     } finally {
