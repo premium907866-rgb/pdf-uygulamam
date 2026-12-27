@@ -1,0 +1,144 @@
+diff -ruN a/lib/pro_converters.dart b/lib/pro_converters.dart
+--- a/lib/pro_converters.dart	2026-12-26 17:59:23.689787227 +0000
++++ b/lib/pro_converters.dart	2026-12-26 17:59:23.737953452 +0000
+@@ -99,30 +99,97 @@
+     );
+   }
+ 
++  // Tirnakli alanlar (icinde ayirici, satir sonu ya da "" olabilir) korunur.
+   List<List<String>> _parseCsv(String content) {
++    var text = content.startsWith('\uFEFF') ? content.substring(1) : content;
++    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
++    // Ayirici ilk satirdan bulunur.
++    final count = <String, int>{';': 0, '\t': 0, ',': 0};
++    var inQ = false;
++    for (var i = 0; i < text.length; i++) {
++      final ch = text[i];
++      if (ch == '"') inQ = !inQ;
++      if (!inQ && ch == '\n') break;
++      if (!inQ && count.containsKey(ch)) count[ch] = count[ch]! + 1;
++    }
++    var sep = ',';
++    if (count[';']! > 0) {
++      sep = ';';
++    } else if (count['\t']! > 0) {
++      sep = '\t';
++    }
++
+     final rows = <List<String>>[];
+-    for (var line in content.split('\n')) {
+-      line = line.trim();
+-      if (line.isEmpty) continue;
+-      final sep = line.contains(';') ? ';' : (line.contains('\t') ? '\t' : ',');
+-      final cells = line.split(sep).map((c) => c.replaceAll('"', '').trim()).toList();
+-      rows.add(cells);
++    var row = <String>[];
++    final cell = StringBuffer();
++    var quoted = false;
++    void endCell() {
++      row.add(cell.toString().trim());
++      cell.clear();
++    }
++
++    void endRow() {
++      endCell();
++      if (row.any((c) => c.isNotEmpty)) rows.add(row);
++      row = <String>[];
++    }
++
++    for (var i = 0; i < text.length; i++) {
++      final ch = text[i];
++      if (quoted) {
++        if (ch == '"') {
++          if (i + 1 < text.length && text[i + 1] == '"') {
++            cell.write('"');
++            i++;
++          } else {
++            quoted = false;
++          }
++        } else {
++          cell.write(ch);
++        }
++      } else if (ch == '"' && cell.toString().trim().isEmpty) {
++        cell.clear();
++        quoted = true;
++      } else if (ch == sep) {
++        endCell();
++      } else if (ch == '\n') {
++        endRow();
++      } else {
++        cell.write(ch);
++      }
+     }
++    if (cell.isNotEmpty || row.isNotEmpty) endRow();
+     return rows;
+   }
+ 
++  static String _xmlText(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);'), (m) {
++        final e = m.group(1)!;
++        switch (e) {
++          case 'amp':
++            return '&';
++          case 'lt':
++            return '<';
++          case 'gt':
++            return '>';
++          case 'quot':
++            return '"';
++          case 'apos':
++            return "'";
++        }
++        final code = e.startsWith('#x') ? int.tryParse(e.substring(2), radix: 16) : int.tryParse(e.substring(1));
++        return (code == null || code > 0x10FFFF) ? m.group(0)! : String.fromCharCode(code);
++      });
++
+   List<List<String>> _parseXlsxRows(Uint8List bytes) {
+     final files = DocxUtils.readZip(bytes);
++    final tText = RegExp(r'<t(?:\s[^>]*)?>(.*?)</t>', dotAll: true);
++    String joinText(String xml) => _xmlText(tText.allMatches(xml).map((m) => m.group(1) ?? '').join());
+     final shared = <String>[];
+     final ss = files['xl/sharedStrings.xml'];
+     if (ss != null) {
+       final xml = utf8.decode(ss, allowMalformed: true);
+       for (final m in RegExp(r'<si>(.*?)</si>', dotAll: true).allMatches(xml)) {
+-        final b = StringBuffer();
+-        for (final tm in RegExp(r'<t(?:\s[^>]*)?>(.*?)</t>', dotAll: true).allMatches(m.group(1) ?? '')) {
+-          b.write(tm.group(1) ?? '');
+-        }
+-        shared.add(b.toString());
++        shared.add(joinText(m.group(1) ?? ''));
+       }
+     }
+     final sheetNames = files.keys
+@@ -132,7 +199,7 @@
+ 
+     final rows = <List<String>>[];
+     final xml = utf8.decode(files[sheetNames.first]!, allowMalformed: true);
+-    for (final row in RegExp(r'<row\b[^>]*>(.*?)</row>', dotAll: true).allMatches(xml)) {
++    for (final row in RegExp(r'<row\b[^>]*?(?:/>|>(.*?)</row>)', dotAll: true).allMatches(xml)) {
+       final cells = <String>[];
+       for (final c in RegExp(r'<c\b([^>]*?)(?:/>|>(.*?)</c>)', dotAll: true).allMatches(row.group(1) ?? '')) {
+         final attrs = c.group(1) ?? '';
+@@ -143,8 +210,21 @@
+         if (type == 's') {
+           final idx = int.tryParse(v ?? '') ?? -1;
+           val = (idx >= 0 && idx < shared.length) ? shared[idx] : '';
++        } else if (type == 'inlineStr') {
++          val = joinText(body);
+         } else {
+-          val = v ?? '';
++          val = _xmlText(v ?? '');
++        }
++        // Bos hucreler dosyada yazilmaz: sutun, hucre adresinden bulunur.
++        final ref = RegExp(r'\br="([A-Z]+)\d+"').firstMatch(attrs)?.group(1);
++        if (ref != null) {
++          var col = 0;
++          for (final u in ref.codeUnits) {
++            col = col * 26 + (u - 64);
++          }
++          while (cells.length < col - 1 && cells.length < 16384) {
++            cells.add('');
++          }
+         }
+         cells.add(val.trim());
+       }
