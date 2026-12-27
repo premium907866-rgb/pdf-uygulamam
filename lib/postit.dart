@@ -1,3 +1,4 @@
+import 'resume_store.dart';
 import 'page_copy.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -133,6 +134,9 @@ class PNote {
 // Ad degisince post-it'ler ve kaydedilmemis taslak yeni dosyaya tasinir.
 Future<void> movePostIts(String oldPath, String newPath) async {
   if (oldPath == newPath) return;
+  try {
+    await ResumeStore.move(oldPath, newPath);
+  } catch (_) {}
   try {
     final d = await getApplicationDocumentsDirectory();
     String h(String p) => p.hashCode.toUnsigned(32).toRadixString(16);

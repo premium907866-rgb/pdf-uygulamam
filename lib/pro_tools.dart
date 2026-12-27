@@ -945,7 +945,12 @@ class _ProToolsSectionState extends State<ProToolsSection> {
           sec.pageSettings.size = target;
           sec.pageSettings.margins.all = 0;
           sec.pageSettings.rotate = sp.rotation;
-          sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero, target);
+          // En-boy orani korunur, sayfaya ortalanir.
+          final wr = target.width / tpl.size.width;
+          final hr = target.height / tpl.size.height;
+          final k = wr < hr ? wr : hr;
+          final fit = Size(tpl.size.width * k, tpl.size.height * k);
+          sec.pages.add().graphics.drawPdfTemplate(tpl, Offset((target.width - fit.width) / 2, (target.height - fit.height) / 2), fit);
         }
         return Uint8List.fromList(await outDoc.save());
       } finally {

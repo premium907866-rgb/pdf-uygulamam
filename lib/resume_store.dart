@@ -112,6 +112,20 @@ class ResumeStore {
     }
   }
 
+  // Dosyanin adi ya da yeri degisince yer imleri ve kalinan yer de tasinir.
+  static Future<void> move(String oldPath, String newPath) async {
+    final m = await _load();
+    var changed = false;
+    for (final k in const ['pos', 'page', 'marks']) {
+      final map = m[k];
+      if (map is Map && map.containsKey(oldPath)) {
+        map[newPath] = map.remove(oldPath);
+        changed = true;
+      }
+    }
+    if (changed) _flush();
+  }
+
   static Future<List<int>> marks(String path) async {
     try {
       final m = await _load();
