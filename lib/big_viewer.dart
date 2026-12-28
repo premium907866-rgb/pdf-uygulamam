@@ -2732,6 +2732,45 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _lastTapMs = now;
   }
 
+  // PDF icindeki baglanti: belge ici sayfaya gider, web adresi onayla acilir.
+  Future<void> _onLink(PdfLink link) async {
+    _lastTapPos = null;
+    final dest = link.dest;
+    if (dest != null) {
+      await _controller.goToDest(dest);
+      return;
+    }
+    final url = link.url;
+    if (url == null || !mounted) return;
+    final text = url.toString();
+    if (!const ['http', 'https', 'mailto', 'tel'].contains(url.scheme.toLowerCase())) {
+      _snack('Bu bağlantı türü açılamıyor.');
+      return;
+    }
+    final act = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Bağlantı açılsın mı?'),
+        content: Text(text, maxLines: 6, overflow: TextOverflow.ellipsis),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'copy'), child: const Text('Kopyala')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('Aç')),
+        ],
+      ),
+    );
+    if (act == 'copy') {
+      await Clipboard.setData(ClipboardData(text: text));
+      _snack('Bağlantı kopyalandı.');
+    } else if (act == 'open') {
+      var ok = false;
+      try {
+        ok = await const MethodChannel('pdfmaster/open').invokeMethod<bool>('openUrl', text) ?? false;
+      } catch (_) {}
+      if (!ok) _snack('Bağlantıyı açacak uygulama bulunamadı.');
+    }
+  }
+
   Future<void> _doubleTapZoom(Offset p) async {
     try {
       final dynamic c = _controller;
@@ -6430,6 +6469,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       } catch (_) {}
                     },
                     onPageChanged: _onPage,
+                    // Cizim aciksa linkler kapali: kalem dokunusu calinmaz.
+                    linkHandlerParams: _drawing ? null : PdfLinkHandlerParams(onLinkTap: _onLink, linkColor: Colors.blue.withValues(alpha: 0.10)),
                     // Onizleme kucuk cizilir, sayfa hemen gorunur; netlik ardindan gelir.
                     getPageRenderingScale: (context, page, controller, estimatedScale) =>
                         math.min(math.min(estimatedScale, 1.4), 2000 / math.max(page.width, page.height)),

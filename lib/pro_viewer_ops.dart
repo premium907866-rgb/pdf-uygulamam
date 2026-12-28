@@ -324,7 +324,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
               ),
               ListTile(
                 leading: const Icon(Icons.draw_outlined),
-                title: const Text('Yeni İmza Çiz (Kasayı Güncelle)'),
+                title: const Text('Yeni İmza: Çiz veya Yaz'),
                 onTap: () => Navigator.pop(ctx, 'new'),
               ),
               ListTile(

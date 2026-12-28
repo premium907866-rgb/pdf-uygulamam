@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'page_copy.dart';
 import 'dart:io';
 import 'dart:isolate';
@@ -658,7 +659,17 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: const Icon(Icons.keyboard_outlined, size: 18),
+              label: const Text('Klavyeyle yaz'),
+              onPressed: () async {
+                final bytes = await showDialog<Uint8List>(
+                  context: context,
+                  builder: (_) => _TypedSignatureDialog(color: _penColor),
+                );
+                if (bytes != null && context.mounted) Navigator.pop(context, bytes);
+              },
+            ),
             Text(
               'Imzanizi cizdikten sonra belge uzerinde koymak istediginiz yere dokunun.',
               style: Theme.of(context).textTheme.bodySmall,
@@ -691,6 +702,102 @@ class _SignaturePadDialogState extends State<SignaturePadDialog> {
           },
           child: const Text('Onayla'),
         ),
+      ],
+    );
+  }
+}
+
+// Adi yazip el yazisi gorunumlu imza (seffaf PNG) uretir.
+class _TypedSignatureDialog extends StatefulWidget {
+  final Color color;
+  const _TypedSignatureDialog({required this.color});
+
+  @override
+  State<_TypedSignatureDialog> createState() => _TypedSignatureDialogState();
+}
+
+class _TypedSignatureDialogState extends State<_TypedSignatureDialog> {
+  final _text = TextEditingController();
+  int _style = 0;
+
+  static const _fonts = ['cursive', 'serif', 'sans-serif'];
+
+  TextStyle _ts(int i, double size) => TextStyle(
+        fontFamily: _fonts[i],
+        fontStyle: i == 0 ? FontStyle.normal : FontStyle.italic,
+        fontSize: size,
+        color: widget.color,
+      );
+
+  Future<void> _done() async {
+    final name = _text.text.trim();
+    if (name.isEmpty) return;
+    final tp = TextPainter(
+      text: TextSpan(text: name, style: _ts(_style, 96)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    const pad = 16.0;
+    final w = (tp.width + pad * 2).ceil();
+    final h = (tp.height + pad * 2).ceil();
+    final rec = ui.PictureRecorder();
+    tp.paint(Canvas(rec), const Offset(pad, pad));
+    final pic = rec.endRecording();
+    final img = await pic.toImage(w, h);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    pic.dispose();
+    if (data != null && mounted) Navigator.pop(context, data.buffer.asUint8List());
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _text.text.trim();
+    return AlertDialog(
+      title: const Text('İmzanı yaz'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _text,
+                autofocus: true,
+                maxLength: 40,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(hintText: 'Ad Soyad'),
+                onChanged: (_) => setState(() {}),
+              ),
+              for (var i = 0; i < _fonts.length; i++)
+                GestureDetector(
+                  onTap: () => setState(() => _style = i),
+                  child: Container(
+                    width: double.infinity,
+                    height: 56,
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _style == i ? Theme.of(context).colorScheme.primary : Colors.grey.shade300, width: _style == i ? 2 : 1),
+                    ),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(name.isEmpty ? 'Ad Soyad' : name, style: _ts(i, 28))),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('İptal')),
+        FilledButton(onPressed: name.isEmpty ? null : _done, child: const Text('Onayla')),
       ],
     );
   }
