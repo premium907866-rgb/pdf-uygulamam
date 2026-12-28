@@ -81,12 +81,16 @@ class _BText extends _Item {
   Color bg = const Color(0xFFFFFFFF); // kapatma zemini
   double lh = 1.15; // satir araligi
   int al = 0; // hizalama: 0 sol 1 orta 2 sag
+  String raw = ''; // paragrafin sarilmamis hali
+  double wrapW = 0;
   Offset shift = Offset.zero; // yazinin kapatilan yere gore kaymasi
 
   void like(_BText o) {
     bg = o.bg;
     lh = o.lh;
     al = o.al;
+    raw = o.raw;
+    wrapW = o.wrapW;
     shift = o.shift;
   }
   _BText(this.rect, this.text, this.color, this.fs, this.cover,
@@ -122,6 +126,8 @@ Map<String, dynamic>? _inkJson(_Item it) {
       if (it.bg.toARGB32() != 0xFFFFFFFF) 'bg': it.bg.toARGB32(),
       if (it.lh != 1.15) 'lh': it.lh,
       if (it.al != 0) 'al': it.al,
+      if (it.wrapW > 0) 'ww': it.wrapW,
+      if (it.wrapW > 0) 'raw': it.raw,
       if (it.shift != Offset.zero) 'mv': [it.shift.dx, it.shift.dy],
     };
   }
@@ -152,6 +158,8 @@ _Item? _inkFromJson(dynamic j) {
         ..bg = Color((j['bg'] as num?)?.toInt() ?? 0xFFFFFFFF)
         ..lh = (j['lh'] as num?)?.toDouble() ?? 1.15
         ..al = (j['al'] as num?)?.toInt() ?? 0
+        ..wrapW = (j['ww'] as num?)?.toDouble() ?? 0
+        ..raw = (j['raw'] as String?) ?? ''
         ..shift = (j['mv'] is List) ? Offset((j['mv'][0] as num).toDouble(), (j['mv'][1] as num).toDouble()) : Offset.zero;
     }
   } catch (_) {}
@@ -973,6 +981,10 @@ Future<Uint8List> _burn(
               bounds: rect,
             );
           }
+          if (t.text.isEmpty) {
+            g.restore(st);
+            continue;
+          }
           final size = t.fs * ph;
           final png = t.png;
           final at = Offset(rect.left + t.ox * pw, rect.top + t.oy * ph);
@@ -1206,6 +1218,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   bool _tape = false;
   bool _strike = false;
+  bool _lift = false; // cerceveyle resim alma
   bool _stylusOnly = false;
   int _smoothPasses = 2;
   _Tool? _tmpTool;
@@ -2015,6 +2028,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _commitEdit();
     _tape = false;
     _strike = false;
+    _lift = false;
     setState(() {
       _tool = t;
       _nav = false;
@@ -3189,7 +3203,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         _liveRect = null;
         _liveStart = null;
         _tick.value++;
-        if (r != null) await _placeFix(pn, r);
+        if (r != null) await (_lift ? _liftImage(pn, r) : _placeFix(pn, r));
       case _Tool.redact:
         final rrd = _liveRect;
         _liveRect = null;
@@ -3263,7 +3277,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       fs: t.fs,
       cover: t.cover,
       font: t.font,
-      initial: t.text,
+      initial: t.wrapW > 0 && t.raw.isNotEmpty ? t.raw : t.text,
+      wrapW: t.wrapW,
       original: t,
       bg: t.bg,
       lh: t.lh,
@@ -3296,14 +3311,17 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final text = e.ctrl.text.trim();
     final h = e.cover ? e.rect.height : math.max(e.textHeight(text), e.fs * 1.15);
     final rect = Rect.fromLTWH(e.rect.left, e.rect.top, e.rect.width, h);
-    final next = _BText(rect, text, e.color, e.fs, e.cover, e.font)
+    final stored = e.wrapped(text);
+    final next = _BText(rect, stored, e.color, e.fs, e.cover, e.font)
+      ..raw = e.wrapW > 0 ? text : ''
+      ..wrapW = e.wrapW
       ..bg = e.bg
       ..lh = e.lh
       ..al = e.al
       ..shift = e.shift;
     if (old != null) {
       final o = old.$2;
-      final same = o.text == text && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width && o.shift == e.shift && o.al == e.al;
+      final same = o.text == stored && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width && o.shift == e.shift && o.al == e.al;
       if (delete || text.isEmpty) {
         _pushHist();
         list.removeAt(at);
@@ -3424,6 +3442,71 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // Yazi Duzelt: dokunulan/secilen mevcut kelimeler bulunur, sadece onlar
   // kapatilir, yeni yazi PDF'in kendi font ailesi/boyutuyla yazilir.
+  // Cerceve icindeki resim kopyalanir, yeri zemin rengiyle kapatilir;
+  // kopya tasinabilir, boyutlandirilabilir, dondurulebilir ya da silinebilir.
+  Future<void> _liftImage(int pn, Rect r) async {
+    if (_locked) {
+      _snack(_lockedMsg);
+      return;
+    }
+    if (_fileLen > kEditMaxBytes) {
+      _snack('100 MB üstü dosyalarda resim düzenlenemiyor.');
+      return;
+    }
+    final box = Rect.fromLTRB(r.left.clamp(0.0, 1.0).toDouble(), r.top.clamp(0.0, 1.0).toDouble(),
+        r.right.clamp(0.0, 1.0).toDouble(), r.bottom.clamp(0.0, 1.0).toDouble());
+    final page = _pdfPages[pn];
+    if (page == null || box.width < 0.03 || box.height < 0.02) {
+      _snack('Resmin etrafına bir çerçeve çiz.');
+      return;
+    }
+    Uint8List? png;
+    var ar = 1.0;
+    setState(() => _busy = true);
+    try {
+      final scale = math.min(4.0, 2400 / page.width);
+      final fw = page.width * scale;
+      final fh = page.height * scale;
+      final x = (box.left * fw).floor();
+      final y = (box.top * fh).floor();
+      final w = math.min(fw.floor() - x, (box.width * fw).ceil());
+      final h = math.min(fh.floor() - y, (box.height * fh).ceil());
+      final img = await page.render(x: x, y: y, width: w, height: h, fullWidth: fw, fullHeight: fh);
+      if (img != null) {
+        try {
+          final done = Completer<ui.Image>();
+          ui.decodeImageFromPixels(img.pixels, img.width, img.height, ui.PixelFormat.bgra8888, done.complete);
+          final pic = await done.future;
+          final bd = await pic.toByteData(format: ui.ImageByteFormat.png);
+          ar = pic.width / pic.height;
+          pic.dispose();
+          png = bd?.buffer.asUint8List();
+        } finally {
+          img.dispose();
+        }
+      }
+    } catch (_) {
+      png = null;
+    }
+    final colors = await _sampleColors(pn, box);
+    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    if (png == null) {
+      _snack('Resim alınamadı.');
+      return;
+    }
+    _setTool(_Tool.off);
+    _pushHist();
+    _items.putIfAbsent(pn, () => []).add(_BText(box, '', Colors.black, 0.01, true, '')..bg = colors?.$1 ?? const Color(0xFFFFFFFF));
+    final m = PImg(bytes: png, page: pn, cx: box.center.dx, cy: box.center.dy, w: box.width, ar: ar);
+    _imgs.items.add(m);
+    _imgs.sel = m;
+    _imgs.changed();
+    _ver++;
+    _tick.value++;
+    setState(() {});
+  }
+
   Future<void> _placeFix(int pn, Rect r) async {
     var rr = r;
     if (rr.width < 0.02 || rr.height < 0.006) {
@@ -3453,6 +3536,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     String font = '';
     double fs = rr.height * 0.72;
     double lh = 1.15;
+    double wrapW = 0;
     if (hits.isNotEmpty) {
       // Ayni yukseklikteki kelimeler bir satirdir; yukaridan asagi siralanir.
       double mid(_Wd w) => (w.t + w.b) / 2;
@@ -3486,9 +3570,39 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         b = math.max(b, w.b);
       }
       cover = Rect.fromLTRB(l - 0.001, t - 0.001, rt + 0.001, b + 0.001);
-      initial = picked.map((row) => row.map((w) => w.text).join(' ')).join('\n');
+      final lines = [for (final row in picked) row.map((w) => w.text).join(' ')];
+      // Kisa biten satir paragraf sonudur; digerleri birlesip yeniden akar.
+      final joined = StringBuffer(lines.first);
+      for (var i = 1; i < lines.length; i++) {
+        final short = picked[i - 1].last.r < rt - (rt - l) * 0.15;
+        joined.write(short ? '\n' : ' ');
+        joined.write(lines[i]);
+      }
+      initial = joined.toString();
       font = sel.first.font;
       if (sel.first.fs > 0) fs = sel.first.fs;
+      // En genis satir asil genislige oturacak sekilde boyut ayarlanir.
+      var wide = 0;
+      for (var i = 1; i < picked.length; i++) {
+        if (picked[i].last.r - picked[i].first.l > picked[wide].last.r - picked[wide].first.l) wide = i;
+      }
+      final sz = _pageSz[pn] ?? const Size(595, 842);
+      final fam = _famOf(font);
+      final probe = TextPainter(
+        text: TextSpan(
+          text: lines[wide],
+          style: TextStyle(
+            fontSize: fs * sz.height,
+            fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
+            fontWeight: _isBold(font) ? FontWeight.bold : FontWeight.normal,
+            fontStyle: _isItalic(font) ? FontStyle.italic : FontStyle.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final want = (picked[wide].last.r - picked[wide].first.l) * sz.width;
+      if (probe.width > 0 && want > 0) fs *= (want / probe.width).clamp(0.85, 1.15).toDouble();
+      if (picked.length > 1) wrapW = cover.width;
       if (picked.length > 1 && fs > 0) {
         final gaps = [for (var i = 1; i < picked.length; i++) mid(picked[i].first) - mid(picked[i - 1].first)]..sort();
         lh = (gaps[gaps.length ~/ 2] / fs).clamp(0.9, 2.5).toDouble();
@@ -3507,6 +3621,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       color: colors?.$2 ?? _toolColor[_Tool.fix]!,
       bg: colors?.$1 ?? const Color(0xFFFFFFFF),
       lh: lh,
+      wrapW: wrapW,
       fs: fs,
       cover: true,
       font: font,
@@ -3519,7 +3634,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (page == null) return;
     // Var olan yaziya dokunulduysa o duzenlenir.
     for (final it in (_items[pn] ?? const <_Item>[]).reversed) {
-      if (it is _BText && (it.rect.inflate(0.008).contains(p) || it.rect.shift(it.shift).inflate(0.008).contains(p))) {
+      if (it is _BText && it.text.isNotEmpty && (it.rect.inflate(0.008).contains(p) || it.rect.shift(it.shift).inflate(0.008).contains(p))) {
         _editExisting(pn, it);
         return;
       }
@@ -5125,6 +5240,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _tape = true);
         }),
         ('fixtext', Icons.spellcheck, 'Metni Düzelt', () => _setTool(_Tool.fix)),
+        ('liftimg', Icons.crop_original_rounded, 'Resmi Düzenle', () {
+          _setTool(_Tool.fix);
+          setState(() => _lift = true);
+          _snack('Resmin etrafına çerçeve çiz.');
+        }),
         ('redact', Icons.visibility_off_outlined, 'Karartma', () => _setTool(_Tool.redact)),
         ('search', Icons.search, 'PDF içinde ara', _openSearch),
         ('jump', Icons.looks_one_outlined, 'Sayfaya Git', () => _menu('jump')),

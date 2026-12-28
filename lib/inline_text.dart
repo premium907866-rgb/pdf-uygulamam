@@ -21,6 +21,7 @@ class InlineText {
   Color bg; // altini kapatan zemin rengi
   double lh; // satir araligi (yazi boyutunun kati)
   int al; // hizalama: 0 sol 1 orta 2 sag
+  double wrapW; // paragraf genisligi (sayfaya oran); 0 = sarma yok
   Offset shift; // yazinin kapatilan yere gore kaymasi (sayfaya oran)
   final String initialFont;
   final TextEditingController ctrl;
@@ -39,6 +40,7 @@ class InlineText {
     this.bg = const Color(0xFFFFFFFF),
     this.lh = 1.15,
     this.al = 0,
+    this.wrapW = 0,
     this.shift = Offset.zero,
   })  : initialFs = fs,
         initialColor = color,
@@ -48,7 +50,8 @@ class InlineText {
   int get family {
     final n = font.toLowerCase();
     if (n.contains('courier') || n.contains('mono')) return 2;
-    if (n.contains('times') || (n.contains('serif') && !n.contains('sans'))) return 1;
+    if (n.contains('sans') || n.contains('arial') || n.contains('helvet')) return 0;
+    if (const ['times', 'serif', 'georgia', 'garamond', 'cambria', 'minion', 'palatino', 'book'].any(n.contains)) return 1;
     return 0;
   }
 
@@ -72,14 +75,14 @@ class InlineText {
       );
 
   double get maxWidth => cover
-      ? math.max(10.0, page.width * (1 - rect.left - shift.dx))
+      ? math.max(10.0, page.width * (wrapW > 0 ? math.min(wrapW * 1.02, 1 - rect.left - shift.dx) : 1 - rect.left - shift.dx))
       : math.max(10.0, page.width * rect.width);
 
   TextAlign get align => al == 1 ? TextAlign.center : (al == 2 ? TextAlign.right : TextAlign.left);
 
   // Ortali/saga yasli yazida kutu, asil blok ile en uzun satirdan genis olanidir.
   double get boxWidth {
-    if (al == 0) return maxWidth;
+    if (al == 0 || wrapW > 0) return maxWidth;
     final tp = TextPainter(text: TextSpan(text: ctrl.text, style: style()), textDirection: TextDirection.ltr)..layout();
     return math.min(page.width, math.max(rect.width * page.width, tp.maxIntrinsicWidth.ceilToDouble() + 1));
   }
@@ -88,6 +91,28 @@ class InlineText {
   double boxLeft(double w) => al == 0
       ? rect.left * page.width
       : (al == 1 ? rect.center.dx * page.width - w / 2 : rect.right * page.width - w);
+
+  // Paragrafta ekrandaki satir kirilimlari metne yazilir; kayit ayni gorunur.
+  String wrapped(String t) {
+    if (wrapW <= 0 || t.isEmpty) return t;
+    final tp = TextPainter(text: TextSpan(text: t, style: style()), textDirection: TextDirection.ltr)..layout(maxWidth: maxWidth);
+    final out = <String>[];
+    var off = 0;
+    while (off < t.length) {
+      final line = tp.getLineBoundary(TextPosition(offset: off));
+      var end = math.max(line.end, off);
+      out.add(t.substring(off, end).trimRight());
+      if (end < t.length && t[end] == '\n') {
+        end++;
+      } else {
+        while (end < t.length && t[end] == ' ') {
+          end++;
+        }
+      }
+      off = end > off ? end : off + 1;
+    }
+    return out.join('\n');
+  }
 
   // Yazinin kapladigi yukseklik (sayfaya oran).
   double textHeight(String text) {
