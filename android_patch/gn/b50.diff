@@ -1,0 +1,184 @@
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-28 07:52:56.068576209 +0000
++++ b/lib/big_viewer.dart	2026-12-28 07:52:47.627119063 +0000
+@@ -2029,6 +2029,7 @@
+     _tape = false;
+     _strike = false;
+     _lift = false;
++    _shape = 0;
+     setState(() {
+       _tool = t;
+       _nav = false;
+@@ -2138,6 +2139,9 @@
+   int _pN = 0;
+ 
+   bool _shapeFix = false;
++  int _shape = 0; // hazir sekil: 1 cizgi, 2 ok, 3 dikdortgen, 4 elips
++  Offset _shapeFrom = Offset.zero;
++  _BStroke? _shapeLive;
+   bool _ruler = false;
+   int _penSharp = 5;
+   bool _holdShape = true;
+@@ -2937,7 +2941,20 @@
+       case _Tool.pen:
+       case _Tool.hl:
+       case _Tool.line:
+-        _live?.pts.add(n);
++        final l = _live;
++        if (l != null && _shape > 0 && l.kind == 0) {
++          if (!identical(_shapeLive, l)) {
++            _shapeLive = l;
++            _shapeFrom = l.pts.first;
++          }
++          l.pen = 0;
++          final sp = _shapePts(_shapeFrom, n, size, l.widthFrac);
++          l.pts
++            ..clear()
++            ..addAll(sp);
++        } else {
++          l?.pts.add(n);
++        }
+       case _Tool.fix:
+       case _Tool.redact:
+         final st = _liveStart;
+@@ -2954,6 +2971,96 @@
+     _tick.value++;
+   }
+ 
++  // Surukleme baslangic ve bitisine gore hazir seklin noktalari (0..1).
++  List<Offset> _shapePts(Offset a, Offset b, Size size, double widthFrac) {
++    final out = <Offset>[a];
++    void seg(Offset p, Offset q) {
++      for (var i = 1; i <= 24; i++) {
++        out.add(Offset.lerp(p, q, i / 24)!);
++      }
++    }
++
++    if (_shape == 3) {
++      final r = Offset(b.dx, a.dy);
++      final l = Offset(a.dx, b.dy);
++      seg(a, r);
++      seg(r, b);
++      seg(b, l);
++      seg(l, a);
++    } else if (_shape == 4) {
++      final c = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
++      final rx = (b.dx - a.dx).abs() / 2;
++      final ry = (b.dy - a.dy).abs() / 2;
++      out.clear();
++      for (var i = 0; i <= 96; i++) {
++        final t = i * 2 * math.pi / 96;
++        out.add(Offset(c.dx + rx * math.cos(t), c.dy + ry * math.sin(t)));
++      }
++    } else {
++      seg(a, b);
++      if (_shape == 2) {
++        final d = Offset((b.dx - a.dx) * size.width, (b.dy - a.dy) * size.height);
++        final len = d.distance;
++        if (len > 1) {
++          final head = math.min(len * 0.4, math.max(10.0, widthFrac * size.width * 5));
++          final ang = math.atan2(d.dy, d.dx);
++          Offset wing(double off) => Offset(b.dx - head * math.cos(ang + off) / size.width, b.dy - head * math.sin(ang + off) / size.height);
++          final h1 = wing(0.5);
++          final h2 = wing(-0.5);
++          seg(b, h1);
++          seg(h1, b);
++          seg(b, h2);
++        }
++      }
++    }
++    return out;
++  }
++
++  void _shapeSheet() {
++    Widget item(BuildContext ctx, IconData icon, String label, bool on, VoidCallback tap) => ListTile(
++          leading: Icon(icon),
++          title: Text(label),
++          trailing: on ? const Icon(Icons.check_rounded) : null,
++          onTap: () {
++            Navigator.pop(ctx);
++            tap();
++          },
++        );
++    void pick(int k) {
++      _setTool(_Tool.pen);
++      setState(() {
++        _shape = k;
++        _shapeFix = false;
++      });
++      _snack('Sürükleyerek çiz.');
++    }
++
++    showModalBottomSheet<void>(
++      context: context,
++      showDragHandle: true,
++      isScrollControlled: true,
++      builder: (ctx) => SafeArea(
++        child: SingleChildScrollView(
++          child: Column(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              item(ctx, Icons.horizontal_rule_rounded, 'Çizgi', _shape == 1, () => pick(1)),
++              item(ctx, Icons.north_east_rounded, 'Ok', _shape == 2, () => pick(2)),
++              item(ctx, Icons.crop_square_rounded, 'Dikdörtgen', _shape == 3, () => pick(3)),
++              item(ctx, Icons.circle_outlined, 'Elips', _shape == 4, () => pick(4)),
++              item(ctx, Icons.gesture_rounded, 'Elle çizileni düzelt', _shapeFix, () {
++                final on = !_shapeFix;
++                _setTool(_Tool.pen);
++                setState(() => _shapeFix = on);
++                _snack(on ? 'Şekil düzeltme açık: çizdiğin daire, kare ve çizgi düzgünleşir.' : 'Şekil düzeltme kapalı.');
++              }),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++
+   bool _isScribble(_BStroke s) {
+     final p = s.pts;
+     if (p.length < 12) return false;
+@@ -3040,7 +3147,22 @@
+       case _Tool.line:
+         final s = _live;
+         _live = null;
+-        if (s != null) {
++        _shapeLive = null;
++        if (s != null && _shape > 0 && s.kind == 0) {
++          // Hazir sekil: karalama silme ve yumusatma uygulanmaz.
++          if (s.pts.length > 2) {
++            var far = 0.0;
++            for (final o in s.pts) {
++              far = math.max(far, (o - s.pts.first).distance);
++            }
++            if (far > 0.01) {
++              s.pen = 0;
++              s.fill = _shapeFill && _shape >= 3;
++              _pushHist();
++              (_items[pn] ??= []).add(s);
++            }
++          }
++        } else if (s != null) {
+           var fin = s;
+           if (s.kind == 1 && s.pts.length > 2) {
+             var y0 = s.pts.first.dy;
+@@ -5984,9 +6106,7 @@
+         _setTool(_Tool.text);
+         break;
+       case 'Şekiller':
+-        _setTool(_Tool.pen);
+-        setState(() => _shapeFix = !_shapeFix);
+-        _snack(_shapeFix ? 'Şekil düzeltme açık: çizdiğin daire, kare ve çizgi düzgünleşir.' : 'Şekil düzeltme kapalı.');
++        _shapeSheet();
+         break;
+       case 'Seçim':
+         _setAux(1);
+@@ -6067,7 +6187,7 @@
+             ? 'Fosforlu'
+             : (_tool == _Tool.eraser
+                 ? 'Silgi'
+-                : (_tool == _Tool.text ? 'Metin' : (_shapeFix ? 'Şekiller' : 'Kalem'))));
++                : (_tool == _Tool.text ? 'Metin' : (_shapeFix || _shape > 0 ? 'Şekiller' : 'Kalem'))));
+     return Material(
+       type: MaterialType.transparency,
+       child: Padding(
