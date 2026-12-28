@@ -1,0 +1,11 @@
+--- a/lib/pdf_pen_toolbar.dart
++++ b/lib/pdf_pen_toolbar.dart
+@@ -1242,7 +1242,7 @@
+       onTap: () => setState(() => _adv = !_adv),
+       child: Container(
+         height: 44,
+-        margin: const EdgeInsets.only(top: 6),
++        margin: EdgeInsets.only(top: 6, bottom: _adv ? 10 : 0),
+         padding: const EdgeInsets.symmetric(horizontal: 14),
+         decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(14)),
+         child: Row(
