@@ -20,6 +20,7 @@ class InlineText {
   final Color initialColor;
   Color bg; // altini kapatan zemin rengi
   double lh; // satir araligi (yazi boyutunun kati)
+  int al; // hizalama: 0 sol 1 orta 2 sag
   Offset shift; // yazinin kapatilan yere gore kaymasi (sayfaya oran)
   final String initialFont;
   final TextEditingController ctrl;
@@ -37,6 +38,7 @@ class InlineText {
     this.original,
     this.bg = const Color(0xFFFFFFFF),
     this.lh = 1.15,
+    this.al = 0,
     this.shift = Offset.zero,
   })  : initialFs = fs,
         initialColor = color,
@@ -72,6 +74,20 @@ class InlineText {
   double get maxWidth => cover
       ? math.max(10.0, page.width * (1 - rect.left - shift.dx))
       : math.max(10.0, page.width * rect.width);
+
+  TextAlign get align => al == 1 ? TextAlign.center : (al == 2 ? TextAlign.right : TextAlign.left);
+
+  // Ortali/saga yasli yazida kutu, asil blok ile en uzun satirdan genis olanidir.
+  double get boxWidth {
+    if (al == 0) return maxWidth;
+    final tp = TextPainter(text: TextSpan(text: ctrl.text, style: style()), textDirection: TextDirection.ltr)..layout();
+    return math.min(page.width, math.max(rect.width * page.width, tp.maxIntrinsicWidth.ceilToDouble() + 1));
+  }
+
+  // Kutunun sayfa icindeki sol kenari (ekran birimi, kayma haric).
+  double boxLeft(double w) => al == 0
+      ? rect.left * page.width
+      : (al == 1 ? rect.center.dx * page.width - w / 2 : rect.right * page.width - w);
 
   // Yazinin kapladigi yukseklik (sayfaya oran).
   double textHeight(String text) {
@@ -202,6 +218,11 @@ class InlineTextLayer extends StatelessWidget {
                         child: Center(child: t(famNames[ed.family])),
                       ),
                     ),
+                    if (ed.cover)
+                      _btn(Icon(ed.al == 1 ? Icons.format_align_center : (ed.al == 2 ? Icons.format_align_right : Icons.format_align_left), color: ink), () {
+                        ed.al = (ed.al + 1) % 3;
+                        onChanged();
+                      }, tip: 'Hizalama'),
                     _btn(Icon(Icons.delete_outline, color: ink), onDelete, tip: 'Sil'),
                     _btn(const Icon(Icons.check_rounded, color: Color(0xFF1E8E4E)), onDone, tip: 'Bitti'),
                   ],
@@ -263,7 +284,8 @@ class InlineTextLayer extends StatelessWidget {
     final p = ed.page;
     final left = p.left + ed.rect.left * p.width;
     final top = p.top + ed.rect.top * p.height - lift;
-    final w = ed.maxWidth;
+    final w = ed.boxWidth;
+    final tx = p.left + ed.boxLeft(w) + ed.shift.dx * p.width;
     final minH = ed.rect.height * p.height;
     return Stack(
       children: [
@@ -276,7 +298,7 @@ class InlineTextLayer extends StatelessWidget {
             child: IgnorePointer(child: ColoredBox(color: ed.bg)),
           ),
         Positioned(
-          left: left + ed.shift.dx * p.width,
+          left: tx,
           top: top + ed.shift.dy * p.height,
           // Imlec payi: satir kirilimi kaydedilen yaziyla ayni kalsin.
           width: w + 3,
@@ -289,6 +311,7 @@ class InlineTextLayer extends StatelessWidget {
                 focusNode: ed.focus,
                 autofocus: true,
                 maxLines: null,
+                textAlign: ed.align,
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
                 cursorColor: const Color(0xFF3F6BFF),
