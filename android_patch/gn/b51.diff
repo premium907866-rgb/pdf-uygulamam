@@ -1,0 +1,200 @@
+diff -ruN a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart	2026-12-28 08:17:20.817616170 +0000
++++ b/lib/big_viewer.dart	2026-12-28 08:17:20.864886998 +0000
+@@ -2732,6 +2732,45 @@
+     _lastTapMs = now;
+   }
+ 
++  // PDF icindeki baglanti: belge ici sayfaya gider, web adresi onayla acilir.
++  Future<void> _onLink(PdfLink link) async {
++    _lastTapPos = null;
++    final dest = link.dest;
++    if (dest != null) {
++      await _controller.goToDest(dest);
++      return;
++    }
++    final url = link.url;
++    if (url == null || !mounted) return;
++    final text = url.toString();
++    if (!const ['http', 'https', 'mailto', 'tel'].contains(url.scheme.toLowerCase())) {
++      _snack('Bu bağlantı türü açılamıyor.');
++      return;
++    }
++    final act = await showDialog<String>(
++      context: context,
++      builder: (ctx) => AlertDialog(
++        title: const Text('Bağlantı açılsın mı?'),
++        content: Text(text, maxLines: 6, overflow: TextOverflow.ellipsis),
++        actions: [
++          TextButton(onPressed: () => Navigator.pop(ctx, 'copy'), child: const Text('Kopyala')),
++          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('İptal')),
++          FilledButton(onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('Aç')),
++        ],
++      ),
++    );
++    if (act == 'copy') {
++      await Clipboard.setData(ClipboardData(text: text));
++      _snack('Bağlantı kopyalandı.');
++    } else if (act == 'open') {
++      var ok = false;
++      try {
++        ok = await const MethodChannel('pdfmaster/open').invokeMethod<bool>('openUrl', text) ?? false;
++      } catch (_) {}
++      if (!ok) _snack('Bağlantıyı açacak uygulama bulunamadı.');
++    }
++  }
++
+   Future<void> _doubleTapZoom(Offset p) async {
+     try {
+       final dynamic c = _controller;
+@@ -6430,6 +6469,8 @@
+                       } catch (_) {}
+                     },
+                     onPageChanged: _onPage,
++                    // Cizim aciksa linkler kapali: kalem dokunusu calinmaz.
++                    linkHandlerParams: _drawing ? null : PdfLinkHandlerParams(onLinkTap: _onLink, linkColor: Colors.blue.withValues(alpha: 0.10)),
+                     // Onizleme kucuk cizilir, sayfa hemen gorunur; netlik ardindan gelir.
+                     getPageRenderingScale: (context, page, controller, estimatedScale) =>
+                         math.min(math.min(estimatedScale, 1.4), 2000 / math.max(page.width, page.height)),
+diff -ruN a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart	2026-12-28 08:17:20.817333196 +0000
++++ b/lib/main.dart	2026-12-28 08:17:20.865634752 +0000
+@@ -1,3 +1,4 @@
++import 'dart:ui' as ui;
+ import 'page_copy.dart';
+ import 'dart:io';
+ import 'dart:isolate';
+@@ -658,7 +659,17 @@
+                 ),
+               ),
+             ),
+-            const SizedBox(height: 8),
++            TextButton.icon(
++              icon: const Icon(Icons.keyboard_outlined, size: 18),
++              label: const Text('Klavyeyle yaz'),
++              onPressed: () async {
++                final bytes = await showDialog<Uint8List>(
++                  context: context,
++                  builder: (_) => _TypedSignatureDialog(color: _penColor),
++                );
++                if (bytes != null && context.mounted) Navigator.pop(context, bytes);
++              },
++            ),
+             Text(
+               'Imzanizi cizdikten sonra belge uzerinde koymak istediginiz yere dokunun.',
+               style: Theme.of(context).textTheme.bodySmall,
+@@ -694,6 +705,102 @@
+       ],
+     );
+   }
++}
++
++// Adi yazip el yazisi gorunumlu imza (seffaf PNG) uretir.
++class _TypedSignatureDialog extends StatefulWidget {
++  final Color color;
++  const _TypedSignatureDialog({required this.color});
++
++  @override
++  State<_TypedSignatureDialog> createState() => _TypedSignatureDialogState();
++}
++
++class _TypedSignatureDialogState extends State<_TypedSignatureDialog> {
++  final _text = TextEditingController();
++  int _style = 0;
++
++  static const _fonts = ['cursive', 'serif', 'sans-serif'];
++
++  TextStyle _ts(int i, double size) => TextStyle(
++        fontFamily: _fonts[i],
++        fontStyle: i == 0 ? FontStyle.normal : FontStyle.italic,
++        fontSize: size,
++        color: widget.color,
++      );
++
++  Future<void> _done() async {
++    final name = _text.text.trim();
++    if (name.isEmpty) return;
++    final tp = TextPainter(
++      text: TextSpan(text: name, style: _ts(_style, 96)),
++      textDirection: TextDirection.ltr,
++    )..layout();
++    const pad = 16.0;
++    final w = (tp.width + pad * 2).ceil();
++    final h = (tp.height + pad * 2).ceil();
++    final rec = ui.PictureRecorder();
++    tp.paint(Canvas(rec), const Offset(pad, pad));
++    final pic = rec.endRecording();
++    final img = await pic.toImage(w, h);
++    final data = await img.toByteData(format: ui.ImageByteFormat.png);
++    img.dispose();
++    pic.dispose();
++    if (data != null && mounted) Navigator.pop(context, data.buffer.asUint8List());
++  }
++
++  @override
++  void dispose() {
++    _text.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final name = _text.text.trim();
++    return AlertDialog(
++      title: const Text('İmzanı yaz'),
++      content: SizedBox(
++        width: double.maxFinite,
++        child: SingleChildScrollView(
++          child: Column(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              TextField(
++                controller: _text,
++                autofocus: true,
++                maxLength: 40,
++                textCapitalization: TextCapitalization.words,
++                decoration: const InputDecoration(hintText: 'Ad Soyad'),
++                onChanged: (_) => setState(() {}),
++              ),
++              for (var i = 0; i < _fonts.length; i++)
++                GestureDetector(
++                  onTap: () => setState(() => _style = i),
++                  child: Container(
++                    width: double.infinity,
++                    height: 56,
++                    margin: const EdgeInsets.only(top: 8),
++                    padding: const EdgeInsets.symmetric(horizontal: 12),
++                    alignment: Alignment.center,
++                    decoration: BoxDecoration(
++                      color: Colors.grey.shade100,
++                      borderRadius: BorderRadius.circular(14),
++                      border: Border.all(color: _style == i ? Theme.of(context).colorScheme.primary : Colors.grey.shade300, width: _style == i ? 2 : 1),
++                    ),
++                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(name.isEmpty ? 'Ad Soyad' : name, style: _ts(i, 28))),
++                  ),
++                ),
++            ],
++          ),
++        ),
++      ),
++      actions: [
++        TextButton(onPressed: () => Navigator.pop(context), child: const Text('İptal')),
++        FilledButton(onPressed: name.isEmpty ? null : _done, child: const Text('Onayla')),
++      ],
++    );
++  }
+ }
+ 
+ class _ColorDot extends StatelessWidget {
+diff -ruN a/lib/pro_viewer_ops.dart b/lib/pro_viewer_ops.dart
+--- a/lib/pro_viewer_ops.dart	2026-12-28 08:17:20.819480005 +0000
++++ b/lib/pro_viewer_ops.dart	2026-12-28 08:17:20.865437890 +0000
+@@ -324,7 +324,7 @@
+               ),
+               ListTile(
+                 leading: const Icon(Icons.draw_outlined),
+-                title: const Text('Yeni İmza Çiz (Kasayı Güncelle)'),
++                title: const Text('Yeni İmza: Çiz veya Yaz'),
+                 onTap: () => Navigator.pop(ctx, 'new'),
+               ),
+               ListTile(

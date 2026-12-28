@@ -20,11 +20,26 @@ class MainActivity : FlutterActivity() {
             if (call.method == "getInitial") {
                 result.success(pending)
                 pending = null
+            } else if (call.method == "openUrl") {
+                result.success(openUrl(call.arguments as? String))
             } else {
                 result.notImplemented()
             }
         }
         pending = extract(intent)
+    }
+
+    // PDF icindeki web, e-posta ve telefon baglantilarini acar.
+    private fun openUrl(url: String?): Boolean {
+        if (url == null) return false
+        val uri = Uri.parse(url)
+        if (uri.scheme?.lowercase() !in listOf("http", "https", "mailto", "tel")) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
