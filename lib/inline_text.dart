@@ -17,6 +17,8 @@ class InlineText {
   final String initial;
   final Object? original; // duzenlenen eski yazi
   final double initialFs;
+  final Color initialColor;
+  Color bg; // altini kapatan zemin rengi
   final String initialFont;
   final TextEditingController ctrl;
   final FocusNode focus = FocusNode();
@@ -31,7 +33,9 @@ class InlineText {
     required this.font,
     this.initial = '',
     this.original,
+    this.bg = const Color(0xFFFFFFFF),
   })  : initialFs = fs,
+        initialColor = color,
         initialFont = font,
         ctrl = TextEditingController(text: initial);
 
@@ -265,7 +269,7 @@ class InlineTextLayer extends StatelessWidget {
             top: top,
             width: ed.rect.width * p.width,
             height: minH,
-            child: const IgnorePointer(child: ColoredBox(color: Colors.white)),
+            child: IgnorePointer(child: ColoredBox(color: ed.bg)),
           ),
         Positioned(
           left: left,
