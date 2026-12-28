@@ -15,7 +15,61 @@ import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
 
-const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili'];
+const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili', 'Haftalık plan', 'Günlük plan', 'Yapılacaklar', 'İki sütun'];
+
+// Plan sablonlari (8-11): cizgiler (x1, y1, x2, y2, koyu) ve yazilar. PDF ve onizleme ayni veriyi cizer.
+// Yazilar PDF standart fontunda bulunan harflerle secildi.
+(List<(double, double, double, double, bool)>, List<(String, double, double)>) planParts(int kind, double w, double h) {
+  final l = <(double, double, double, double, bool)>[];
+  final t = <(String, double, double)>[];
+  void line(double x1, double y1, double x2, double y2, [bool dark = false]) => l.add((x1, y1, x2, y2, dark));
+  if (kind == 8) {
+    const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz', 'Not'];
+    t.add(('Hafta:', 24, 30));
+    final rh = (h - 76) / days.length;
+    for (var i = 0; i < days.length; i++) {
+      final y = 52 + i * rh;
+      line(24, y, w - 24, y, true);
+      t.add((days[i], 28, y + 6));
+      for (var v = y + 24; v < y + rh - 6; v += 22) {
+        line(62, v, w - 24, v);
+      }
+    }
+    line(24, h - 24, w - 24, h - 24, true);
+  } else if (kind == 9) {
+    t.add(('Tarih:', 24, 30));
+    final sx = w * 0.62;
+    t.add(('Notlar', sx + 10, 56));
+    line(24, 50, w - 24, 50, true);
+    line(sx, 50, sx, h - 24, true);
+    final rh = (h - 84) / 16;
+    for (var i = 0; i <= 16; i++) {
+      final y = 60 + i * rh;
+      line(24, y, sx - 10, y);
+      if (i < 16) t.add(('${(7 + i).toString().padLeft(2, '0')}:00', 26, y + 3));
+    }
+    for (var v = 92.0; v < h - 24; v += 24) {
+      line(sx + 10, v, w - 24, v);
+    }
+  } else if (kind == 10) {
+    t.add(('Tarih:', 24, 30));
+    line(24, 50, w - 24, 50, true);
+    for (var y = 66.0; y < h - 36; y += 28) {
+      line(30, y, 42, y, true);
+      line(42, y, 42, y + 12, true);
+      line(42, y + 12, 30, y + 12, true);
+      line(30, y + 12, 30, y, true);
+      line(52, y + 14, w - 24, y + 14);
+    }
+  } else if (kind == 11) {
+    line(w / 2, 36, w / 2, h - 24, true);
+    for (var y = 60.0; y < h - 20; y += 24) {
+      line(24, y, w / 2 - 12, y);
+      line(w / 2 + 12, y, w - 24, y);
+    }
+  }
+  return (l, t);
+}
 
 // Defter kagidi bilgisi: (kagit, renk, ilk sayfa kapak mi). Defter degilse null.
 (int, int, bool)? paperOfDoc(sf.PdfDocument doc) {
@@ -758,7 +812,17 @@ class _PaperPreview extends CustomPainter {
           ln(pw - 26, y, pw - 26, y + 32, sp, 0.7);
         }
       default:
-        break;
+        final parts = planParts(kind, pw, ph);
+        for (final e in parts.$1) {
+          ln(e.$1, e.$2, e.$3, e.$4, e.$5 ? dark : light, e.$5 ? 0.9 : 0.5);
+        }
+        for (final e in parts.$2) {
+          final tp = TextPainter(
+            text: TextSpan(text: e.$1, style: const TextStyle(color: dark, fontSize: 10)),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(canvas, Offset(e.$2, e.$3));
+        }
     }
     canvas.restore();
   }
@@ -843,6 +907,16 @@ void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = t
         page.graphics.drawLine(sp, Offset(w - 26, y), Offset(w - 26, y + 32));
       }
     default:
-      break;
+      final parts = planParts(kind, w, h);
+      for (final e in parts.$1) {
+        page.graphics.drawLine(e.$5 ? dark : pen, Offset(e.$1, e.$2), Offset(e.$3, e.$4));
+      }
+      if (parts.$2.isNotEmpty) {
+        final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 10);
+        final brush = sf.PdfSolidBrush(sf.PdfColor(120, 135, 160));
+        for (final e in parts.$2) {
+          page.graphics.drawString(e.$1, font, brush: brush, bounds: Rect.fromLTWH(e.$2, e.$3, 90, 14));
+        }
+      }
   }
 }
