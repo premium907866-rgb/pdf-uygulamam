@@ -1461,6 +1461,47 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   Timer? _saveT;
 
+  bool _downAtEnd = false;
+  bool _pulling = false;
+  int _nbRev = -1;
+  bool _nbFlag = false;
+
+  // Gorunum belgenin sonunda mi (yatayda son sayfanin sag kenarinda mi)?
+  bool _atEnd() {
+    if (!_controller.isReady) return false;
+    final z = _controller.value.getMaxScaleOnAxis();
+    if (z <= 0) return false;
+    if (_paged) {
+      final maxX = _controller.documentSize.width - _controller.viewSize.width / z;
+      return _page.value == _total.value && -_controller.value.storage[12] / z >= maxX - 4;
+    }
+    return -_controller.value.storage[13] / z >= _fsMax() - 4;
+  }
+
+  Future<void> _pullAdd() async {
+    if (_pulling || _busy || _locked) return;
+    _pulling = true;
+    try {
+      if (_nbRev != _rev) {
+        var nb = false;
+        try {
+          if (await widget.file.length() <= kEditMaxBytes) {
+            nb = await paperInfo(await widget.file.readAsBytes()) != null;
+          }
+        } catch (_) {}
+        _nbFlag = nb;
+        _nbRev = _rev;
+      }
+      if (_nbFlag && mounted) {
+        HapticFeedback.mediumImpact();
+        _page.value = _total.value;
+        await _quickAddPage();
+      }
+    } finally {
+      _pulling = false;
+    }
+  }
+
   // Gorunumun ustten kayabilecegi en buyuk mesafe (belge koordinatinda).
   double _fsMax() {
     if (!_controller.isReady) return 0;
@@ -4713,6 +4754,18 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             MaterialPageRoute(builder: (_) => ImagePlaceScreen(bytes: base, pageIndex: pIdx, signature: sig)),
           );
           if (outS != null) await _applyBytes(outS, 'İmza eklendi.');
+        case 'dup':
+          final outD = await PageAdd.duplicate(base, pIdx);
+          final nbD = await _inkBaseEdit((b) => PageAdd.duplicate(b, pIdx));
+          for (final q in _postits.notes) {
+            if (q.page > pIdx + 1) q.page++;
+          }
+          _postits.changed();
+          final inkD = _shiftInk(pIdx + 2, 1);
+          final srcInk = _items[pIdx + 1];
+          if (srcInk != null) inkD[pIdx + 2] = List.of(srcInk);
+          _page.value = pIdx + 2;
+          await _applyBytes(outD, 'Sayfa çoğaltıldı.', base: nbD, ink: inkD);
         case 'rotate':
           final out2 = await ProViewerOps.rotatePage(base, pIdx, null);
           await _applyBytes(out2, 'Sayfa döndürüldü.');
@@ -4982,7 +5035,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('notes', 'Vurgu ve Notlar', Icons.chat_bubble_outline_rounded),
     ];
     const groups = <(String, IconData, Color, List<String>)>[
-      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'tpl', 'split', 'clearpage', 'delete']),
+      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'split', 'clearpage', 'delete']),
       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
       ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['sign', 'form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
@@ -5459,6 +5512,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         ('imgplace', Icons.add_photo_alternate_outlined, 'Resim Ekle / Değiştir', () => _menu('imgplace')),
         ('rotate', Icons.rotate_right_rounded, 'Bu Sayfayı Döndür', () => _menu('rotate')),
         ('addpage', Icons.note_add_outlined, 'Sayfa Ekle', () => _menu('addpage')),
+        ('dup', Icons.copy_all_rounded, 'Bu Sayfayı Çoğalt', () => _menu('dup')),
         ('tpl', Icons.grid_on_rounded, 'Şablonu Uygula', () => _menu('tpl')),
         ('exporthl', Icons.format_quote_rounded, 'Vurguları dışa aktar (.md)', _exportHighlights),
         ('delete', Icons.delete_outline_rounded, 'Bu Sayfayı Sil', () => _menu('delete')),
@@ -6438,6 +6492,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     _tapMax = _pointers;
                   }
                   _down = _pointers == 1 ? e.position : null;
+                  _downAtEnd = _pointers == 1 && _atEnd();
                   _downMs = e.timeStamp.inMilliseconds;
                 },
                 onPointerUp: (e) {
@@ -6461,6 +6516,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       (e.position - d).distance < 12 &&
                       e.timeStamp.inMilliseconds - _downMs < 250) {
                     _onTapUp(e.localPosition);
+                  }
+                  if (d != null &&
+                      _downAtEnd &&
+                      _pointers == 0 &&
+                      !_ro &&
+                      !_searchOpen &&
+                      !PostItHub.busy &&
+                      _imgs.items.isEmpty &&
+                      (!_drawing || (_stylusOnly && e.kind == PointerDeviceKind.touch))) {
+                    final dx = e.position.dx - d.dx;
+                    final dy = e.position.dy - d.dy;
+                    final pulled = _paged ? (dx < -120 && -dx > dy.abs() * 2) : (dy < -140 && -dy > dx.abs() * 2);
+                    if (pulled) _pullAdd();
                   }
                   _down = null;
                 },

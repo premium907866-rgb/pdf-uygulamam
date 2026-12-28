@@ -140,6 +140,25 @@ class PageAdd {
     );
   }
 
+  // Sayfayi icerigiyle hemen arkasina kopyalar.
+  static Future<Uint8List> duplicate(Uint8List bytes, int idx) {
+    return Isolate.run(() async {
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        final i = idx.clamp(0, doc.pages.count - 1).toInt();
+        final src = doc.pages[i];
+        final size = src.size;
+        final rotation = src.rotation;
+        final t = src.createTemplate();
+        final page = doc.pages.insert(i + 1, size, sf.PdfMargins()..all = 0, rotation);
+        page.graphics.drawPdfTemplate(t, Offset.zero);
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+  }
+
   // Defterde eski cizgiler kapatilip yeni kagit cizilir (kapak haric).
   // Diger PDF'lerde icerik korunur, cizgiler ustune eklenir.
   static Future<Uint8List> applyTemplate(Uint8List bytes, int idx, bool all, int kind) {
