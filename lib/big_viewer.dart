@@ -6,7 +6,7 @@ import 'pdf_to_images.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'page_add.dart';
-import 'paper_tool.dart' show paperInsert, paperInfo;
+import 'paper_tool.dart' show paperInsert, paperInfo, askCover, redrawCover;
 import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
@@ -1221,6 +1221,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _tape = false;
   bool _strike = false;
   bool _lift = false; // cerceveyle resim alma
+  bool _space = false; // bosluk ekleme
   bool _stylusOnly = false;
   int _smoothPasses = 2;
   _Tool? _tmpTool;
@@ -1898,6 +1899,71 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _scheduleDraft();
   }
 
+  // Cizginin altinda kalan cizim ve yazilari asagi (ya da yukari) kaydirir.
+  void _insertSpace(int pn, double from, double amount) {
+    if (amount.abs() < 0.01) return;
+    double? top(_Item it) {
+      if (it is _BStroke && it.pts.isNotEmpty) return it.pts.map((p) => p.dy).reduce(math.min);
+      if (it is _BText && !it.cover) return it.rect.top;
+      return null;
+    }
+
+    double bottom(_Item it) => it is _BStroke ? it.pts.map((p) => p.dy).reduce(math.max) : (it as _BText).rect.bottom;
+    final list = _items[pn] ?? <_Item>[];
+    final move = <_Item>{
+      for (final it in list)
+        if ((top(it) ?? -1) >= from) it,
+    };
+    if (move.isEmpty) {
+      _snack('Bu çizginin altında taşınacak çizim ya da yazı yok.');
+      return;
+    }
+    var dy = amount;
+    if (dy > 0) {
+      dy = math.min(dy, math.max(0.0, 1 - move.map(bottom).reduce(math.max)));
+    } else {
+      dy = math.max(dy, -move.map((it) => top(it)!).reduce(math.min));
+    }
+    if (dy.abs() < 0.002) {
+      _snack('Sayfada yer kalmadı.');
+      return;
+    }
+    final d = Offset(0, dy);
+    _pushHist();
+    setState(() {
+      _items[pn] = [
+        for (final it in list)
+          if (!move.contains(it))
+            it
+          else if (it is _BStroke)
+            (_BStroke([for (final p in it.pts) p + d], it.color, it.widthFrac, it.kind)
+              ..pen = it.pen
+              ..opt = it.opt
+              ..sh = it.sh
+              ..fill = it.fill
+              ..rev = it.rev)
+          else if (it is _BText)
+            (_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..like(it)),
+      ];
+      _ver++;
+    });
+    _tick.value++;
+  }
+
+  Future<void> _changeCover() async {
+    final bytes = await _readEditable();
+    if (bytes == null) return;
+    final info = await paperInfo(bytes);
+    if (!mounted) return;
+    if (info == null || !info.$3) {
+      _snack('Bu belgede defter kapağı yok.');
+      return;
+    }
+    final c = await askCover(context);
+    if (c == null || !mounted) return;
+    await _saveInk(baseOp: (b) => redrawCover(b, c.$1, c.$2), done: 'Kapak değiştirildi.');
+  }
+
   Map<int, List<_Item>>? _ePre;
 
   void _eraseCommit() {
@@ -2072,6 +2138,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _tape = false;
     _strike = false;
     _lift = false;
+    _space = false;
     _shape = 0;
     setState(() {
       _tool = t;
@@ -3040,7 +3107,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case _Tool.fix:
       case _Tool.redact:
         final st = _liveStart;
-        if (st != null) _liveRect = Rect.fromPoints(st, n);
+        if (st != null) {
+          _liveRect = _space && _tool == _Tool.fix
+              ? Rect.fromLTRB(0, math.min(st.dy, n.dy), 1, math.max(st.dy, n.dy))
+              : Rect.fromPoints(st, n);
+        }
       case _Tool.eraser:
         _eRing = e.localPosition;
         _eRingR = _eraseR[_sizeIdx] * _eraseMul * size.width;
@@ -3404,10 +3475,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         }
       case _Tool.fix:
         final r = _liveRect;
+        final sy = _liveStart?.dy;
         _liveRect = null;
         _liveStart = null;
         _tick.value++;
-        if (r != null) await (_lift ? _liftImage(pn, r) : _placeFix(pn, r));
+        if (r != null && _space) {
+          if (sy != null) _insertSpace(pn, sy, sy <= r.center.dy ? r.height : -r.height);
+        } else if (r != null) {
+          await (_lift ? _liftImage(pn, r) : _placeFix(pn, r));
+        }
       case _Tool.redact:
         final rrd = _liveRect;
         _liveRect = null;
@@ -4714,6 +4790,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       await _saveInk();
       if (!mounted || _dirty) return;
     }
+    if (v == 'cover') {
+      await _changeCover();
+      return;
+    }
     if (v == 'tpl') {
       await _applyTpl();
       return;
@@ -5035,7 +5115,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('notes', 'Vurgu ve Notlar', Icons.chat_bubble_outline_rounded),
     ];
     const groups = <(String, IconData, Color, List<String>)>[
-      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'split', 'clearpage', 'delete']),
+      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'cover', 'split', 'clearpage', 'delete']),
       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
       ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['sign', 'form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
@@ -5500,6 +5580,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           _snack('Resmin etrafına çerçeve çiz.');
         }),
         ('redact', Icons.visibility_off_outlined, 'Karartma', () => _setTool(_Tool.redact)),
+        ('space', Icons.expand_rounded, 'Boşluk Ekle', () {
+          _setTool(_Tool.fix);
+          setState(() => _space = true);
+          _snack('Yer açmak istediğin yerden aşağı sürükle.');
+        }),
+        ('cover', Icons.book_outlined, 'Kapağı Değiştir', () => _menu('cover')),
         ('search', Icons.search, 'PDF içinde ara', _openSearch),
         ('jump', Icons.looks_one_outlined, 'Sayfaya Git', () => _menu('jump')),
         ('clip', Icons.content_cut, 'Parça Kes (deftere ekle)', () => _menu('clip')),

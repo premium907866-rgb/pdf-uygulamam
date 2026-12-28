@@ -96,6 +96,156 @@ Future<Uint8List?> customPaper(Uint8List pdf) async {
   return (l, t);
 }
 
+const coverColors = [
+  [183, 28, 28],
+  [21, 101, 192],
+  [46, 125, 50],
+  [69, 39, 160],
+  [38, 50, 56],
+  [239, 108, 0],
+  [173, 20, 87],
+  [0, 105, 92],
+  [211, 47, 47],
+  [233, 30, 99],
+  [156, 39, 176],
+  [103, 58, 183],
+  [48, 63, 159],
+  [2, 136, 209],
+  [0, 151, 167],
+  [0, 137, 123],
+  [85, 139, 47],
+  [175, 180, 43],
+  [249, 168, 37],
+  [255, 143, 0],
+  [216, 67, 21],
+  [93, 64, 55],
+  [84, 110, 122],
+  [33, 33, 33],
+  [26, 35, 126],
+  [136, 14, 79],
+  [27, 94, 32],
+  [141, 110, 99],
+];
+
+String _foldTr(String s) => s
+    .replaceAll('ç', 'c')
+    .replaceAll('Ç', 'C')
+    .replaceAll('ı', 'i')
+    .replaceAll('İ', 'I')
+    .replaceAll('ş', 's')
+    .replaceAll('Ş', 'S')
+    .replaceAll('ğ', 'g')
+    .replaceAll('Ğ', 'G')
+    .replaceAll('ö', 'o')
+    .replaceAll('Ö', 'O')
+    .replaceAll('ü', 'u')
+    .replaceAll('Ü', 'U');
+
+void drawCoverOn(sf.PdfPage page, List<int> c, String name, String date) {
+  final w = page.size.width;
+  final h = page.size.height;
+  page.graphics.drawRectangle(
+    brush: sf.PdfSolidBrush(sf.PdfColor(c[0], c[1], c[2])),
+    bounds: Rect.fromLTWH(0, 0, w, h),
+  );
+  page.graphics.drawRectangle(
+    brush: sf.PdfSolidBrush(sf.PdfColor((c[0] * 0.7).round(), (c[1] * 0.7).round(), (c[2] * 0.7).round())),
+    bounds: Rect.fromLTWH(0, 0, w * 0.07, h),
+  );
+  final lx = w * 0.18;
+  final lw = w * 0.68;
+  final ly = h * 0.30;
+  final lh = h * 0.16;
+  page.graphics.drawRectangle(
+    brush: sf.PdfSolidBrush(sf.PdfColor(255, 255, 255)),
+    bounds: Rect.fromLTWH(lx, ly, lw, lh),
+  );
+  page.graphics.drawRectangle(
+    pen: sf.PdfPen(sf.PdfColor(c[0], c[1], c[2]), width: 1.5),
+    bounds: Rect.fromLTWH(lx + 6, ly + 6, lw - 12, lh - 12),
+  );
+  final title = _foldTr(name.trim().isEmpty ? 'Defter' : name.trim());
+  page.graphics.drawString(
+    title,
+    sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 28, style: sf.PdfFontStyle.bold),
+    brush: sf.PdfSolidBrush(sf.PdfColor(30, 30, 40)),
+    bounds: Rect.fromLTWH(lx + 10, ly + 8, lw - 20, lh - 16),
+    format: sf.PdfStringFormat(
+      alignment: sf.PdfTextAlignment.center,
+      lineAlignment: sf.PdfVerticalAlignment.middle,
+    ),
+  );
+  page.graphics.drawString(
+    date,
+    sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 12),
+    brush: sf.PdfSolidBrush(sf.PdfColor(255, 255, 255)),
+    bounds: Rect.fromLTWH(0, h * 0.88, w, 24),
+    format: sf.PdfStringFormat(alignment: sf.PdfTextAlignment.center),
+  );
+}
+
+// Kapak sayfasini yeniden cizer; eski tarih korunur.
+Future<Uint8List> redrawCover(Uint8List bytes, int color, String title) {
+  return Isolate.run(() async {
+    final doc = sf.PdfDocument(inputBytes: bytes);
+    try {
+      final old = sf.PdfTextExtractor(doc).extractText(startPageIndex: 0, endPageIndex: 0);
+      final m = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}').allMatches(old);
+      final now = DateTime.now();
+      final date = m.isEmpty ? '${now.day}.${now.month}.${now.year}' : m.last.group(0)!;
+      drawCoverOn(doc.pages[0], coverColors[color], title, date);
+      return Uint8List.fromList(await doc.save());
+    } finally {
+      doc.dispose();
+    }
+  });
+}
+
+Future<(int, String)?> askCover(BuildContext context) async {
+  final name = TextEditingController(text: 'Defterim');
+  var color = 0;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        title: const Text('Kapağı değiştir'),
+        content: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: name, decoration: const InputDecoration(labelText: 'Defter adı')),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (var i = 0; i < coverColors.length; i++)
+                      GestureDetector(
+                        onTap: () => set(() => color = i),
+                        child: CircleAvatar(
+                          radius: 17,
+                          backgroundColor: Color.fromARGB(255, coverColors[i][0], coverColors[i][1], coverColors[i][2]),
+                          child: color == i ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Uygula')),
+        ],
+      ),
+    ),
+  );
+  return ok == true ? (color, name.text) : null;
+}
+
 // Defter kagidi bilgisi: (kagit, renk, ilk sayfa kapak mi). Defter degilse null.
 (int, int, bool)? paperOfDoc(sf.PdfDocument doc) {
   final m = RegExp(r'^pm-paper:(\d+),(\d+)(?:,(\d))?').firstMatch(doc.documentInformation.subject);
@@ -261,95 +411,11 @@ class _PaperScreenState extends State<_PaperScreen> {
     [250, 244, 227],
     [255, 249, 196],
   ];
-  static const _covers = [
-    [183, 28, 28],
-    [21, 101, 192],
-    [46, 125, 50],
-    [69, 39, 160],
-    [38, 50, 56],
-    [239, 108, 0],
-    [173, 20, 87],
-    [0, 105, 92],
-    [211, 47, 47],
-    [233, 30, 99],
-    [156, 39, 176],
-    [103, 58, 183],
-    [48, 63, 159],
-    [2, 136, 209],
-    [0, 151, 167],
-    [0, 137, 123],
-    [85, 139, 47],
-    [175, 180, 43],
-    [249, 168, 37],
-    [255, 143, 0],
-    [216, 67, 21],
-    [93, 64, 55],
-    [84, 110, 122],
-    [33, 33, 33],
-    [26, 35, 126],
-    [136, 14, 79],
-    [27, 94, 32],
-    [141, 110, 99],
-  ];
-
-  static String _fold(String s) => s
-      .replaceAll('ç', 'c')
-      .replaceAll('Ç', 'C')
-      .replaceAll('ı', 'i')
-      .replaceAll('İ', 'I')
-      .replaceAll('ş', 's')
-      .replaceAll('Ş', 'S')
-      .replaceAll('ğ', 'g')
-      .replaceAll('Ğ', 'G')
-      .replaceAll('ö', 'o')
-      .replaceAll('Ö', 'O')
-      .replaceAll('ü', 'u')
-      .replaceAll('Ü', 'U');
+  static const _covers = coverColors;
 
   void _drawCover(sf.PdfDocument doc) {
-    final page = doc.pages.add();
-    final w = page.getClientSize().width;
-    final h = page.getClientSize().height;
-    final c = _covers[_coverColor];
-    page.graphics.drawRectangle(
-      brush: sf.PdfSolidBrush(sf.PdfColor(c[0], c[1], c[2])),
-      bounds: Rect.fromLTWH(0, 0, w, h),
-    );
-    page.graphics.drawRectangle(
-      brush: sf.PdfSolidBrush(sf.PdfColor((c[0] * 0.7).round(), (c[1] * 0.7).round(), (c[2] * 0.7).round())),
-      bounds: Rect.fromLTWH(0, 0, w * 0.07, h),
-    );
-    final lx = w * 0.18;
-    final lw = w * 0.68;
-    final ly = h * 0.30;
-    final lh = h * 0.16;
-    page.graphics.drawRectangle(
-      brush: sf.PdfSolidBrush(sf.PdfColor(255, 255, 255)),
-      bounds: Rect.fromLTWH(lx, ly, lw, lh),
-    );
-    page.graphics.drawRectangle(
-      pen: sf.PdfPen(sf.PdfColor(c[0], c[1], c[2]), width: 1.5),
-      bounds: Rect.fromLTWH(lx + 6, ly + 6, lw - 12, lh - 12),
-    );
-    final title = _fold(_coverTitle.text.trim().isEmpty ? 'Defter' : _coverTitle.text.trim());
-    page.graphics.drawString(
-      title,
-      sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 28, style: sf.PdfFontStyle.bold),
-      brush: sf.PdfSolidBrush(sf.PdfColor(30, 30, 40)),
-      bounds: Rect.fromLTWH(lx + 10, ly + 8, lw - 20, lh - 16),
-      format: sf.PdfStringFormat(
-        alignment: sf.PdfTextAlignment.center,
-        lineAlignment: sf.PdfVerticalAlignment.middle,
-      ),
-    );
     final now = DateTime.now();
-    page.graphics.drawString(
-      '${now.day}.${now.month}.${now.year}',
-      sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 12),
-      brush: sf.PdfSolidBrush(sf.PdfColor(255, 255, 255)),
-      bounds: Rect.fromLTWH(0, h * 0.88, w, 24),
-      format: sf.PdfStringFormat(alignment: sf.PdfTextAlignment.center),
-    );
+    drawCoverOn(doc.pages.add(), _covers[_coverColor], _coverTitle.text, '${now.day}.${now.month}.${now.year}');
   }
 
   Future<void> _make() async {

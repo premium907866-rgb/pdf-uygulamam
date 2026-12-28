@@ -12,7 +12,7 @@ typedef PenAct = (String, IconData, String, VoidCallback);
 const Set<String> _hidden = {
   'studio', 'dup', 'imgplace', 'sign', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
   'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
-  'tpl', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
+  'tpl', 'cover', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
   'kaydir', 'postit', 'laser', 'tape',
   'exporthl', 'snaphl', 'hideink', 'inklock', 'thumbs',
 };
@@ -20,7 +20,7 @@ const Set<String> _hidden = {
 // Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
 const List<String> _pref = [
   'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'strike', 'tape', 'erasemode',
-  'fixtext', 'liftimg', 'search', 'jump', 'clip', 'marks', 'notes', 'form', 'crop',
+  'fixtext', 'liftimg', 'space', 'search', 'jump', 'clip', 'marks', 'notes', 'form', 'crop',
   'rotate', 'delete', 'compress', 'word', 'print', 'saveas', 'share', 'sticker',
   'postitburn', 'kaydir',
 ];
