@@ -19,6 +19,8 @@ class InlineText {
   final double initialFs;
   final Color initialColor;
   Color bg; // altini kapatan zemin rengi
+  double lh; // satir araligi (yazi boyutunun kati)
+  Offset shift; // yazinin kapatilan yere gore kaymasi (sayfaya oran)
   final String initialFont;
   final TextEditingController ctrl;
   final FocusNode focus = FocusNode();
@@ -34,6 +36,8 @@ class InlineText {
     this.initial = '',
     this.original,
     this.bg = const Color(0xFFFFFFFF),
+    this.lh = 1.15,
+    this.shift = Offset.zero,
   })  : initialFs = fs,
         initialColor = color,
         initialFont = font,
@@ -59,14 +63,14 @@ class InlineText {
   TextStyle style() => TextStyle(
         color: color,
         fontSize: fs * page.height,
-        height: 1.15,
+        height: lh,
         fontFamily: family == 1 ? 'serif' : (family == 2 ? 'monospace' : null),
         fontWeight: bold ? FontWeight.bold : FontWeight.normal,
         fontStyle: italic ? FontStyle.italic : FontStyle.normal,
       );
 
   double get maxWidth => cover
-      ? math.max(10.0, page.width * (1 - rect.left))
+      ? math.max(10.0, page.width * (1 - rect.left - shift.dx))
       : math.max(10.0, page.width * rect.width);
 
   // Yazinin kapladigi yukseklik (sayfaya oran).
@@ -109,7 +113,7 @@ class InlineTextLayer extends StatelessWidget {
 
   // Yazi klavyenin altinda kalacaksa sayfa bu kadar yukari alinir.
   static double liftFor(InlineText e, Size area, double keyboard) {
-    final bottom = e.page.top + (e.rect.top + math.max(e.rect.height, e.textHeight(e.ctrl.text))) * e.page.height;
+    final bottom = e.page.top + (e.rect.top + e.shift.dy + math.max(e.rect.height, e.textHeight(e.ctrl.text))) * e.page.height;
     return math.max(0.0, bottom + 12 - (area.height - keyboard - _kBarH));
   }
 
@@ -272,8 +276,8 @@ class InlineTextLayer extends StatelessWidget {
             child: IgnorePointer(child: ColoredBox(color: ed.bg)),
           ),
         Positioned(
-          left: left,
-          top: top,
+          left: left + ed.shift.dx * p.width,
+          top: top + ed.shift.dy * p.height,
           // Imlec payi: satir kirilimi kaydedilen yaziyla ayni kalsin.
           width: w + 3,
           child: Container(
@@ -304,6 +308,18 @@ class InlineTextLayer extends StatelessWidget {
             ),
           ),
         ),
+        if (ed.cover)
+          Positioned(
+            left: left + ed.shift.dx * p.width - 18,
+            top: top + ed.shift.dy * p.height - 38,
+            // Duzeltilen yazi tasinir; eski yerin kapatmasi yerinde kalir.
+            child: _handle(Icons.open_with, (d) {
+              final x = (ed.rect.left + ed.shift.dx + d.dx / p.width).clamp(0.0, 0.95).toDouble();
+              final y = (ed.rect.top + ed.shift.dy + d.dy / p.height).clamp(0.0, 0.97).toDouble();
+              ed.shift = Offset(x - ed.rect.left, y - ed.rect.top);
+              onChanged();
+            }),
+          ),
         if (!ed.cover) ...[
           Positioned(
             left: left - 18,

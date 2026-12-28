@@ -79,6 +79,14 @@ class _BText extends _Item {
   final bool cover; // altini beyazla kapat (yazi duzeltme)
   final String font; // PDF'ten algilanan font adi ('' = bilinmiyor)
   Color bg = const Color(0xFFFFFFFF); // kapatma zemini
+  double lh = 1.15; // satir araligi
+  Offset shift = Offset.zero; // yazinin kapatilan yere gore kaymasi
+
+  void like(_BText o) {
+    bg = o.bg;
+    lh = o.lh;
+    shift = o.shift;
+  }
   _BText(this.rect, this.text, this.color, this.fs, this.cover,
       [this.font = '']);
 }
@@ -110,6 +118,8 @@ Map<String, dynamic>? _inkJson(_Item it) {
       'v': it.cover,
       'f': it.font,
       if (it.bg.toARGB32() != 0xFFFFFFFF) 'bg': it.bg.toARGB32(),
+      if (it.lh != 1.15) 'lh': it.lh,
+      if (it.shift != Offset.zero) 'mv': [it.shift.dx, it.shift.dy],
     };
   }
   return null;
@@ -135,7 +145,10 @@ _Item? _inkFromJson(dynamic j) {
         (j['s'] as num).toDouble(),
         j['v'] == true,
         (j['f'] as String?) ?? '',
-      )..bg = Color((j['bg'] as num?)?.toInt() ?? 0xFFFFFFFF);
+      )
+        ..bg = Color((j['bg'] as num?)?.toInt() ?? 0xFFFFFFFF)
+        ..lh = (j['lh'] as num?)?.toDouble() ?? 1.15
+        ..shift = (j['mv'] is List) ? Offset((j['mv'][0] as num).toDouble(), (j['mv'][1] as num).toDouble()) : Offset.zero;
     }
   } catch (_) {}
   return null;
@@ -479,7 +492,7 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
       style: TextStyle(
         color: t.color,
         fontSize: t.fs * size.height,
-        height: 1.15,
+        height: t.lh,
         fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
         fontWeight: _isBold(t.font) ? FontWeight.bold : FontWeight.normal,
         fontStyle: _isItalic(t.font) ? FontStyle.italic : FontStyle.normal,
@@ -488,10 +501,10 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
     textDirection: TextDirection.ltr,
   )..layout(
       maxWidth: t.cover
-          ? math.max(10.0, size.width - r.left)
+          ? math.max(10.0, size.width - r.left - t.shift.dx * size.width)
           : math.max(10.0, r.width),
     );
-  tp.paint(canvas, r.topLeft);
+  tp.paint(canvas, r.topLeft + Offset(t.shift.dx * size.width, t.shift.dy * size.height));
 }
 
 class _AuxPaint {
@@ -758,6 +771,7 @@ class _TxtJob {
   _TxtJob(this.page, this.l, this.t, this.r, this.b, this.text, this.argb,
       this.fs, this.cover, this.font, this.png, this.w, this.h);
   int bg = 0xFFFFFFFF;
+  double lh = 1.15, ox = 0, oy = 0;
 }
 
 // Karartilmis sayfa gorseli (siyah alanlar icine islenmis, metin geri okunamaz).
@@ -949,29 +963,41 @@ Future<Uint8List> _burn(
           }
           final size = t.fs * ph;
           final png = t.png;
+          final at = Offset(rect.left + t.ox * pw, rect.top + t.oy * ph);
           if (png != null) {
             g.drawImage(
               sf.PdfBitmap(png),
-              Rect.fromLTWH(rect.left, rect.top, t.w, t.h),
+              Rect.fromLTWH(at.dx, at.dy, t.w, t.h),
             );
             g.restore(st);
             continue;
           }
           final argb = t.argb;
-          g.drawString(
-            _latin(t.text),
-            _pickFont(t.font, size),
-            brush: sf.PdfSolidBrush(
-              sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255),
-            ),
-            bounds: Rect.fromLTWH(
-              rect.left,
-              rect.top,
-              // Ekrandaki gibi: kapatmayan yazi kendi kutu genisliginde sarilir.
-              t.cover ? math.max(20.0, pw - rect.left) : math.max(20.0, rect.width + size * 0.5),
-              t.cover ? math.max(rect.height, size * 1.3) : math.max(size * 1.3, ph - rect.top),
-            ),
-          );
+          final font = _pickFont(t.font, size);
+          final brush = sf.PdfSolidBrush(sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255));
+          // Ekrandaki gibi: kapatmayan yazi kendi kutu genisliginde sarilir.
+          final wide = t.cover ? math.max(20.0, pw - at.dx) : math.max(20.0, rect.width + size * 0.5);
+          if (t.cover && t.text.contains('\n')) {
+            // Paragraf: her satir asil satir araligiyla yazilir.
+            var y = at.dy;
+            for (final line in _latin(t.text).split('\n')) {
+              final n = math.max(1, (font.measureString(line).width / wide).ceil());
+              g.drawString(line, font, brush: brush, bounds: Rect.fromLTWH(at.dx, y, wide, size * t.lh * n + size * 0.3));
+              y += size * t.lh * n;
+            }
+          } else {
+            g.drawString(
+              _latin(t.text),
+              font,
+              brush: brush,
+              bounds: Rect.fromLTWH(
+                at.dx,
+                at.dy,
+                wide,
+                t.cover ? math.max(rect.height, size * 1.3) : math.max(size * 1.3, ph - rect.top),
+              ),
+            );
+          }
           g.restore(st);
         }
         return Uint8List.fromList(await doc.save());
@@ -2354,7 +2380,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         repl = _BStroke(it.pts.map(f).toList(), it.color, it.widthFrac * wScale, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
       } else if (it is _BText) {
         final r = Rect.fromCenter(center: f(it.rect.center), width: it.rect.width * wScale, height: it.rect.height * wScale);
-        repl = _BText(r, it.text, it.color, it.fs * fsScale, it.cover, it.font)..bg = it.bg;
+        repl = _BText(r, it.text, it.color, it.fs * fsScale, it.cover, it.font)
+          ..like(it)
+          ..shift = it.shift * wScale;
       }
       if (repl != null) {
         list[i] = repl;
@@ -2396,7 +2424,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (it is _BStroke) {
         add.add(_BStroke(it.pts.map((p) => p + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
       } else if (it is _BText) {
-        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..bg = it.bg);
+        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..like(it));
       }
     }
     list.addAll(add);
@@ -2419,7 +2447,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (it is _BStroke) {
         r = _BStroke(it.pts, c, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
       } else if (it is _BText) {
-        r = _BText(it.rect, it.text, c, it.fs, it.cover, it.font)..bg = it.bg;
+        r = _BText(it.rect, it.text, c, it.fs, it.cover, it.font)..like(it);
       }
       if (r != null) {
         list[i] = r;
@@ -3206,6 +3234,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       initial: t.text,
       original: t,
       bg: t.bg,
+      lh: t.lh,
+      shift: t.shift,
     );
     // Duzenlerken eski yazi gizlenir; bitince yerine yenisi konur.
     _hidden = (list.indexOf(t), t);
@@ -3233,10 +3263,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final text = e.ctrl.text.trim();
     final h = e.cover ? e.rect.height : math.max(e.textHeight(text), e.fs * 1.15);
     final rect = Rect.fromLTWH(e.rect.left, e.rect.top, e.rect.width, h);
-    final next = _BText(rect, text, e.color, e.fs, e.cover, e.font)..bg = e.bg;
+    final next = _BText(rect, text, e.color, e.fs, e.cover, e.font)
+      ..bg = e.bg
+      ..lh = e.lh
+      ..shift = e.shift;
     if (old != null) {
       final o = old.$2;
-      final same = o.text == text && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width;
+      final same = o.text == text && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width && o.shift == e.shift;
       if (delete || text.isEmpty) {
         _pushHist();
         list.removeAt(at);
@@ -3246,7 +3279,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
     } else if (!delete && text.isNotEmpty) {
       // Duzeltme aracinda hicbir sey degismediyse bir sey eklenmez.
-      final untouched = e.cover && text == e.initial.trim() && e.color == e.initialColor && e.fs == e.initialFs && e.font == e.initialFont;
+      final untouched = e.cover && text == e.initial.trim() && e.color == e.initialColor && e.fs == e.initialFs && e.font == e.initialFont && e.shift == Offset.zero;
       if (!untouched) {
         _pushHist();
         list.add(next);
@@ -3385,14 +3418,32 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     String initial = '';
     String font = '';
     double fs = rr.height * 0.72;
+    double lh = 1.15;
     if (hits.isNotEmpty) {
-      // En yakin satiri sec (tek satir duzeltilir).
-      hits.sort((a, b) => ((a.t + a.b) / 2 - rr.center.dy)
-          .abs()
-          .compareTo(((b.t + b.b) / 2 - rr.center.dy).abs()));
-      final line = hits.first.line;
-      final sel = hits.where((w) => w.line == line).toList()
-        ..sort((a, b) => a.l.compareTo(b.l));
+      // Ayni yukseklikteki kelimeler bir satirdir; yukaridan asagi siralanir.
+      double mid(_Wd w) => (w.t + w.b) / 2;
+      hits.sort((a, b) => mid(a).compareTo(mid(b)));
+      final rows = <List<_Wd>>[];
+      for (final w in hits) {
+        if (rows.isNotEmpty && (mid(w) - mid(rows.last.first)).abs() < (w.b - w.t) * 0.5) {
+          rows.last.add(w);
+        } else {
+          rows.add([w]);
+        }
+      }
+      // Cerceve birden cok satirin ortasini iceriyorsa hepsi (paragraf), yoksa en yakin satir.
+      var picked = rows.where((row) => mid(row.first) > rr.top && mid(row.first) < rr.bottom).toList();
+      if (picked.length < 2) {
+        var best = rows.first;
+        for (final row in rows) {
+          if ((mid(row.first) - rr.center.dy).abs() < (mid(best.first) - rr.center.dy).abs()) best = row;
+        }
+        picked = [best];
+      }
+      for (final row in picked) {
+        row.sort((a, b) => a.l.compareTo(b.l));
+      }
+      final sel = [for (final row in picked) ...row];
       var l = sel.first.l, t = sel.first.t, rt = sel.first.r, b = sel.first.b;
       for (final w in sel) {
         l = math.min(l, w.l);
@@ -3401,9 +3452,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         b = math.max(b, w.b);
       }
       cover = Rect.fromLTRB(l - 0.001, t - 0.001, rt + 0.001, b + 0.001);
-      initial = sel.map((w) => w.text).join(' ');
+      initial = picked.map((row) => row.map((w) => w.text).join(' ')).join('\n');
       font = sel.first.font;
       if (sel.first.fs > 0) fs = sel.first.fs;
+      if (picked.length > 1 && fs > 0) {
+        final gaps = [for (var i = 1; i < picked.length; i++) mid(picked[i].first) - mid(picked[i - 1].first)]..sort();
+        lh = (gaps[gaps.length ~/ 2] / fs).clamp(0.9, 2.5).toDouble();
+      }
     }
 
     final colors = await _sampleColors(pn, cover);
@@ -3417,6 +3472,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       rect: cover,
       color: colors?.$2 ?? _toolColor[_Tool.fix]!,
       bg: colors?.$1 ?? const Color(0xFFFFFFFF),
+      lh: lh,
       fs: fs,
       cover: true,
       font: font,
@@ -3429,7 +3485,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (page == null) return;
     // Var olan yaziya dokunulduysa o duzenlenir.
     for (final it in (_items[pn] ?? const <_Item>[]).reversed) {
-      if (it is _BText && it.rect.inflate(0.008).contains(p)) {
+      if (it is _BText && (it.rect.inflate(0.008).contains(p) || it.rect.shift(it.shift).inflate(0.008).contains(p))) {
         _editExisting(pn, it);
         return;
       }
@@ -3761,8 +3817,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     Color color,
     double fsPts,
     String font,
-    double maxW,
-  ) async {
+    double maxW, [
+    double lh = 1.15,
+  ]) async {
     final fam = _famOf(font);
     final tp = TextPainter(
       text: TextSpan(
@@ -3770,7 +3827,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         style: TextStyle(
           color: color,
           fontSize: fsPts,
-          height: 1.15,
+          height: lh,
           fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
           fontWeight: _isBold(font) ? FontWeight.bold : FontWeight.normal,
           fontStyle: _isItalic(font) ? FontStyle.italic : FontStyle.normal,
@@ -3900,7 +3957,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 it.color,
                 it.fs * sz.height,
                 it.font,
-                (it.cover ? 1 - it.rect.left : it.rect.width) * sz.width,
+                (it.cover ? 1 - it.rect.left - it.shift.dx : it.rect.width) * sz.width,
+                it.lh,
               );
               if (res != null) {
                 png = res.$1;
@@ -3922,7 +3980,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               png,
               iw,
               ih,
-            )..bg = it.bg.toARGB32());
+            )
+              ..bg = it.bg.toARGB32()
+              ..lh = it.lh
+              ..ox = it.shift.dx
+              ..oy = it.shift.dy);
           }
         }
       }
@@ -5340,7 +5402,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (it is _BStroke) {
       return _BStroke(it.pts.map((q) => q + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev;
     }
-    if (it is _BText) return _BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..bg = it.bg;
+    if (it is _BText) return _BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..like(it);
     return it;
   }
 
@@ -5691,7 +5753,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (it is _BStroke) {
         add.add(_BStroke(it.pts.map((q) => q + d).toList(), it.color, it.widthFrac, it.kind)..pen = it.pen..opt = it.opt..sh = it.sh..fill = it.fill..rev = it.rev);
       } else if (it is _BText) {
-        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..bg = it.bg);
+        add.add(_BText(it.rect.shift(d), it.text, it.color, it.fs, it.cover, it.font)..like(it));
       }
     }
     list.addAll(add);
