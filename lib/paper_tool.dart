@@ -15,6 +15,50 @@ import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
 
+const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili'];
+
+// Defter kagidi bilgisi: (kagit, renk, ilk sayfa kapak mi). Defter degilse null.
+(int, int, bool)? paperOfDoc(sf.PdfDocument doc) {
+  final m = RegExp(r'^pm-paper:(\d+),(\d+)(?:,(\d))?').firstMatch(doc.documentInformation.subject);
+  if (m == null || doc.pages.count == 0) return null;
+  var cover = m.group(3) == '1';
+  if (m.group(3) == null) {
+    // Eski defterler: kapakta tarih yazisi bulunur.
+    final t = sf.PdfTextExtractor(doc).extractText(startPageIndex: 0, endPageIndex: 0);
+    cover = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}').hasMatch(t);
+  }
+  return (int.parse(m.group(1)!).clamp(0, paperKinds.length - 1).toInt(), int.parse(m.group(2)!).clamp(0, 2).toInt(), cover);
+}
+
+Future<(int, int, bool)?> paperInfo(Uint8List bytes) {
+  return Isolate.run(() {
+    final doc = sf.PdfDocument(inputBytes: bytes);
+    try {
+      return paperOfDoc(doc);
+    } finally {
+      doc.dispose();
+    }
+  });
+}
+
+// Studyo ciktisinda defter bilgisini korur, bos sayfalara ayni kagidi cizer.
+Future<Uint8List> keepPaper(Uint8List source, Uint8List out, List<int> blanks, bool keepsFirst) async {
+  final info = await paperInfo(source);
+  if (info == null) return out;
+  return Isolate.run(() async {
+    final doc = sf.PdfDocument(inputBytes: out);
+    try {
+      for (final i in blanks) {
+        if (i < doc.pages.count) drawPaperOn(doc.pages[i], info.$1, info.$2);
+      }
+      doc.documentInformation.subject = 'pm-paper:${info.$1},${info.$2},${info.$3 && keepsFirst ? 1 : 0}';
+      return Uint8List.fromList(await doc.save());
+    } finally {
+      doc.dispose();
+    }
+  });
+}
+
 // Defterin kendi kagidiyla bir sayfa ekler; kagit bilgisi yoksa null doner.
 Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
   return Isolate.run(() async {
@@ -26,7 +70,7 @@ Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
       final s = doc.pages[at].size;
       final size = doc.pages[at].rotation.index.isOdd ? Size(s.height, s.width) : s;
       final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0);
-      _drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
+      drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
       return Uint8List.fromList(await doc.save());
     } finally {
       doc.dispose();
@@ -74,7 +118,7 @@ class _PaperScreenState extends State<_PaperScreen> {
   int _coverColor = 0;
   final TextEditingController _coverTitle = TextEditingController(text: 'Defterim');
 
-  static const _kinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili'];
+  static const _kinds = paperKinds;
   static const _tones = ['Beyaz', 'Krem', 'Açık sarı'];
   static const _toneColors = [
     [255, 255, 255],
@@ -185,10 +229,10 @@ class _PaperScreenState extends State<_PaperScreen> {
         }
         if (_cover) _drawCover(doc);
         for (var i = 0; i < _pages; i++) {
-          _drawPaperOn(doc.pages.add(), _kind, _tone);
+          drawPaperOn(doc.pages.add(), _kind, _tone);
         }
         // Sonradan "sayfa ekle" ayni kagidi cizebilsin.
-        doc.documentInformation.subject = 'pm-paper:$_kind,$_tone';
+        doc.documentInformation.subject = 'pm-paper:$_kind,$_tone,${_cover ? 1 : 0}';
         final bytes = Uint8List.fromList(await doc.save());
         if (!mounted) return;
         final stamp = DateTime.now();
@@ -724,17 +768,19 @@ class _PaperPreview extends CustomPainter {
       old.kind != kind || old.land != land || old.tone[0] != tone[0] || old.tone[1] != tone[1] || old.tone[2] != tone[2];
 }
 
-void _drawPaperOn(sf.PdfPage page, int kind, int tone) {
-  final w = page.getClientSize().width;
-  final h = page.getClientSize().height;
+void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = true}) {
+  final w = size?.width ?? page.getClientSize().width;
+  final h = size?.height ?? page.getClientSize().height;
   final tc = _PaperScreenState._toneColors[tone];
   final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
   final dark = sf.PdfPen(sf.PdfColor(120, 135, 160), width: 0.9);
   final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
-  page.graphics.drawRectangle(
-    brush: sf.PdfSolidBrush(sf.PdfColor(tc[0], tc[1], tc[2])),
-    bounds: Rect.fromLTWH(0, 0, w, h),
-  );
+  if (fill) {
+    page.graphics.drawRectangle(
+      brush: sf.PdfSolidBrush(sf.PdfColor(tc[0], tc[1], tc[2])),
+      bounds: Rect.fromLTWH(0, 0, w, h),
+    );
+  }
   switch (kind) {
     case 0:
       for (var y = 60.0; y < h - 20; y += 24) {

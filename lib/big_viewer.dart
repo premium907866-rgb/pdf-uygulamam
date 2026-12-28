@@ -6,7 +6,7 @@ import 'pdf_to_images.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'pdf_pen_toolbar.dart';
 import 'page_add.dart';
-import 'paper_tool.dart' show paperInsert;
+import 'paper_tool.dart' show paperInsert, paperInfo;
 import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'app_settings.dart';
 import 'app_theme.dart';
@@ -893,6 +893,8 @@ Future<Uint8List> _burn(
               sec.pages.add().graphics.drawPdfTemplate(tpl, Offset.zero);
             }
           }
+          // Defter bilgisi karartmadan sonra da kalsin.
+          out.documentInformation.subject = doc.documentInformation.subject;
           doc.dispose();
           doc = out;
         }
@@ -4225,7 +4227,42 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _snack('Post-it eklendi: parmağınla sürükle, yeşil ✓ ile sabitle, sonra kalemle üstüne yaz.');
   }
 
-  Future<void> _saveInk() async {
+  // Sablonu cizimsiz tabana uygular; cizimler ustune yeniden islenir ve duzenlenebilir kalir.
+  Future<void> _applyTpl() async {
+    final bytes = await _readEditable();
+    if (bytes == null) return;
+    final info = await paperInfo(bytes);
+    if (!mounted) return;
+    final tp = await PageAdd.askApply(context, notebook: info != null);
+    if (tp == null || !mounted) return;
+    final idx = _page.value - 1;
+    final all = tp.atEnd;
+    if (info != null) {
+      if (!all && idx == 0 && info.$3) {
+        _snack('Kapağa şablon uygulanmaz.');
+        return;
+      }
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Şablon değiştirilsin mi?'),
+          content: const Text('Eski çizgiler kapatılır. Sayfaya sabitlenmiş resim ve yazılar da kapanır. Düzenlenebilir çizimlerin kalır.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İptal')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Uygula')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    final kind = tp.kind;
+    await _saveInk(
+      baseOp: (b) => PageAdd.applyTemplate(b, idx, all, kind),
+      done: all ? 'Şablon tüm sayfalara uygulandı.' : 'Şablon bu sayfaya uygulandı.',
+    );
+  }
+
+  Future<void> _saveInk({Future<Uint8List> Function(Uint8List)? baseOp, String? done}) async {
     _commitEdit();
     if (_locked) {
       _snack(_lockedMsg);
@@ -4235,7 +4272,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       await _fixImgs();
       return;
     }
-    if (!_dirty) {
+    if (!_dirty && baseOp == null) {
       _snack('Kaydedilecek değişiklik yok.');
       return;
     }
@@ -4312,9 +4349,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       final tmpDir = await getTemporaryDirectory();
       final work = File('${tmpDir.path}/inkwork_${DateTime.now().microsecondsSinceEpoch}.pdf');
       await File(_inkKey == null ? widget.file.path : '${await _inkDir()}/$_inkBaseName').copy(work.path);
-      final done = <PNote>[];
+      if (baseOp != null) {
+        await work.writeAsBytes(await baseOp(await work.readAsBytes()), flush: true);
+      }
+      final burned = <PNote>[];
       if (_postits.notes.isNotEmpty) {
-        final pb = await PostItUi.burn(work, _postits, done: done);
+        final pb = await PostItUi.burn(work, _postits, done: burned);
         if (pb != null) await work.writeAsBytes(pb, flush: true);
       }
       var reds = <int, _RedImg>{};
@@ -4328,10 +4368,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       final inksOrd = [...inks.where((d) => d.$5 % 10 == 1), ...inks.where((d) => d.$5 % 10 != 1)];
       final out = await _burn(work.path, inksOrd, txts, reds);
       // Karartmada taban saklanmaz: gizlenen icerik geri gelemesin.
-      await _applyBytes(out, 'Değişiklikler PDF\'e kaydedildi.',
+      await _applyBytes(out, done ?? 'Değişiklikler PDF\'e kaydedildi.',
           base: redRects.isEmpty ? work : null, ink: _copyInk(_items));
-      if (done.isNotEmpty) {
-        _postits.notes.removeWhere(done.contains);
+      if (burned.isNotEmpty) {
+        _postits.notes.removeWhere(burned.contains);
         _postits.changed();
       }
       try {
@@ -4633,6 +4673,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       await _saveInk();
       if (!mounted || _dirty) return;
     }
+    if (v == 'tpl') {
+      await _applyTpl();
+      return;
+    }
     if (v == 'word') {
       await _busyRun(_toWord);
       return;
@@ -4674,7 +4718,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           await _applyBytes(out2, 'Sayfa döndürüldü.');
         case 'addpage':
           if (!mounted) return;
-          final opt = await PageAdd.ask(context);
+          final nbInfo = await paperInfo(base);
+          if (!mounted) return;
+          final opt = await PageAdd.ask(context, paper: nbInfo?.$1);
           if (opt == null) return;
           final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before);
           if (!opt.atEnd) {
@@ -4686,12 +4732,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before));
           final from = opt.atEnd ? 1 << 30 : (opt.before ? pIdx + 1 : pIdx + 2);
           await _applyBytes(out5, 'Sayfa eklendi.', base: nb5, ink: _shiftInk(from, 1));
-        case 'tpl':
-          if (!mounted) return;
-          final tp = await PageAdd.askApply(context);
-          if (tp == null) return;
-          final outT = await PageAdd.applyTemplate(base, pIdx, tp.atEnd, tp.kind);
-          await _applyBytes(outT, tp.atEnd ? 'Şablon tüm sayfalara uygulandı.' : 'Şablon bu sayfaya uygulandı.');
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           final nb3 = await _inkBaseEdit((b) => ProViewerOps.deletePage(b, pIdx, null));

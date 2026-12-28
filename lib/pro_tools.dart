@@ -1,3 +1,4 @@
+import 'paper_tool.dart' show keepPaper;
 import 'page_copy.dart';
 import 'page_render.dart';
 import 'dart:isolate';
@@ -273,7 +274,10 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     setState(() => _saving = true);
     try {
       final spec = <_PageSpec>[for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)];
-      final outBytes = await _nativeCompile(_sources, spec) ?? await _compileIsolate(List.of(_sources), spec);
+      var outBytes = await _nativeCompile(_sources, spec) ?? await _compileIsolate(List.of(_sources), spec);
+      final blanks = [for (var i = 0; i < targets.length; i++) if (targets[i].srcDocIndex == null) i];
+      final keepsFirst = targets.first.srcDocIndex == 0 && targets.first.srcPageIndex == 0;
+      outBytes = await keepPaper(widget.bytes, outBytes, blanks, keepsFirst);
       var stem = widget.name;
       if (stem.toLowerCase().endsWith('.pdf')) stem = stem.substring(0, stem.length - 4);
       final outName = onlySelected ? '${stem}_secili.pdf' : 'Studyo_$stem.pdf';

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'app_theme.dart';
+import 'paper_tool.dart' show paperKinds, paperOfDoc, drawPaperOn;
 
 // Seçilen şablon ve konum.
 class PageAddOpt {
@@ -17,16 +18,15 @@ class PageAddOpt {
 
 // PDF'e (ve defterlere) şablonlu yeni sayfa ekler. Mevcut içerik korunur.
 class PageAdd {
-  static const kinds = ['Boş', 'Çizgili', 'Kareli', 'Noktalı', 'Cornell'];
-
-  static Future<PageAddOpt?> ask(BuildContext context) {
-    var kind = 1;
+  static Future<PageAddOpt?> ask(BuildContext context, {int? paper}) {
+    var kind = paper ?? 0;
     var pos = 1; // 0 önce, 1 sonra, 2 sona
     return showModalBottomSheet<PageAddOpt>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -40,8 +40,8 @@ class PageAdd {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (var i = 0; i < kinds.length; i++)
-                      ChoiceChip(label: Text(kinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                    for (var i = 0; i < paperKinds.length; i++)
+                      ChoiceChip(label: Text(paperKinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -84,7 +84,7 @@ class PageAdd {
         final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
         // Kenar boslugu verilmezse sablon kayik ve kesik cizilir.
         final page = doc.pages.insert(at, size, sf.PdfMargins()..all = 0);
-        _paper(page, size.width, size.height, kind);
+        drawPaperOn(page, kind, paperOfDoc(doc)?.$2 ?? 0, size: size);
         return Uint8List.fromList(await doc.save());
       } finally {
         doc.dispose();
@@ -93,7 +93,7 @@ class PageAdd {
   }
 
   // Sablonu mevcut sayfaya / tum sayfalara uygular (atEnd = tum sayfalar).
-  static Future<PageAddOpt?> askApply(BuildContext context) {
+  static Future<PageAddOpt?> askApply(BuildContext context, {bool notebook = false}) {
     var kind = 1;
     var all = false;
     return showModalBottomSheet<PageAddOpt>(
@@ -112,8 +112,9 @@ class PageAdd {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (var i = 1; i < kinds.length; i++)
-                      ChoiceChip(label: Text(kinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                    for (var i = 0; i < paperKinds.length; i++)
+                      if (notebook || i != 3)
+                        ChoiceChip(label: Text(paperKinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -139,64 +140,31 @@ class PageAdd {
     );
   }
 
+  // Defterde eski cizgiler kapatilip yeni kagit cizilir (kapak haric).
+  // Diger PDF'lerde icerik korunur, cizgiler ustune eklenir.
   static Future<Uint8List> applyTemplate(Uint8List bytes, int idx, bool all, int kind) {
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
       try {
+        final nb = paperOfDoc(doc);
         final n = doc.pages.count;
         for (var i = 0; i < n; i++) {
           if (!all && i != idx) continue;
+          if (i == 0 && nb != null && nb.$3) continue;
           final page = doc.pages[i];
           final g = page.graphics;
           final st = g.save();
           final size = uprightGraphics(g, page.size, page.rotation.index);
-          _paper(page, size.width, size.height, kind);
+          drawPaperOn(page, kind, nb?.$2 ?? 0, size: size, fill: nb != null);
           g.restore(st);
+        }
+        if (all && nb != null) {
+          doc.documentInformation.subject = 'pm-paper:$kind,${nb.$2},${nb.$3 ? 1 : 0}';
         }
         return Uint8List.fromList(await doc.save());
       } finally {
         doc.dispose();
       }
     });
-  }
-
-  static void _paper(sf.PdfPage page, double w, double h, int kind) {
-    final g = page.graphics;
-    final pen = sf.PdfPen(sf.PdfColor(170, 190, 215), width: 0.5);
-    final dark = sf.PdfPen(sf.PdfColor(120, 135, 160), width: 0.9);
-    final dot = sf.PdfSolidBrush(sf.PdfColor(150, 160, 175));
-    switch (kind) {
-      case 1:
-        for (var y = 60.0; y < h - 20; y += 24) {
-          g.drawLine(pen, Offset(24, y), Offset(w - 24, y));
-        }
-      case 2:
-        for (var y = 24.0; y < h - 10; y += 18) {
-          g.drawLine(pen, Offset(18, y), Offset(w - 18, y));
-        }
-        for (var x = 18.0; x < w - 10; x += 18) {
-          g.drawLine(pen, Offset(x, 24), Offset(x, h - 24));
-        }
-      case 3:
-        for (var y = 30.0; y < h - 20; y += 20) {
-          for (var x = 30.0; x < w - 20; x += 20) {
-            g.drawEllipse(Rect.fromLTWH(x - 0.8, y - 0.8, 1.6, 1.6), brush: dot);
-          }
-        }
-      case 4:
-        g.drawLine(dark, const Offset(24, 70), Offset(w - 24, 70));
-        final cx = w * 0.30;
-        final sy = h - 130;
-        g.drawLine(dark, Offset(cx, 70), Offset(cx, sy));
-        g.drawLine(dark, Offset(24, sy), Offset(w - 24, sy));
-        for (var y = 94.0; y < sy - 8; y += 24) {
-          g.drawLine(pen, Offset(cx + 6, y), Offset(w - 24, y));
-        }
-        for (var y = sy + 24; y < h - 24; y += 24) {
-          g.drawLine(pen, Offset(24, y), Offset(w - 24, y));
-        }
-      default:
-        break;
-    }
   }
 }
