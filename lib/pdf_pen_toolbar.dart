@@ -1242,7 +1242,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       onTap: () => setState(() => _adv = !_adv),
       child: Container(
         height: 44,
-        margin: const EdgeInsets.only(top: 6),
+        margin: EdgeInsets.only(top: 6, bottom: _adv ? 10 : 0),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(14)),
         child: Row(
