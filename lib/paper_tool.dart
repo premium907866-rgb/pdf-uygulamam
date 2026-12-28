@@ -18,7 +18,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:pdfrx/pdfrx.dart' as rx;
 import 'page_render.dart' show renderPagePng;
 
-const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili', 'Haftalık plan', 'Günlük plan', 'Yapılacaklar', 'İki sütun'];
+const paperKinds = <int, String>{
+  0: 'Çizgili', 1: 'Kareli', 2: 'Noktalı', 3: 'Boş', 4: 'Cornell', 5: 'Milimetrik', 6: 'Porte (müzik)',
+  7: 'Dar çizgili', 8: 'Haftalık plan', 9: 'Günlük plan', 10: 'Yapılacaklar', 11: 'İki sütun', 13: 'Toplantı notu',
+};
 
 // Kullanicinin kendi resmi/PDF sayfasi: kagit turu 12; resim uygulama klasorunde saklanir.
 const customKind = 12;
@@ -85,6 +88,31 @@ Future<Uint8List?> customPaper(Uint8List pdf) async {
       line(42, y + 12, 30, y + 12, true);
       line(30, y + 12, 30, y, true);
       line(52, y + 14, w - 24, y + 14);
+    }
+  } else if (kind == 13) {
+    t.add(('Konu:', 24, 30));
+    line(24, 50, w - 24, 50, true);
+    t.add(('Tarih:', 24, 58));
+    line(24, 78, w - 24, 78);
+    final a = 86 + (h - 110) * 0.55;
+    final b = 86 + (h - 110) * 0.76;
+    t.add(('Notlar', 24, 86));
+    for (var y = 124.0; y < a - 8; y += 24) {
+      line(24, y, w - 24, y);
+    }
+    line(24, a, w - 24, a, true);
+    t.add(('Kararlar', 24, a + 6));
+    for (var y = a + 44; y < b - 8; y += 24) {
+      line(24, y, w - 24, y);
+    }
+    line(24, b, w - 24, b, true);
+    t.add(('Görevler', 24, b + 6));
+    for (var y = b + 30; y < h - 30; y += 24) {
+      line(30, y, 40, y, true);
+      line(40, y, 40, y + 10, true);
+      line(40, y + 10, 30, y + 10, true);
+      line(30, y + 10, 30, y, true);
+      line(50, y + 12, w - 24, y + 12);
     }
   } else if (kind == 11) {
     line(w / 2, 36, w / 2, h - 24, true);
@@ -256,7 +284,7 @@ Future<(int, String)?> askCover(BuildContext context) async {
     final t = sf.PdfTextExtractor(doc).extractText(startPageIndex: 0, endPageIndex: 0);
     cover = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}').hasMatch(t);
   }
-  return (int.parse(m.group(1)!).clamp(0, customKind).toInt(), int.parse(m.group(2)!).clamp(0, 2).toInt(), cover);
+  return (int.parse(m.group(1)!).clamp(0, 13).toInt(), int.parse(m.group(2)!).clamp(0, 2).toInt(), cover);
 }
 
 Future<(int, int, bool)?> paperInfo(Uint8List bytes) {
@@ -345,6 +373,8 @@ class _PaperScreenState extends State<_PaperScreen> {
   int _kind = 0;
   int _tone = 0;
   bool _landscape = false;
+  int _size = 0;
+  static const _sizes = [('A4', Size(595, 842)), ('A5', Size(420, 595)), ('Letter', Size(612, 792)), ('Kare', Size(595, 595))];
   int _pages = 5;
   bool _busy = false;
   bool _cover = true;
@@ -424,9 +454,9 @@ class _PaperScreenState extends State<_PaperScreen> {
     try {
       final doc = sf.PdfDocument();
       try {
-        doc.pageSettings.size = sf.PdfPageSize.a4;
+        doc.pageSettings.size = _sizes[_size].$2;
         doc.pageSettings.margins.all = 0;
-        if (_landscape) {
+        if (_landscape && _size != 3) {
           doc.pageSettings.orientation = sf.PdfPageOrientation.landscape;
         }
         if (_cover) _drawCover(doc);
@@ -449,7 +479,7 @@ class _PaperScreenState extends State<_PaperScreen> {
         final stamp = DateTime.now();
         const mons = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
         final ct = _coverTitle.text.trim();
-        final nm = (_cover && ct.isNotEmpty && ct != 'Defterim') ? ct : (_kind < _kinds.length ? _kinds[_kind].split(' (').first : 'Şablonum');
+        final nm = (_cover && ct.isNotEmpty && ct != 'Defterim') ? ct : (_kinds[_kind]?.split(' (').first ?? 'Şablonum');
         final hm = '${stamp.hour.toString().padLeft(2, '0')}.${stamp.minute.toString().padLeft(2, '0')}';
         final name = 'Defter ${nm.replaceAll(RegExp(r'[/:*?"<>|]'), '_')} ${stamp.day} ${mons[stamp.month - 1]} $hm.pdf';
         Navigator.pop(context, _PaperResult(bytes, name));
@@ -481,7 +511,10 @@ class _PaperScreenState extends State<_PaperScreen> {
       final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
-        _kind = ((m['kind'] as num?) ?? 0).toInt().clamp(0, _kinds.length - 1).toInt();
+        final k = ((m['kind'] as num?) ?? 0).toInt();
+        _kind = _kinds.containsKey(k) ? k : 0;
+        final sz = ((m['size'] as num?) ?? 0).toInt();
+        _size = sz >= 0 && sz < _sizes.length ? sz : 0;
         _tone = ((m['tone'] as num?) ?? 0).toInt().clamp(0, _tones.length - 1).toInt();
         _landscape = m['land'] == true;
         _pages = ((m['pages'] as num?) ?? 5).toInt().clamp(1, 100).toInt();
@@ -498,6 +531,7 @@ class _PaperScreenState extends State<_PaperScreen> {
         'kind': _kind == customKind ? 0 : _kind,
         'tone': _tone,
         'land': _landscape,
+        'size': _size,
         'pages': _pages,
         'cover': _cover,
         'cc': _coverColor,
@@ -557,12 +591,20 @@ class _PaperScreenState extends State<_PaperScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
-              children: [for (var i = 0; i < _kinds.length; i++) _thumb(context, i), _customThumb(context)],
+              children: [for (final i in _kinds.keys) _thumb(context, i), _customThumb(context)],
             ),
           ),
           _label(context, 'KÂĞIT RENGİ'),
           Row(
             children: [for (var i = 0; i < _tones.length; i++) _toneDot(context, i)],
+          ),
+          _label(context, 'SAYFA BOYUTU'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < _sizes.length; i++)
+                ChoiceChip(label: Text(_sizes[i].$1), selected: _size == i, onSelected: (_) => setState(() => _size = i)),
+            ],
           ),
           _label(context, 'SEÇENEKLER'),
           _card(
@@ -711,12 +753,13 @@ class _PaperScreenState extends State<_PaperScreen> {
   }
 
   Widget _previewBox(BuildContext context) {
-    final pw = _landscape ? 250.0 : 178.0;
-    final ph = _landscape ? 178.0 : 250.0;
+    final sq = _size == 3;
+    final pw = sq ? 214.0 : (_landscape ? 250.0 : 178.0);
+    final ph = sq ? 214.0 : (_landscape ? 178.0 : 250.0);
     final c = _covers[_coverColor];
     final Widget paper = _kind == customKind && _custom != null
         ? Container(width: pw, height: ph, color: Colors.white, child: Image.memory(_custom!, fit: BoxFit.contain))
-        : CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape));
+        : CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape, sq));
     final face = Container(
       width: pw,
       height: ph,
@@ -799,7 +842,7 @@ class _PaperScreenState extends State<_PaperScreen> {
               SizedBox(
                 width: 76,
                 child: Text(
-                  _kinds[i],
+                  _kinds[i]!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -886,12 +929,13 @@ class _PaperPreview extends CustomPainter {
   final int kind;
   final List<int> tone;
   final bool land;
-  const _PaperPreview(this.kind, this.tone, this.land);
+  final bool square;
+  const _PaperPreview(this.kind, this.tone, this.land, [this.square = false]);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pw = land ? 842.0 : 595.0;
-    final ph = land ? 595.0 : 842.0;
+    final pw = !square && land ? 842.0 : 595.0;
+    final ph = square || land ? 595.0 : 842.0;
     final sc = size.width / pw;
     canvas.save();
     canvas.scale(sc);
@@ -988,7 +1032,7 @@ class _PaperPreview extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PaperPreview old) =>
-      old.kind != kind || old.land != land || old.tone[0] != tone[0] || old.tone[1] != tone[1] || old.tone[2] != tone[2];
+      old.kind != kind || old.land != land || old.square != square || old.tone[0] != tone[0] || old.tone[1] != tone[1] || old.tone[2] != tone[2];
 }
 
 void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = true, sf.PdfBitmap? image}) {

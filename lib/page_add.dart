@@ -40,8 +40,8 @@ class PageAdd {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (var i = 0; i < paperKinds.length; i++)
-                      ChoiceChip(label: Text(paperKinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                    for (final e in paperKinds.entries)
+                      ChoiceChip(label: Text(e.value), selected: kind == e.key, onSelected: (_) => set(() => kind = e.key)),
                     if (paper == customKind)
                       ChoiceChip(label: const Text('Kendi şablonum'), selected: kind == customKind, onSelected: (_) => set(() => kind = customKind)),
                   ],
@@ -116,9 +116,9 @@ class PageAdd {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (var i = 0; i < paperKinds.length; i++)
-                      if (notebook || i != 3)
-                        ChoiceChip(label: Text(paperKinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                    for (final e in paperKinds.entries)
+                      if (notebook || e.key != 3)
+                        ChoiceChip(label: Text(e.value), selected: kind == e.key, onSelected: (_) => set(() => kind = e.key)),
                   ],
                 ),
                 const SizedBox(height: 14),

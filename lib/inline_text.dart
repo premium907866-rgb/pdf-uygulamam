@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_theme.dart';
 import 'color_palette.dart';
@@ -63,6 +64,50 @@ class InlineText {
     final nb = b ?? bold;
     final ni = i ?? italic;
     font = '${f == 1 ? 'Times' : (f == 2 ? 'Courier' : 'Helvetica')}${nb ? '-Bold' : ''}${ni ? '-Italic' : ''}';
+  }
+
+  static final RegExp _mark = RegExp(r'^(• |☐ |☑ |\d+\. )');
+
+  // tur: 0 madde, 1 numarali, 2 onay kutusu
+  void toggleList(int type) {
+    final lines = ctrl.text.split('\n');
+    var out = <String>[];
+    if (type == 2 && lines.every((l) => l.startsWith('☐ ') || l.startsWith('☑ '))) {
+      // Imlecin satirini isaretle / isareti kaldir.
+      final at = ctrl.selection.baseOffset < 0 ? ctrl.text.length : ctrl.selection.baseOffset;
+      final row = '\n'.allMatches(ctrl.text.substring(0, at)).length;
+      for (var i = 0; i < lines.length; i++) {
+        final l = lines[i];
+        out.add(i != row ? l : (l.startsWith('☐ ') ? '☑ ' : '☐ ') + l.substring(2));
+      }
+    } else {
+      final has = lines.every((l) => type == 0 ? l.startsWith('• ') : (type == 1 && RegExp(r'^\d+\. ').hasMatch(l)));
+      for (var i = 0; i < lines.length; i++) {
+        final bare = lines[i].replaceFirst(_mark, '');
+        out.add(has ? bare : '${type == 0 ? '• ' : (type == 1 ? '${i + 1}. ' : '☐ ')}$bare');
+      }
+    }
+    final t = out.join('\n');
+    ctrl.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+  }
+
+  // Yeni satirda listeyi surdurur; bos maddede Enter listeyi bitirir.
+  static TextEditingValue continueList(TextEditingValue old, TextEditingValue v) {
+    final at = v.selection.baseOffset;
+    if (v.text.length != old.text.length + 1 || at < 1 || at > v.text.length || v.text[at - 1] != '\n') return v;
+    final head = v.text.substring(0, at - 1);
+    final start = head.lastIndexOf('\n') + 1;
+    final line = head.substring(start);
+    final m = _mark.firstMatch(line)?.group(0);
+    if (m == null) return v;
+    if (line == m) {
+      final t = v.text.substring(0, start) + v.text.substring(at);
+      return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: start));
+    }
+    final n = int.tryParse(m.split('.').first);
+    final next = n != null ? '${n + 1}. ' : (m == '• ' ? '• ' : '☐ ');
+    final t = v.text.substring(0, at) + next + v.text.substring(at);
+    return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: at + next.length));
   }
 
   TextStyle style() => TextStyle(
@@ -243,6 +288,11 @@ class InlineTextLayer extends StatelessWidget {
                         child: Center(child: t(famNames[ed.family])),
                       ),
                     ),
+                    for (final l in const [(Icons.format_list_bulleted, 'Madde'), (Icons.format_list_numbered, 'Numaralı'), (Icons.check_box_outlined, 'Onay kutusu')].indexed)
+                      _btn(Icon(l.$2.$1, color: ink), () {
+                        ed.toggleList(l.$1);
+                        onChanged();
+                      }, tip: l.$2.$2),
                     if (ed.cover)
                       _btn(Icon(ed.al == 1 ? Icons.format_align_center : (ed.al == 2 ? Icons.format_align_right : Icons.format_align_left), color: ink), () {
                         ed.al = (ed.al + 1) % 3;
@@ -333,6 +383,7 @@ class InlineTextLayer extends StatelessWidget {
               data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
               child: TextField(
                 controller: ed.ctrl,
+                inputFormatters: [TextInputFormatter.withFunction(InlineText.continueList)],
                 focusNode: ed.focus,
                 autofocus: true,
                 maxLines: null,
