@@ -14,8 +14,33 @@ import 'main.dart' show PdfService;
 import 'big_viewer.dart' show BigPdfViewerScreen;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'app_theme.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:pdfrx/pdfrx.dart' as rx;
+import 'page_render.dart' show renderPagePng;
 
 const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milimetrik', 'Porte (müzik)', 'Dar çizgili', 'Haftalık plan', 'Günlük plan', 'Yapılacaklar', 'İki sütun'];
+
+// Kullanicinin kendi resmi/PDF sayfasi: kagit turu 12; resim uygulama klasorunde saklanir.
+const customKind = 12;
+
+Future<File> _customFile(String id) async => File('${(await getApplicationDocumentsDirectory()).path}/paper_custom/$id');
+
+String? _customId(Uint8List bytes) {
+  final doc = sf.PdfDocument(inputBytes: bytes);
+  try {
+    return RegExp(r'^pm-paper:12,\d+,\d,(\d+)').firstMatch(doc.documentInformation.subject)?.group(1);
+  } finally {
+    doc.dispose();
+  }
+}
+
+// Defter kendi sablonunu kullaniyorsa resmini dondurur.
+Future<Uint8List?> customPaper(Uint8List pdf) async {
+  final id = await Isolate.run(() => _customId(pdf));
+  if (id == null) return null;
+  final f = await _customFile(id);
+  return await f.exists() ? f.readAsBytes() : null;
+}
 
 // Plan sablonlari (8-11): cizgiler (x1, y1, x2, y2, koyu) ve yazilar. PDF ve onizleme ayni veriyi cizer.
 // Yazilar PDF standart fontunda bulunan harflerle secildi.
@@ -81,7 +106,7 @@ const paperKinds = ['Çizgili', 'Kareli', 'Noktalı', 'Boş', 'Cornell', 'Milime
     final t = sf.PdfTextExtractor(doc).extractText(startPageIndex: 0, endPageIndex: 0);
     cover = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}').hasMatch(t);
   }
-  return (int.parse(m.group(1)!).clamp(0, paperKinds.length - 1).toInt(), int.parse(m.group(2)!).clamp(0, 2).toInt(), cover);
+  return (int.parse(m.group(1)!).clamp(0, customKind).toInt(), int.parse(m.group(2)!).clamp(0, 2).toInt(), cover);
 }
 
 Future<(int, int, bool)?> paperInfo(Uint8List bytes) {
@@ -99,13 +124,16 @@ Future<(int, int, bool)?> paperInfo(Uint8List bytes) {
 Future<Uint8List> keepPaper(Uint8List source, Uint8List out, List<int> blanks, bool keepsFirst) async {
   final info = await paperInfo(source);
   if (info == null) return out;
+  final id = await Isolate.run(() => _customId(source));
+  final img = await customPaper(source);
   return Isolate.run(() async {
     final doc = sf.PdfDocument(inputBytes: out);
     try {
+      final bmp = img == null ? null : sf.PdfBitmap(img);
       for (final i in blanks) {
-        if (i < doc.pages.count) drawPaperOn(doc.pages[i], info.$1, info.$2);
+        if (i < doc.pages.count) drawPaperOn(doc.pages[i], info.$1, info.$2, image: bmp);
       }
-      doc.documentInformation.subject = 'pm-paper:${info.$1},${info.$2},${info.$3 && keepsFirst ? 1 : 0}';
+      doc.documentInformation.subject = 'pm-paper:${info.$1},${info.$2},${info.$3 && keepsFirst ? 1 : 0}${id == null ? '' : ',$id'}';
       return Uint8List.fromList(await doc.save());
     } finally {
       doc.dispose();
@@ -114,7 +142,8 @@ Future<Uint8List> keepPaper(Uint8List source, Uint8List out, List<int> blanks, b
 }
 
 // Defterin kendi kagidiyla bir sayfa ekler; kagit bilgisi yoksa null doner.
-Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
+Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) async {
+  final img = await customPaper(bytes);
   return Isolate.run(() async {
     final doc = sf.PdfDocument(inputBytes: bytes);
     try {
@@ -124,7 +153,7 @@ Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) {
       final s = doc.pages[at].size;
       final size = doc.pages[at].rotation.index.isOdd ? Size(s.height, s.width) : s;
       final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0);
-      drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt());
+      drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt(), image: img == null ? null : sf.PdfBitmap(img));
       return Uint8List.fromList(await doc.save());
     } finally {
       doc.dispose();
@@ -170,6 +199,59 @@ class _PaperScreenState extends State<_PaperScreen> {
   bool _busy = false;
   bool _cover = true;
   int _coverColor = 0;
+  Uint8List? _custom;
+
+  Future<void> _pickCustom() async {
+    try {
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg']);
+      if (f == null) return;
+      final raw = await f.readAsBytes();
+      Uint8List? data = raw;
+      if (raw.length > 4 && raw[0] == 0x25 && raw[1] == 0x50 && raw[2] == 0x44 && raw[3] == 0x46) {
+        rx.pdfrxFlutterInitialize();
+        final doc = await rx.PdfDocument.openData(raw, sourceName: 'paper_${DateTime.now().microsecondsSinceEpoch}');
+        try {
+          data = await renderPagePng(doc.pages.first, 2);
+        } finally {
+          await doc.dispose();
+        }
+      }
+      if (data == null || !mounted) return;
+      sf.PdfBitmap(data); // desteklenmeyen resim burada hata verir
+      setState(() {
+        _custom = data;
+        _kind = customKind;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('Bu dosya şablon olarak açılamadı.')));
+      }
+    }
+  }
+
+  Widget _customThumb(BuildContext context) {
+    final on = _kind == customKind;
+    return GestureDetector(
+      onTap: _pickCustom,
+      child: Column(
+        children: [
+          Container(
+            width: 76,
+            height: 100,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: on ? AppTheme.accent(context) : Colors.grey.shade400, width: on ? 2.5 : 1),
+            ),
+            child: _custom == null ? const Icon(Icons.add_photo_alternate_outlined, color: Colors.black45) : Image.memory(_custom!, fit: BoxFit.contain),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(width: 76, child: Text('Kendi dosyam', maxLines: 1, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppTheme.text(context)))),
+        ],
+      ),
+    );
+  }
   final TextEditingController _coverTitle = TextEditingController(text: 'Defterim');
 
   static const _kinds = paperKinds;
@@ -282,17 +364,26 @@ class _PaperScreenState extends State<_PaperScreen> {
           doc.pageSettings.orientation = sf.PdfPageOrientation.landscape;
         }
         if (_cover) _drawCover(doc);
+        String? customId;
+        sf.PdfBitmap? bmp;
+        if (_kind == customKind && _custom != null) {
+          customId = '${DateTime.now().millisecondsSinceEpoch}';
+          final f = await _customFile(customId);
+          await f.parent.create(recursive: true);
+          await f.writeAsBytes(_custom!, flush: true);
+          bmp = sf.PdfBitmap(_custom!);
+        }
         for (var i = 0; i < _pages; i++) {
-          drawPaperOn(doc.pages.add(), _kind, _tone);
+          drawPaperOn(doc.pages.add(), _kind, _tone, image: bmp);
         }
         // Sonradan "sayfa ekle" ayni kagidi cizebilsin.
-        doc.documentInformation.subject = 'pm-paper:$_kind,$_tone,${_cover ? 1 : 0}';
+        doc.documentInformation.subject = 'pm-paper:$_kind,$_tone,${_cover ? 1 : 0}${customId == null ? '' : ',$customId'}';
         final bytes = Uint8List.fromList(await doc.save());
         if (!mounted) return;
         final stamp = DateTime.now();
         const mons = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
         final ct = _coverTitle.text.trim();
-        final nm = (_cover && ct.isNotEmpty && ct != 'Defterim') ? ct : _kinds[_kind].split(' (').first;
+        final nm = (_cover && ct.isNotEmpty && ct != 'Defterim') ? ct : (_kind < _kinds.length ? _kinds[_kind].split(' (').first : 'Şablonum');
         final hm = '${stamp.hour.toString().padLeft(2, '0')}.${stamp.minute.toString().padLeft(2, '0')}';
         final name = 'Defter ${nm.replaceAll(RegExp(r'[/:*?"<>|]'), '_')} ${stamp.day} ${mons[stamp.month - 1]} $hm.pdf';
         Navigator.pop(context, _PaperResult(bytes, name));
@@ -338,7 +429,7 @@ class _PaperScreenState extends State<_PaperScreen> {
     try {
       final f = await _defFile();
       await f.writeAsString(jsonEncode({
-        'kind': _kind,
+        'kind': _kind == customKind ? 0 : _kind,
         'tone': _tone,
         'land': _landscape,
         'pages': _pages,
@@ -400,7 +491,7 @@ class _PaperScreenState extends State<_PaperScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
-              children: [for (var i = 0; i < _kinds.length; i++) _thumb(context, i)],
+              children: [for (var i = 0; i < _kinds.length; i++) _thumb(context, i), _customThumb(context)],
             ),
           ),
           _label(context, 'KÂĞIT RENGİ'),
@@ -557,7 +648,9 @@ class _PaperScreenState extends State<_PaperScreen> {
     final pw = _landscape ? 250.0 : 178.0;
     final ph = _landscape ? 178.0 : 250.0;
     final c = _covers[_coverColor];
-    final paper = CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape));
+    final Widget paper = _kind == customKind && _custom != null
+        ? Container(width: pw, height: ph, color: Colors.white, child: Image.memory(_custom!, fit: BoxFit.contain))
+        : CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape));
     final face = Container(
       width: pw,
       height: ph,
@@ -832,7 +925,7 @@ class _PaperPreview extends CustomPainter {
       old.kind != kind || old.land != land || old.tone[0] != tone[0] || old.tone[1] != tone[1] || old.tone[2] != tone[2];
 }
 
-void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = true}) {
+void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = true, sf.PdfBitmap? image}) {
   final w = size?.width ?? page.getClientSize().width;
   final h = size?.height ?? page.getClientSize().height;
   final tc = _PaperScreenState._toneColors[tone];
@@ -844,6 +937,14 @@ void drawPaperOn(sf.PdfPage page, int kind, int tone, {Size? size, bool fill = t
       brush: sf.PdfSolidBrush(sf.PdfColor(tc[0], tc[1], tc[2])),
       bounds: Rect.fromLTWH(0, 0, w, h),
     );
+  }
+  if (kind == customKind && image != null) {
+    // Oran korunarak sayfaya sigdirilir.
+    final k = math.min(w / image.width, h / image.height);
+    final iw = image.width * k;
+    final ih = image.height * k;
+    page.graphics.drawImage(image, Rect.fromLTWH((w - iw) / 2, (h - ih) / 2, iw, ih));
+    return;
   }
   switch (kind) {
     case 0:

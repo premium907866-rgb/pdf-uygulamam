@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'app_theme.dart';
-import 'paper_tool.dart' show paperKinds, paperOfDoc, drawPaperOn;
+import 'paper_tool.dart' show paperKinds, paperOfDoc, drawPaperOn, customPaper, customKind;
 
 // Seçilen şablon ve konum.
 class PageAddOpt {
@@ -42,6 +42,8 @@ class PageAdd {
                   children: [
                     for (var i = 0; i < paperKinds.length; i++)
                       ChoiceChip(label: Text(paperKinds[i]), selected: kind == i, onSelected: (_) => set(() => kind = i)),
+                    if (paper == customKind)
+                      ChoiceChip(label: const Text('Kendi şablonum'), selected: kind == customKind, onSelected: (_) => set(() => kind = customKind)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -72,7 +74,8 @@ class PageAdd {
   }
 
   // afterIdx: bu sayfadan sonra (before ise önce) eklenir; -1 ise sona.
-  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind, {bool before = false}) {
+  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind, {bool before = false}) async {
+    final img = kind == customKind ? await customPaper(bytes) : null;
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
       try {
@@ -84,7 +87,7 @@ class PageAdd {
         final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
         // Kenar boslugu verilmezse sablon kayik ve kesik cizilir.
         final page = doc.pages.insert(at, size, sf.PdfMargins()..all = 0);
-        drawPaperOn(page, kind, paperOfDoc(doc)?.$2 ?? 0, size: size);
+        drawPaperOn(page, kind, paperOfDoc(doc)?.$2 ?? 0, size: size, image: img == null ? null : sf.PdfBitmap(img));
         return Uint8List.fromList(await doc.save());
       } finally {
         doc.dispose();
