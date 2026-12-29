@@ -72,6 +72,16 @@ if [ ! -s build_proj/assets/fonts/Roboto-Regular.ttf ]; then
     cp "$FONT_FILE" build_proj/assets/fonts/Roboto-Regular.ttf
   fi
 fi
+# Turkce harfli yazilar icin Liberation tipleri (acik lisans; Arial/Times/Courier olculeri)
+LIB_DIR=""
+find_lib() { LIB_DIR="$(dirname "$(find /usr/share/fonts -name LiberationSans-Regular.ttf 2>/dev/null | head -n 1)" 2>/dev/null)"; }
+find_lib
+if [ ! -f "$LIB_DIR/LiberationSans-Regular.ttf" ]; then
+  (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation) || true
+  find_lib
+fi
+cp "$LIB_DIR"/Liberation{Sans,Serif,Mono}-*.ttf build_proj/assets/fonts/ 2>/dev/null || echo "Liberation tipleri yok: Turkce yazi gorsel kalir"
+
 if [ ! -s build_proj/assets/fonts/Roboto-Regular.ttf ]; then
   sed -i '/assets:/d;/assets\/fonts/d' build_proj/pubspec.yaml
 fi
