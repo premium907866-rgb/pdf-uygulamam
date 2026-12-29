@@ -12,6 +12,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   syncfusion_flutter_pdf: ^35.1.43
   pdfrx: ^2.10.1
+  pdfium_dart: any
+  ffi: any
   file_picker: ^13.3.3
   image_picker: ^1.2.4
   path_provider: ^2.1.6
