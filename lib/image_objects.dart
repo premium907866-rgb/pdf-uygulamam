@@ -79,10 +79,11 @@ Future<Uint8List> burnImages(Uint8List pdf, List<ImgJob> jobs) => Isolate.run(()
 class ImageLayer extends StatelessWidget {
   final ImgController controller;
   final int page;
+  final int pages;
   final Size pageSize;
   final VoidCallback onSelect;
 
-  const ImageLayer({super.key, required this.controller, required this.page, required this.pageSize, required this.onSelect});
+  const ImageLayer({super.key, required this.controller, required this.page, required this.pages, required this.pageSize, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +96,7 @@ class ImageLayer extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             for (final m in list)
-              _ImgView(key: ObjectKey(m), c: controller, m: m, pageSize: pageSize, onSelect: onSelect),
+              _ImgView(key: ObjectKey(m), c: controller, m: m, pages: pages, pageSize: pageSize, onSelect: onSelect),
           ],
         );
       },
@@ -106,10 +107,11 @@ class ImageLayer extends StatelessWidget {
 class _ImgView extends StatefulWidget {
   final ImgController c;
   final PImg m;
+  final int pages;
   final Size pageSize;
   final VoidCallback onSelect;
 
-  const _ImgView({super.key, required this.c, required this.m, required this.pageSize, required this.onSelect});
+  const _ImgView({super.key, required this.c, required this.m, required this.pages, required this.pageSize, required this.onSelect});
 
   @override
   State<_ImgView> createState() => _ImgViewState();
@@ -170,8 +172,9 @@ class _ImgViewState extends State<_ImgView> {
       m.w = (_w0 * v.distance / math.max(_v0.distance, 1.0)).clamp(0.05, 1.5).toDouble();
       m.rot = _r0 + v.direction - _v0.direction;
     } else if (_mode == 0) {
-      m.cx = (m.cx + e.delta.dx / widget.pageSize.width).clamp(0.0, 1.0).toDouble();
-      m.cy = (m.cy + e.delta.dy / widget.pageSize.height).clamp(0.0, 1.0).toDouble();
+      // Surukleme sirasinda sayfa disina cikabilir; birakinca sayfaya oturur.
+      m.cx = (m.cx + e.delta.dx / widget.pageSize.width).clamp(-0.6, 1.6).toDouble();
+      m.cy = (m.cy + e.delta.dy / widget.pageSize.height).clamp(-0.6, 1.6).toDouble();
     } else {
       final v = e.position - _center;
       if (_mode == 1) {
@@ -186,9 +189,37 @@ class _ImgViewState extends State<_ImgView> {
   void _up(PointerEvent e) {
     _pp.remove(e.pointer);
     if (_pp.isEmpty) {
+      if (_mode == 0) _settle();
       _mode = 0;
       Future.microtask(() => PostItHub.busy = false);
     }
+  }
+
+  // Merkez sayfadan ciktiysa komsu sayfaya gecer; resim tamamen sayfanin icinde kalir.
+  void _settle() {
+    if ((m.cy > 1 || m.cx > 1) && m.page < widget.pages) {
+      m.page++;
+      if (m.cy > 1) {
+        m.cy -= 1;
+      } else {
+        m.cx -= 1;
+      }
+    } else if ((m.cy < 0 || m.cx < 0) && m.page > 1) {
+      m.page--;
+      if (m.cy < 0) {
+        m.cy += 1;
+      } else {
+        m.cx += 1;
+      }
+    }
+    final ps = widget.pageSize;
+    final w = m.w * ps.width, h = w / m.ar;
+    final c = math.cos(m.rot).abs(), s = math.sin(m.rot).abs();
+    final hx = math.min(0.5, (w * c + h * s) / 2 / ps.width);
+    final hy = math.min(0.5, (w * s + h * c) / 2 / ps.height);
+    m.cx = m.cx.clamp(hx, 1 - hx).toDouble();
+    m.cy = m.cy.clamp(hy, 1 - hy).toDouble();
+    widget.c.changed();
   }
 
   Widget _handle(IconData icon, double d) => IgnorePointer(

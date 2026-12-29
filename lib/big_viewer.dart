@@ -1237,8 +1237,42 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   _Tool? _tmpTool;
   int? _tmpPtr;
   int _tapStart = 0;
-  int _tapMax = 0;
-  double _tapMove = 0;
+  final Map<int, Offset> _navPts = {}; // ekrandaki parmaklar (gorunum koordinati)
+  Offset _navF0 = Offset.zero;
+  double _navD0 = 0;
+  Matrix4? _navM0;
+
+  void _navStart() {
+    if (_navPts.isEmpty || !_controller.isReady) {
+      _navM0 = null;
+      return;
+    }
+    final l = _navPts.values.take(2).toList();
+    _navF0 = l.length > 1 ? (l[0] + l[1]) / 2 : l[0];
+    _navD0 = l.length > 1 ? (l[0] - l[1]).distance : 0;
+    _navM0 = _controller.value.clone();
+  }
+
+  void _navApply() {
+    final m0 = _navM0;
+    if (m0 == null || _navPts.isEmpty || !_controller.isReady) return;
+    final l = _navPts.values.take(2).toList();
+    final f = l.length > 1 ? (l[0] + l[1]) / 2 : l[0];
+    final z0 = m0.getMaxScaleOnAxis();
+    if (z0 <= 0) return;
+    var z = z0;
+    if (l.length > 1 && _navD0 > 24) {
+      z = (z0 * (l[0] - l[1]).distance / _navD0)
+          .clamp(_controller.minScale, math.max(_controller.minScale, _controller.maxScale))
+          .toDouble();
+    }
+    final t = m0.getTranslation();
+    final sx = (_navF0.dx - t.x) / z0, sy = (_navF0.dy - t.y) / z0;
+    final m = Matrix4.identity()
+      ..translateByDouble(f.dx - sx * z, f.dy - sy * z, 0, 1)
+      ..scaleByDouble(z, z, z, 1);
+    _controller.value = _controller.makeMatrixInSafeRange(m, forceClamp: true);
+  }
   bool _snapHl = true;
   Offset? _eRing;
   double _eRingR = 0;
@@ -3106,7 +3140,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (e.pointer != _ptr) return;
     final hp = e.localPosition;
-    if (_holdP == null || (hp - _holdP!).distance > 8) {
+    if (_holdP == null || (hp - _holdP!).distance > 14) {
       _holdP = hp;
       _holdT = e.timeStamp.inMilliseconds;
     }
@@ -3275,7 +3309,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     final w = maxX - minX, h = maxY - minY;
     final diag = math.sqrt(w * w + h * h);
-    if (diag < 0.02 || diag > 0.4 || path < diag * 3.0) return false;
+    if (diag < 0.02 || diag > 0.9 || path < diag * 2.5) return false;
     const c = 0.70710678;
     const axes = <Offset>[Offset(1, 0), Offset(0, 1), Offset(c, c), Offset(c, -c)];
     for (var a = 0; a < axes.length; a++) {
@@ -3293,8 +3327,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       }
       final ext = hi - lo;
       // Yazi (m, n gibi) silme sayilmasin: yatay disindaki eksenlerde salinim uzun yonde olmali.
-      if (ext <= 0 || (a != 0 && ext < (vhi - vlo) * 0.6)) continue;
-      final swing = ext * 0.45;
+      if (ext <= 0 || (a != 0 && ext < (vhi - vlo) * 0.25)) continue;
+      final swing = ext * 0.35;
       var rev = 0, dir = 0;
       var ext0 = t.first;
       for (final x in t) {
@@ -3311,7 +3345,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           ext0 = x;
         }
       }
-      if (rev >= 4) return true;
+      if (rev >= 3) return true;
     }
     return false;
   }
@@ -3346,7 +3380,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (_segCross(sp[j - 1], sp[j], q[i - 1], q[i]) && ++n >= 2) return true;
         }
       }
-      return false;
+      // Cizginin yarisindan cogu karalanan alanin icindeyse de silinir.
+      return n >= 1 && q.where(box.contains).length * 2 >= q.length;
     }
 
     final gone = list.where(hits).toSet();
@@ -3442,7 +3477,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             fin = _BStroke(hp, s.color, s.widthFrac, 1)..opt = s.opt;
           }
-          if (s.kind == 0 && _holdShape && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550 && _isLoop(s.pts)) {
+          if (s.kind == 0 && _holdShape && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 450 && _isLoop(s.pts)) {
             final hit = _selectInPoly(pn, s.pts);
             if (hit.isNotEmpty) {
               setState(() {
@@ -4231,6 +4266,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         child: ImageLayer(
           controller: _imgs,
           page: pn,
+          pages: _controller.isReady ? _controller.pageCount : pn,
           pageSize: pageRect.size,
           onSelect: () => setState(() {}),
         ),
@@ -5993,7 +6029,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final w = maxX - minX;
     final h = maxY - minY;
     final diag = math.sqrt(w * w + h * h);
-    return diag > 0.05 && (p.first - p.last).distance < diag * 0.25 && path > diag * 2.0;
+    return diag > 0.05 && (p.first - p.last).distance < diag * 0.35 && path > diag * 2.0;
   }
 
   bool _closedPts(List<Offset> p) => p.length > 3 && (p.first - p.last).distance < 0.02;
@@ -6739,16 +6775,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerMove: (e) {
-                  _tapMove += e.delta.distance;
+                  if (!_navPts.containsKey(e.pointer)) return;
+                  _navPts[e.pointer] = e.localPosition;
+                  if (_twoNav && _drawing && !_penDown) _navApply();
                 },
                 onPointerDown: (e) {
                   _pointers++;
                   if (_pointers == 1) {
                     _tapStart = e.timeStamp.inMilliseconds;
-                    _tapMax = 1;
-                    _tapMove = 0;
-                  } else if (_pointers > _tapMax) {
-                    _tapMax = _pointers;
+                    _navPts.clear();
+                  }
+                  if (e.kind == PointerDeviceKind.touch) {
+                    _navPts[e.pointer] = e.localPosition;
+                    if (_twoNav) _navStart();
                   }
                   _down = _pointers == 1 ? e.position : null;
                   _downAtEnd = _pointers == 1 && _atEnd();
@@ -6780,6 +6819,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                       }
                       _marked = false;
                     }
+                    _navStart();
                     setState(() {
                       _twoNav = true;
                       _navUsed = true;
@@ -6789,20 +6829,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 onPointerUp: (e) {
                   final d = _down;
                   _pointers = _pointers > 0 ? _pointers - 1 : 0;
+                  _navPts.remove(e.pointer);
+                  if (_twoNav) _navStart();
                   if (_pointers == 0) {
+                    _navPts.clear();
+                    if (_twoNav && _paged) _snapPage(ScaleEndDetails());
                     _multi = false;
                     _penDown = false;
                     _marked = false;
                     if (_twoNav) setState(() => _twoNav = false);
-                    if (_tapMax >= 2 && _tapMax <= 3 && _tool != _Tool.off && e.kind == PointerDeviceKind.touch && e.timeStamp.inMilliseconds - _tapStart < 300 && _tapMove < 16) {
-                      HapticFeedback.selectionClick();
-                      if (_tapMax == 2) {
-                        _undo();
-                      } else {
-                        _redoAct();
-                      }
-                    }
-                    _tapMax = 0;
                   }
                   if (!_drawing &&
                       !PostItHub.busy &&
@@ -6827,6 +6862,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   _down = null;
                 },
                 onPointerCancel: (_) {
+                  _navPts.clear();
                   _multi = false;
                   _pointers = 0;
                   _down = null;
@@ -6887,8 +6923,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     verticalCacheExtent: 2.0,
                     horizontalCacheExtent: 1.0,
                     maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
-                    panEnabled: !_drawing || _twoNav,
-                    scaleEnabled: !_drawing || _twoNav,
+                    panEnabled: !_drawing,
+                    scaleEnabled: !_drawing,
                     pageOverlaysBuilder: _pageOverlays,
                     pagePaintCallbacks: [
                       _currentMatchOutline,
