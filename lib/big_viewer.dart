@@ -327,6 +327,24 @@ bool _isItalic(String name) {
 
 bool _needsUnicode(String t) => t.runes.any((r) => r > 255);
 
+// Gomulu yazi tipinin (Liberation) kapsadigi harfler; disindakiler gorsel kalir.
+bool _ttfCovers(String t) => t.runes.every((r) =>
+    r <= 0x24F || (r >= 0x2010 && r <= 0x2027) || r == 0x2030 || r == 0x20AC);
+
+Future<Uint8List?> _ttfBytes(String text, String font) async {
+  if (!_ttfCovers(text)) return null;
+  final fam = const ['Sans', 'Serif', 'Mono'][_famOf(font)];
+  final b = _isBold(font);
+  final i = _isItalic(font);
+  final style = b && i ? 'BoldItalic' : (b ? 'Bold' : (i ? 'Italic' : 'Regular'));
+  try {
+    final d = await rootBundle.load('assets/fonts/Liberation$fam-$style.ttf');
+    return d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes);
+  } catch (_) {
+    return null;
+  }
+}
+
 List<double> _penSegW(List<Offset> p, double w, int pen, {int sh = 5}) {
   final n = p.length - 1;
   final out = List<double>.filled(n < 0 ? 0 : n, w);
@@ -793,6 +811,7 @@ class _TxtJob {
   int bg = 0xFFFFFFFF;
   double lh = 1.15, ox = 0, oy = 0;
   int al = 0;
+  Uint8List? ttf; // Turkce harfli metin gercek yazi olarak bu tiple islenir
 }
 
 // Karartilmis sayfa gorseli (siyah alanlar icine islenmis, metin geri okunamaz).
@@ -1005,14 +1024,16 @@ Future<Uint8List> _burn(
             continue;
           }
           final argb = t.argb;
-          final font = _pickFont(t.font, size);
+          final ttf = t.ttf;
+          final font = ttf != null ? sf.PdfTrueTypeFont(ttf, size) : _pickFont(t.font, size);
+          final text = ttf != null ? t.text : _latin(t.text);
           final brush = sf.PdfSolidBrush(sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255));
           // Ekrandaki gibi: kapatmayan yazi kendi kutu genisliginde sarilir.
           final wide = t.cover ? math.max(20.0, pw - at.dx) : math.max(20.0, rect.width + size * 0.5);
           if (t.cover && (t.al != 0 || t.text.contains('\n'))) {
             // Paragraf: her satir asil satir araligiyla yazilir.
             var y = at.dy;
-            for (final line in _latin(t.text).split('\n')) {
+            for (final line in text.split('\n')) {
               final lw = font.measureString(line).width;
               var x = at.dx;
               var room = wide;
@@ -1026,7 +1047,7 @@ Future<Uint8List> _burn(
             }
           } else {
             g.drawString(
-              _latin(t.text),
+              text,
               font,
               brush: brush,
               bounds: Rect.fromLTWH(
@@ -4548,7 +4569,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           } else if (it is _BText) {
             Uint8List? png;
             double iw = 0, ih = 0;
-            if (_needsUnicode(it.text)) {
+            final ttf = _needsUnicode(it.text) ? await _ttfBytes(it.text, it.font) : null;
+            if (ttf == null && _needsUnicode(it.text)) {
               final sz = _pageSz[pn] ?? const Size(595, 842);
               final res = await _renderText(
                 it.text,
@@ -4581,6 +4603,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               iw,
               ih,
             )
+              ..ttf = ttf
               ..bg = it.bg.toARGB32()
               ..lh = it.lh
               ..al = it.al
@@ -4663,7 +4686,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         } else if (it is _BText) {
           Uint8List? png;
           double iw = 0, ih = 0;
-          if (_needsUnicode(it.text)) {
+          final ttf = _needsUnicode(it.text) ? await _ttfBytes(it.text, it.font) : null;
+          if (ttf == null && _needsUnicode(it.text)) {
             final res = await _renderText(it.text, it.color, it.fs * sz.height, it.font,
                 (it.cover ? 1 - it.rect.left - it.shift.dx : it.rect.width) * sz.width, it.lh, it.al, it.rect.width * sz.width);
             if (res != null) {
@@ -4674,6 +4698,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
           txts.add(_TxtJob(e.key, it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, it.text,
               it.color.toARGB32(), it.fs, it.cover, it.font, png, iw, ih)
+            ..ttf = ttf
             ..bg = it.bg.toARGB32()
             ..lh = it.lh
             ..al = it.al
