@@ -23,6 +23,7 @@ class PdfPenToolbar extends StatefulWidget {
   final bool canRedo;
   final bool stylusOnly;
   final bool snapHl;
+  final bool scribbleOn;
   final bool rulerOn;
   final bool navOn;
   final int eraseMode;
@@ -41,6 +42,7 @@ class PdfPenToolbar extends StatefulWidget {
     this.canRedo = true,
     this.stylusOnly = false,
     this.snapHl = true,
+    this.scribbleOn = true,
     this.rulerOn = false,
     this.navOn = false,
     this.eraseMode = 0,
@@ -590,6 +592,16 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                   onChanged: (v) {
                     Navigator.pop(ctx);
                     widget.onToolChanged?.call('Yapisma:${v ? 1 : 0}');
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.gesture_rounded, color: AppTheme.accent(ctx)),
+                  title: const Text('Karalayarak sil'),
+                  value: widget.scribbleOn,
+                  onChanged: (v) {
+                    Navigator.pop(ctx);
+                    widget.onToolChanged?.call('Karalama:${v ? 1 : 0}');
                   },
                 ),
                 ListTile(
