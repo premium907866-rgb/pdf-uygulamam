@@ -50,6 +50,11 @@ class MainActivity : FlutterActivity() {
 
     private fun extract(i: Intent?): Map<String, String>? {
         if (i == null) return null
+        if (i.action == "com.pdfmaster.QUICKNOTE") {
+            // Ekran donunce ayni not tekrar acilmasin.
+            i.action = Intent.ACTION_MAIN
+            return mapOf("action" to "quicknote")
+        }
         var uri: Uri? = null
         if (i.action == Intent.ACTION_VIEW) {
             uri = i.data

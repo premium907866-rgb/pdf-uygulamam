@@ -29,4 +29,11 @@ send = (
     + '</intent-filter>'
 )
 s = s.replace('</activity>', view + send + '</activity>', 1)
+widget = (
+    '<receiver android:name=".NoteWidget" android:exported="false" android:label="Hızlı Not">'
+    '<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>'
+    '<meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info"/>'
+    '</receiver>'
+)
+s = s.replace('</application>', widget + '</application>', 1)
 open(p, 'w', encoding='utf-8').write(s)

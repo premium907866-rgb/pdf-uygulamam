@@ -96,6 +96,13 @@ find build_proj/android/app/src/main -name "MainActivity.*" -delete
 KDIR="build_proj/android/app/src/main/kotlin/com/pdfmaster/pdf_master"
 mkdir -p "$KDIR"
 cp android_patch/MainActivity.kt "$KDIR/MainActivity.kt"
+# Ana ekran "Hizli Not" araci
+cp android_patch/NoteWidget.kt "$KDIR/NoteWidget.kt"
+RES="build_proj/android/app/src/main/res"
+mkdir -p "$RES/layout" "$RES/xml" "$RES/drawable"
+cp android_patch/widget/note_widget.xml "$RES/layout/note_widget.xml"
+cp android_patch/widget/note_widget_info.xml "$RES/xml/note_widget_info.xml"
+cp android_patch/widget/note_widget_bg.xml "$RES/drawable/note_widget_bg.xml"
 
 GRADLE_KTS="build_proj/android/app/build.gradle.kts"
 GRADLE_GRV="build_proj/android/app/build.gradle"

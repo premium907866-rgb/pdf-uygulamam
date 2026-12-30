@@ -73,6 +73,7 @@ class PNote {
   bool locked;
   int? color; // paletten secilen ozel kagit rengi
   List<PStroke> strokes;
+  int? src; // alintinin alindigi sayfa
 
   Color get paper => color != null ? Color(color!) : kPaper[ci];
   Color get textColor => paper.computeLuminance() < 0.3 ? Colors.white : const Color(0xFF2B2B2B);
@@ -89,6 +90,7 @@ class PNote {
     this.locked = false,
     this.color,
     List<PStroke>? strokes,
+    this.src,
   }) : strokes = strokes ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -103,6 +105,7 @@ class PNote {
         'locked': locked,
         'color': color,
         'strokes': strokes.map((e) => e.toJson()).toList(),
+        'src': src,
       };
 
   static PNote? fromJson(Object? o) {
@@ -127,6 +130,7 @@ class PNote {
       locked: o['locked'] == true,
       color: (o['color'] as num?)?.toInt(),
       strokes: sl,
+      src: (o['src'] as num?)?.toInt(),
     );
   }
 }
@@ -351,6 +355,7 @@ class PostItLayer extends StatelessWidget {
   final double Function() zoom;
   final int total;
   final VoidCallback? onFix;
+  final void Function(int page)? onGo;
 
   const PostItLayer({
     super.key,
@@ -360,6 +365,7 @@ class PostItLayer extends StatelessWidget {
     required this.zoom,
     this.total = 99999,
     this.onFix,
+    this.onGo,
   });
 
   @override
@@ -382,6 +388,7 @@ class PostItLayer extends StatelessWidget {
                 zoom: zoom,
                 total: total,
                 onFix: onFix,
+                onGo: onGo,
               ),
           ],
         );
@@ -397,6 +404,7 @@ class _NoteView extends StatefulWidget {
   final double Function() zoom;
   final int total;
   final VoidCallback? onFix;
+  final void Function(int page)? onGo;
 
   const _NoteView({
     super.key,
@@ -406,6 +414,7 @@ class _NoteView extends StatefulWidget {
     required this.zoom,
     required this.total,
     this.onFix,
+    this.onGo,
   });
 
   @override
@@ -526,7 +535,7 @@ class _NoteViewState extends State<_NoteView> {
                       child: Text(
                         n.text,
                         style: TextStyle(
-                          fontSize: side * 0.085,
+                          fontSize: side * (n.src == null ? 0.085 : 0.062),
                           height: 1.2,
                           color: n.textColor,
                         ),
@@ -539,6 +548,26 @@ class _NoteViewState extends State<_NoteView> {
                     child: CustomPaint(painter: _InkPainter(n.strokes, null)),
                   ),
                 ),
+                if (n.src != null)
+                  Positioned(
+                    left: side * 0.04,
+                    bottom: side * 0.03,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onGo?.call(n.src!);
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: side * 0.04, vertical: side * 0.015),
+                        decoration: BoxDecoration(
+                          color: n.textColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(side * 0.1),
+                        ),
+                        child: Text('\u21a9 s. ${n.src}', style: TextStyle(fontSize: side * 0.07, color: n.textColor)),
+                      ),
+                    ),
+                  ),
                 if (n.locked)
                   Positioned(
                     top: 0,
@@ -689,7 +718,7 @@ class PostItUi {
             );
           } catch (_) {}
           if (n.text.trim().isNotEmpty) {
-            final fs = side * 0.085;
+            final fs = side * (n.src == null ? 0.085 : 0.062);
             final dynamic font = (fb != null && fb.isNotEmpty)
                 ? sf.PdfTrueTypeFont(fb, fs)
                 : sf.PdfStandardFont(sf.PdfFontFamily.helvetica, fs);

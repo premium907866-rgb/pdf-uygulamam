@@ -225,6 +225,9 @@ class CreateHub {
     if (context.mounted) await _finishImages(context, list);
   }
 
+  /// Ana ekran aracindan acilan hizli not.
+  static Future<void> quickNote(BuildContext context) => _text(context, '', square: true);
+
   static Future<void> _text(BuildContext context, String initial, {bool square = false}) async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController(text: initial);

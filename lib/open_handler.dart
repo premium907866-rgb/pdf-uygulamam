@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'create_hub.dart' show CreateHub;
 import 'main.dart' show PdfService;
 import 'pptx_view.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
@@ -19,18 +20,22 @@ class OpenHandler {
   static Future<void> start(BuildContext context) async {
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'opened' && call.arguments is Map) {
-        final m = call.arguments as Map;
-        if (context.mounted) {
-          await open(context, m['path'] as String, m['name'] as String);
-        }
+        await _incoming(context, call.arguments as Map);
       }
     });
     try {
       final m = await _ch.invokeMethod('getInitial');
-      if (m is Map && context.mounted) {
-        await open(context, m['path'] as String, m['name'] as String);
-      }
+      if (m is Map && context.mounted) await _incoming(context, m);
     } catch (_) {}
+  }
+
+  static Future<void> _incoming(BuildContext context, Map m) async {
+    if (!context.mounted) return;
+    if (m['action'] == 'quicknote') {
+      await CreateHub.quickNote(context);
+      return;
+    }
+    await open(context, m['path'] as String, m['name'] as String);
   }
 
   static void _msg(BuildContext c, String t) {
