@@ -1,0 +1,164 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 85ca7f4..a0e6bf4 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -26,6 +26,7 @@ import 'fav_pens.dart';
+ import 'dart:async' show Timer;
+ import 'shape_fix.dart';
+ import 'postit.dart';
++import 'note_tools.dart';
+ import 'notes_list.dart';
+ import 'resume_store.dart';
+ import 'pdf_tabs.dart';
+@@ -2730,15 +2731,107 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       _lassoPath = null;
+       if (lp.length > 4) {
+         _sel.addAll(_selectInPoly(_selPage, lp));
+-        if (_sel.isEmpty) {
+-          _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz.');
+-        }
++        if (_sel.isEmpty) _excerpt(_selPage, lp);
+       }
+     }
+     if (mounted) setState(() {});
+     _tick.value++;
+   }
+ 
++  // Secim aracinin icinde cizim yoksa sayfadaki yaziyi alintilar.
++  Future<void> _excerpt(int pn, List<Offset> lp) async {
++    var text = '';
++    try {
++      final poly = Path()..addPolygon(lp, true);
++      final words = (await _wordsFor(pn))
++          .where((w) => poly.contains(Offset((w.l + w.r) / 2, (w.t + w.b) / 2)))
++          .toList()
++        ..sort((a, b) => a.line != b.line ? a.line.compareTo(b.line) : a.l.compareTo(b.l));
++      text = words.map((w) => w.text).join(' ').trim();
++    } catch (_) {}
++    if (!mounted) return;
++    if (text.isEmpty) {
++      _snack('Seçilen çizim yok. Çizimin çevresini tamamen saracak şekilde çiz.');
++      return;
++    }
++    final act = await showModalBottomSheet<String>(
++      context: context,
++      builder: (ctx) => SafeArea(
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Padding(
++              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
++              child: Text(text, maxLines: 4, overflow: TextOverflow.ellipsis),
++            ),
++            ListTile(leading: const Icon(Icons.sticky_note_2_outlined), title: const Text('Alıntıyı post-it yap'), onTap: () => Navigator.pop(ctx, 'note')),
++            ListTile(leading: const Icon(Icons.copy), title: const Text('Kopyala'), onTap: () => Navigator.pop(ctx, 'copy')),
++          ],
++        ),
++      ),
++    );
++    if (!mounted) return;
++    if (act == 'copy') {
++      await Clipboard.setData(ClipboardData(text: text));
++      _snack('Kopyalandı.');
++    } else if (act == 'note') {
++      final bottom = lp.map((p) => p.dy).reduce(math.max);
++      _postits.add(PNote(
++        id: '${DateTime.now().microsecondsSinceEpoch}',
++        page: pn,
++        fx: 0.2,
++        fy: (bottom + 0.02).clamp(0.0, 0.55).toDouble(),
++        s: 0.6,
++        text: text.length > 420 ? '${text.substring(0, 420)}…' : text,
++        src: pn,
++      ));
++      setState(() => _nav = true);
++      _cancelLive();
++      _snack('Alıntı eklendi. Post-it\'i taşısan da "s. $pn" düğmesi buraya getirir.');
++    }
++  }
++
++  // Secili el yazisini yataya cevirir.
++  void _straightenSel() {
++    final sz = _pageSz[_selPage] ?? const Size(595, 842);
++    final pts = [
++      for (final it in _sel)
++        if (it is _BStroke)
++          for (final p in it.pts) Offset(p.dx * sz.width, p.dy * sz.height),
++    ];
++    final a = straightenAngle(pts);
++    if (a == 0) {
++      _snack('Yazı zaten düz.');
++      return;
++    }
++    _selOp(rot: a);
++  }
++
++  Future<void> _addTable() async {
++    if (_locked) {
++      _snack(_lockedMsg);
++      return;
++    }
++    if (_fileLen > kEditMaxBytes) {
++      _snack('100 MB üstü dosyalara tablo eklenemiyor.');
++      return;
++    }
++    final size = await askTableSize(context);
++    if (size == null || !mounted) return;
++    final t = await tablePng(size.rows, size.cols);
++    if (t == null || !mounted) return;
++    if (_drawing) _setTool(_Tool.off);
++    final at = _visiblePage();
++    final sz = _pageSz[at.$1] ?? const Size(595, 842);
++    final w = math.min(0.85, 0.8 * sz.height * t.ar / sz.width);
++    final m = PImg(bytes: t.png, page: at.$1, cx: 0.5, cy: at.$3, w: w, ar: t.ar);
++    _imgs.items.add(m);
++    _imgs.sel = m;
++    _imgs.changed();
++    setState(() {});
++    _snack('Tabloyu yerine sürükle, sonra Sabitle. Sabitleyince kalemle içini doldur.');
++  }
++
+   void _applyToSel(Offset Function(Offset) f, {double fsScale = 1.0, double wScale = 1.0}) {
+     final list = _items[_selPage];
+     if (list == null) return;
+@@ -4424,6 +4517,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+             onFix: () {
+               if (_nav) setState(() => _nav = false);
+             },
++            onGo: (p) => _controller.goToPage(pageNumber: p),
+           ),
+         ),
+       ),
+@@ -5553,7 +5647,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     ];
+     const groups = <(String, IconData, Color, List<String>)>[
+       ('Görünüm', Icons.visibility_outlined, Color(0xFF3F6BFF), ['fit', 'two', 'auto']),
+-      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'cover', 'split', 'halve', 'clearpage', 'delete']),
++      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'table', 'dup', 'tpl', 'cover', 'split', 'halve', 'clearpage', 'delete']),
+       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
+       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'editpdf', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
+       ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['sign', 'form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
+@@ -5999,6 +6093,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   List<(String, IconData, String, VoidCallback)> _penActs() => [
+         ('kaydir', _nav ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, _nav ? 'Çizime dön' : 'Kaydır', _toggleNav),
+         ('postit', Icons.sticky_note_2_outlined, 'Post-it Ekle', _penPostIt),
++        ('table', Icons.table_chart_outlined, 'Tablo Ekle', _addTable),
+         ('postitburn', Icons.layers_outlined, 'Post-itleri sayfaya işle', () => _menu('stickyburn')),
+         ('sticker', Icons.emoji_emotions_outlined, '\u00c7\u0131kartma', () => _setAux(2)),
+         ('laser', Icons.touch_app_outlined, 'Lazer İşaretçi', () => _setAux(3)),
+@@ -6373,6 +6468,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                   _editSelText();
+                 },
+               ),
++            if (_sel.whereType<_BStroke>().where((s) => s.kind == 0).length > 1)
++              ListTile(
++                leading: const Icon(Icons.straighten),
++                title: const Text('Yazıyı düzleştir'),
++                onTap: () {
++                  Navigator.pop(ctx);
++                  _straightenSel();
++                },
++              ),
+             ListTile(
+               leading: const Icon(Icons.flip_to_front),
+               title: const Text('Öne getir'),
