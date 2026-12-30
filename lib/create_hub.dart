@@ -230,8 +230,9 @@ class CreateHub {
     final bodyCtrl = TextEditingController(text: initial);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(square ? 'Hızlı not' : 'Metinden PDF'),
+      barrierDismissible: !square,
+      builder: (ctx) => square ? _noteCard(ctx, bodyCtrl) : AlertDialog(
+        title: const Text('Metinden PDF'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -262,6 +263,53 @@ class CreateHub {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => ProPdfViewerScreen(initialBytes: bytes, title: name, sourceFile: file)),
+    );
+  }
+
+  static Widget _noteCard(BuildContext ctx, TextEditingController ctrl) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  IconButton(tooltip: 'Kapat', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx, false)),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Kaydet',
+                    icon: const Icon(Icons.check),
+                    onPressed: () {
+                      if (ctrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
+                    },
+                  ),
+                ],
+              ),
+              Expanded(
+                child: TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  expands: true,
+                  maxLines: null,
+                  textAlignVertical: TextAlignVertical.top,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Not yaz…',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.all(8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
