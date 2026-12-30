@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'app_theme.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+import 'scan_tools.dart';
 
 class _Flt {
   final String label;
@@ -88,7 +89,7 @@ Future<Uint8List> _rotate90(Uint8List src) async {
 
 // Basit otomatik kenar algilama: kucuk kopyada Otsu esigi ile parlak (kagit) bolgeyi bulur.
 // Bulamazsa ya da belge zaten kadrajdaysa null doner.
-Future<Uint8List?> _autoCrop(Uint8List src) async {
+Future<Rect?> _autoRect(Uint8List src) async {
   final full = await _decode(src);
   try {
     final w0 = full.width;
@@ -170,22 +171,7 @@ Future<Uint8List?> _autoCrop(Uint8List src) async {
     final r = (((right + 1) / tw) + 0.012).clamp(0.0, 1.0).toDouble();
     final tp = ((top / th) - 0.012).clamp(0.0, 1.0).toDouble();
     final bt = (((bottom + 1) / th) + 0.012).clamp(0.0, 1.0).toDouble();
-    final srcRect = Rect.fromLTRB(l * w0, tp * h0, r * w0, bt * h0);
-    final ow = srcRect.width.round();
-    final oh = srcRect.height.round();
-    if (ow < 50 || oh < 50) return null;
-    final rec = ui.PictureRecorder();
-    final c = ui.Canvas(rec);
-    c.drawImageRect(
-      full,
-      srcRect,
-      Rect.fromLTWH(0, 0, ow.toDouble(), oh.toDouble()),
-      ui.Paint(),
-    );
-    final out = await rec.endRecording().toImage(ow, oh);
-    final png = await _toPng(out);
-    out.dispose();
-    return png;
+    return Rect.fromLTRB(l, tp, r, bt);
   } finally {
     full.dispose();
   }
@@ -327,32 +313,135 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _crop() async {
+  // Duzenlenen gorsel sayfanin yeni asli olur; bir adim geri alinabilir.
+  Future<void> _replace(_Pg p, Uint8List img) async {
+    setState(() => _busy = true);
+    try {
+      p.prev = p.orig;
+      p.orig = img;
+      p.out = await _applyFilter(p.orig, p.f, p.b);
+    } catch (e) {
+      _msg('İşlenemedi: $e');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _corners() async {
     if (_pages.isEmpty) return;
     final p = _pages[_cur];
     HapticFeedback.selectionClick();
     setState(() => _busy = true);
+    Rect? found;
     try {
-      final pv = p.prev;
-      if (pv != null) {
-        p.orig = pv;
-        p.prev = null;
-        p.out = await _applyFilter(p.orig, p.f, p.b);
-      } else {
-        final c = await _autoCrop(p.orig);
-        if (c == null) {
-          _msg('Kenar bulunamadı ya da belge zaten kadrajda.');
-        } else {
-          p.prev = p.orig;
-          p.orig = c;
-          p.out = await _applyFilter(c, p.f, p.b);
-          _msg('Belge kırpıldı. Geri almak için tekrar dokun.');
-        }
+      found = await _autoRect(p.orig);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final res = await Navigator.push<Object>(
+      context,
+      MaterialPageRoute(builder: (_) => CornerScreen(image: p.orig, initial: found, canUndo: p.prev != null)),
+    );
+    if (!mounted || res == null) return;
+    if (res is Uint8List) {
+      await _replace(p, res);
+    } else if (p.prev != null) {
+      p.orig = p.prev!;
+      p.prev = null;
+      await _reapply(p);
+    }
+  }
+
+  Future<void> _heal() async {
+    if (_pages.isEmpty) return;
+    final p = _pages[_cur];
+    final res = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => HealScreen(image: p.orig)));
+    if (!mounted || res == null) return;
+    await _replace(p, res);
+  }
+
+  Future<bool> _ask(String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Uygula')),
+          ],
+        ),
+      ) ??
+      false;
+
+  void _show(int i) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pc.hasClients) _pc.jumpToPage(i);
+    });
+  }
+
+  Future<void> _book() async {
+    if (_pages.isEmpty) return;
+    final p = _pages[_cur];
+    if (!await _ask('Kitap modu', 'Bu sayfa ortadan ikiye ayrılır: sol ve sağ sayfa.') || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final parts = await splitBook(p.orig);
+      final made = <_Pg>[];
+      for (final part in parts) {
+        made.add(_Pg(_idc++, part, await _applyFilter(part, p.f, p.b), p.f, p.b));
+      }
+      if (!mounted) return;
+      final i = _pages.indexOf(p);
+      if (i >= 0) {
+        setState(() => _pages.replaceRange(i, i + 1, made));
+        _show(i);
       }
     } catch (e) {
-      _msg('Kırpılamadı: $e');
+      _msg('Bölünemedi: $e');
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _idCard() async {
+    if (_pages.length < 2) {
+      _msg('Önce kimliğin ön ve arka yüzünü iki sayfa olarak çek.');
+      return;
+    }
+    final i = _cur >= _pages.length - 1 ? _pages.length - 2 : _cur;
+    if (!await _ask('Kimlik modu', '${i + 1}. ve ${i + 2}. sayfalar ön ve arka yüz olarak tek sayfada birleşir.') || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final sheet = await idSheet(_pages[i].out, _pages[i + 1].out);
+      if (!mounted) return;
+      setState(() {
+        _pages.replaceRange(i, i + 2, [_Pg(_idc++, sheet, sheet, 5, 0)]);
+        _cur = i;
+      });
+      _show(i);
+    } catch (e) {
+      _msg('Birleştirilemedi: $e');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _tool(BuildContext context, IconData icon, String label, VoidCallback onTap) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _busy || _pages.isEmpty ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: AppTheme.accent(context)),
+              const SizedBox(height: 2),
+              Text(label, style: TextStyle(fontSize: 11.5, color: AppTheme.text2(context))),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _delete() {
@@ -652,19 +741,19 @@ class _ScanStudioScreenState extends State<ScanStudioScreen> {
                   onChangeEnd: has ? (v) => _reapply(_pages[_cur]) : null,
                 ),
               ),
-              IconButton(
-                tooltip: (has && _pages[_cur].prev != null) ? 'Kırpmayı geri al' : 'Otomatik kırp',
-                icon: Icon(
-                  (has && _pages[_cur].prev != null) ? Icons.undo_rounded : Icons.crop_rounded,
-                  color: AppTheme.accent(context),
-                ),
-                onPressed: _busy || !has ? null : _crop,
-              ),
               TextButton.icon(
                 onPressed: _busy || !has ? null : _applyAll,
                 icon: const Icon(Icons.copy_all_rounded, size: 18),
                 label: const Text('Tümüne'),
               ),
+            ],
+          ),
+          Row(
+            children: [
+              _tool(context, Icons.crop_free_rounded, 'Köşeler', _corners),
+              _tool(context, Icons.healing_rounded, 'Leke sil', _heal),
+              _tool(context, Icons.badge_outlined, 'Kimlik', _idCard),
+              _tool(context, Icons.menu_book_rounded, 'Kitap', _book),
             ],
           ),
           SizedBox(
