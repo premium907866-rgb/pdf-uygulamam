@@ -57,6 +57,22 @@ class ResumeStore {
     _flush();
   }
 
+  static Future<Object?> value(String key) async {
+    try {
+      final m = await _load();
+      return (m['prefs'] is Map) ? (m['prefs'] as Map)[key] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> setValue(String key, Object v) async {
+    final m = await _load();
+    if (m['prefs'] is! Map) m['prefs'] = <String, dynamic>{};
+    (m['prefs'] as Map)[key] = v;
+    _flush();
+  }
+
   static Future<List<double>?> get(String path) async {
     try {
       final m = await _load();

@@ -85,8 +85,12 @@ class _BText extends _Item {
   String raw = ''; // paragrafin sarilmamis hali
   double wrapW = 0;
   Offset shift = Offset.zero; // yazinin kapatilan yere gore kaymasi
+  int fill = 0; // kutu arka plani (0 = yok)
+  double bw = 0; // cerceve kalinligi (sayfa yuksekligine oran)
 
   void like(_BText o) {
+    fill = o.fill;
+    bw = o.bw;
     bg = o.bg;
     lh = o.lh;
     al = o.al;
@@ -130,6 +134,8 @@ Map<String, dynamic>? _inkJson(_Item it) {
       if (it.wrapW > 0) 'ww': it.wrapW,
       if (it.wrapW > 0) 'raw': it.raw,
       if (it.shift != Offset.zero) 'mv': [it.shift.dx, it.shift.dy],
+      if (it.fill != 0) 'bf': it.fill,
+      if (it.bw > 0) 'bw': it.bw,
     };
   }
   return null;
@@ -161,6 +167,8 @@ _Item? _inkFromJson(dynamic j) {
         ..al = (j['al'] as num?)?.toInt() ?? 0
         ..wrapW = (j['ww'] as num?)?.toDouble() ?? 0
         ..raw = (j['raw'] as String?) ?? ''
+        ..fill = (j['bf'] as num?)?.toInt() ?? 0
+        ..bw = (j['bw'] as num?)?.toDouble() ?? 0
         ..shift = (j['mv'] is List) ? Offset((j['mv'][0] as num).toDouble(), (j['mv'][1] as num).toDouble()) : Offset.zero;
     }
   } catch (_) {}
@@ -527,6 +535,8 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
         fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
         fontWeight: _isBold(t.font) ? FontWeight.bold : FontWeight.normal,
         fontStyle: _isItalic(t.font) ? FontStyle.italic : FontStyle.normal,
+        decoration: txtDeco(t.font),
+        decorationColor: t.color,
       ),
     ),
     textDirection: TextDirection.ltr,
@@ -536,13 +546,32 @@ void _paintBText(Canvas canvas, Size size, _BText t) {
           : math.max(10.0, r.width),
     );
   var x = r.left;
-  if (t.al != 0) {
+  if (!t.cover && t.al != 0) {
+    final w = math.max(10.0, r.width);
+    tp.textAlign = t.al == 1 ? TextAlign.center : (t.al == 2 ? TextAlign.right : TextAlign.justify);
+    tp.layout(minWidth: w, maxWidth: w);
+  } else if (t.al == 1 || t.al == 2) {
     final w = math.min(size.width, math.max(r.width, tp.maxIntrinsicWidth.ceilToDouble() + 1));
     tp.textAlign = t.al == 1 ? TextAlign.center : TextAlign.right;
     tp.layout(minWidth: w, maxWidth: w);
     x = t.al == 1 ? r.center.dx - w / 2 : r.right - w;
   }
-  tp.paint(canvas, Offset(x + t.shift.dx * size.width, r.top + t.shift.dy * size.height));
+  final at = Offset(x + t.shift.dx * size.width, r.top + t.shift.dy * size.height);
+  if (t.fill != 0 || t.bw > 0) {
+    final pad = t.fs * size.height * 0.25;
+    final box = Rect.fromLTWH(at.dx, at.dy, r.width, tp.height).inflate(pad);
+    if (t.fill != 0) canvas.drawRect(box, Paint()..color = Color(t.fill));
+    if (t.bw > 0) {
+      canvas.drawRect(
+        box,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = t.bw * size.height
+          ..color = t.color,
+      );
+    }
+  }
+  tp.paint(canvas, at);
 }
 
 class _AuxPaint {
@@ -812,6 +841,8 @@ class _TxtJob {
   double lh = 1.15, ox = 0, oy = 0;
   int al = 0;
   Uint8List? ttf; // Turkce harfli metin gercek yazi olarak bu tiple islenir
+  int fill = 0;
+  double bw = 0;
 }
 
 // Karartilmis sayfa gorseli (siyah alanlar icine islenmis, metin geri okunamaz).
@@ -862,15 +893,25 @@ String _latin(String t) {
   return b.toString();
 }
 
+List<sf.PdfFontStyle> _lineStyles(String name) {
+  final n = name.toLowerCase();
+  return [
+    if (n.contains('-underline')) sf.PdfFontStyle.underline,
+    if (n.contains('-strike')) sf.PdfFontStyle.strikethrough,
+  ];
+}
+
 sf.PdfFont _pickFont(String name, double size) {
   final fam = _famOf(name);
   final family = fam == 1
       ? sf.PdfFontFamily.timesRoman
       : (fam == 2 ? sf.PdfFontFamily.courier : sf.PdfFontFamily.helvetica);
-  final style = _isBold(name)
-      ? sf.PdfFontStyle.bold
-      : (_isItalic(name) ? sf.PdfFontStyle.italic : sf.PdfFontStyle.regular);
-  return sf.PdfStandardFont(family, size, style: style);
+  final styles = <sf.PdfFontStyle>[
+    if (_isBold(name)) sf.PdfFontStyle.bold,
+    if (_isItalic(name)) sf.PdfFontStyle.italic,
+    ..._lineStyles(name),
+  ];
+  return sf.PdfStandardFont(family, size, multiStyle: styles.isEmpty ? null : styles);
 }
 
 // Cizimleri, metinleri ve karartmalari PDF'e isleme: arka planda (arayuz donmaz).
@@ -1010,6 +1051,21 @@ Future<Uint8List> _burn(
           final size = t.fs * ph;
           final png = t.png;
           final at = Offset(rect.left + t.ox * pw, rect.top + t.oy * ph);
+          if (t.fill != 0 || t.bw > 0) {
+            final box = Rect.fromLTWH(at.dx, at.dy, rect.width, rect.height).inflate(size * 0.25);
+            if (t.fill != 0) {
+              g.drawRectangle(
+                brush: sf.PdfSolidBrush(sf.PdfColor((t.fill >> 16) & 255, (t.fill >> 8) & 255, t.fill & 255)),
+                bounds: box,
+              );
+            }
+            if (t.bw > 0) {
+              g.drawRectangle(
+                pen: sf.PdfPen(sf.PdfColor((t.argb >> 16) & 255, (t.argb >> 8) & 255, t.argb & 255), width: t.bw * ph),
+                bounds: box,
+              );
+            }
+          }
           if (png != null) {
             g.drawImage(
               sf.PdfBitmap(png),
@@ -1025,7 +1081,10 @@ Future<Uint8List> _burn(
           }
           final argb = t.argb;
           final ttf = t.ttf;
-          final font = ttf != null ? sf.PdfTrueTypeFont(ttf, size) : _pickFont(t.font, size);
+          final lines = _lineStyles(t.font);
+          final font = ttf != null ? sf.PdfTrueTypeFont(ttf, size, multiStyle: lines.isEmpty ? null : lines) : _pickFont(t.font, size);
+          final alpha = (argb >> 24) & 255;
+          if (alpha < 255) g.setTransparency(alpha / 255.0);
           final text = ttf != null ? t.text : _latin(t.text);
           final brush = sf.PdfSolidBrush(sf.PdfColor((argb >> 16) & 255, (argb >> 8) & 255, argb & 255));
           // Ekrandaki gibi: kapatmayan yazi kendi kutu genisliginde sarilir.
@@ -1046,14 +1105,37 @@ Future<Uint8List> _burn(
               y += size * t.lh * n;
             }
           } else {
+            sf.PdfStringFormat? format;
+            var x = at.dx;
+            var room = wide;
+            if (!t.cover) {
+              format = sf.PdfStringFormat(
+                alignment: const [
+                  sf.PdfTextAlignment.left,
+                  sf.PdfTextAlignment.center,
+                  sf.PdfTextAlignment.right,
+                  sf.PdfTextAlignment.justify,
+                ][t.al.clamp(0, 3)],
+              )..lineSpacing = math.max(0.0, t.lh * size - font.height);
+              if (t.al == 1) {
+                room = rect.width + size * 0.5;
+                x -= size * 0.25;
+              } else if (t.al == 2) {
+                room = rect.width + size * 0.5;
+                x -= size * 0.5;
+              } else if (t.al == 3) {
+                room = rect.width;
+              }
+            }
             g.drawString(
               text,
               font,
               brush: brush,
+              format: format,
               bounds: Rect.fromLTWH(
-                at.dx,
+                x,
                 at.dy,
-                wide,
+                room,
                 t.cover ? math.max(rect.height, size * 1.3) : math.max(size * 1.3, ph - rect.top),
               ),
             );
@@ -1188,7 +1270,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final snap = await ResumeStore.flag('snapHl', true);
     final scribble = await ResumeStore.flag('scribble', true);
     final rectSel = await ResumeStore.flag('rectSel', false);
+    await TxtStyle.load();
     if (!mounted) return;
+    final lastText = TxtStyle.last;
+    if (lastText != null) _toolColor[_Tool.text] = Color(lastText.color);
     setState(() {
       _paged = paged;
       _snapHl = snap;
@@ -3692,7 +3777,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     setState(() => _ed = ed);
   }
 
-  void _editExisting(int pn, _BText t) {
+  void _editExisting(int pn, _BText t, {bool typing = true}) {
     final page = _pageScreen[pn];
     final list = _items[pn];
     if (page == null || list == null || !list.contains(t)) return;
@@ -3711,6 +3796,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       lh: t.lh,
       al: t.al,
       shift: t.shift,
+      typing: typing,
+      ptH: (_pageSz[pn] ?? const Size(595, 842)).height,
+      fill: t.fill,
+      bw: t.bw,
     );
     // Duzenlerken eski yazi gizlenir; bitince yerine yenisi konur.
     _hidden = (list.indexOf(t), t);
@@ -3722,6 +3811,30 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   }
 
   (int, _BText)? _hidden;
+  _BText? _lastText; // son onaylanan yazi (cogaltma icin)
+  double? _lastMenuFs; // son yazida kalem menusundeki boyut
+
+  // Secili yazinin bir kopyasini biraz yanina koyar ve onu secer.
+  void _dupEditor() {
+    final e = _ed;
+    if (e == null) return;
+    _commitEdit();
+    final o = _lastText;
+    final list = _items[e.pn];
+    if (o == null || list == null) return;
+    var r = o.rect.shift(o.shift + const Offset(0.03, 0.03));
+    if (r.bottom > 0.98 || r.right > 1) r = r.shift(const Offset(-0.06, -0.06));
+    final copy = _BText(r, o.text, o.color, o.fs, false, o.font)
+      ..like(o)
+      ..shift = Offset.zero
+      ..wrapW = 0
+      ..raw = '';
+    _pushHist();
+    list.add(copy);
+    _ver++;
+    _editExisting(e.pn, copy, typing: false);
+    _tick.value++;
+  }
 
   void _commitEdit({bool delete = false}) {
     final e = _ed;
@@ -3745,16 +3858,27 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ..bg = e.bg
       ..lh = e.lh
       ..al = e.al
-      ..shift = e.shift;
+      ..shift = e.shift
+      ..fill = e.fill
+      ..bw = e.bw;
+    _lastText = null;
+    if (!delete && text.isNotEmpty && !e.cover) {
+      TxtStyle.saveLast(TxtStyle.of(e));
+      _toolColor[_Tool.text] = e.color;
+      _lastMenuFs = _textFs[_sizeIdx] * _wMul;
+    }
     if (old != null) {
       final o = old.$2;
-      final same = o.text == stored && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width && o.shift == e.shift && o.al == e.al;
+      final same = o.text == stored && o.color == e.color && o.fs == e.fs && o.font == e.font && o.rect.topLeft == e.rect.topLeft && o.rect.width == e.rect.width && o.shift == e.shift && o.al == e.al && o.lh == e.lh && o.fill == e.fill && o.bw == e.bw;
       if (delete || text.isEmpty) {
         _pushHist();
         list.removeAt(at);
       } else if (!same) {
         _pushHist();
         list[at] = next;
+        _lastText = next;
+      } else {
+        _lastText = o;
       }
     } else if (!delete && text.isNotEmpty) {
       // Duzeltme aracinda hicbir sey degismediyse bir sey eklenmez.
@@ -3762,6 +3886,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (!untouched) {
         _pushHist();
         list.add(next);
+        _lastText = next;
       }
     }
     _ver++;
@@ -3854,6 +3979,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       onChanged: () => setState(() {}),
       onDone: _commitEdit,
       onDelete: () => _commitEdit(delete: true),
+      onDuplicate: _dupEditor,
     );
   }
 
@@ -4053,6 +4179,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       cover: true,
       font: font,
       initial: initial,
+      ptH: (_pageSz[pn] ?? const Size(595, 842)).height,
     ));
   }
 
@@ -4062,11 +4189,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     // Var olan yaziya dokunulduysa o duzenlenir.
     for (final it in (_items[pn] ?? const <_Item>[]).reversed) {
       if (it is _BText && it.text.isNotEmpty && (it.rect.inflate(0.008).contains(p) || it.rect.shift(it.shift).inflate(0.008).contains(p))) {
-        _editExisting(pn, it);
+        _editExisting(pn, it, typing: false);
         return;
       }
     }
-    final fs = _textFs[_sizeIdx] * _wMul;
+    final ptH = (_pageSz[pn] ?? const Size(595, 842)).height;
+    final menuFs = _textFs[_sizeIdx] * _wMul;
+    final last = TxtStyle.last;
+    final fs = last != null && (_lastMenuFs == null || _lastMenuFs == menuFs) ? last.pt / ptH : menuFs;
     final left = p.dx.clamp(0.0, 0.85).toDouble();
     final w = math.min(0.6, 0.98 - left);
     final top = (p.dy - fs * 0.6).clamp(0.0, 0.97).toDouble();
@@ -4077,7 +4207,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       color: _toolColor[_Tool.text]!,
       fs: fs,
       cover: false,
-      font: '',
+      font: last?.font ?? '',
+      al: last?.al ?? 0,
+      lh: last?.lh ?? 1.15,
+      fill: last?.fill ?? 0,
+      bw: (last?.bwPt ?? 0) / ptH,
+      ptH: ptH,
     ));
   }
 
@@ -4410,11 +4545,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           fontFamily: fam == 1 ? 'serif' : (fam == 2 ? 'monospace' : null),
           fontWeight: _isBold(font) ? FontWeight.bold : FontWeight.normal,
           fontStyle: _isItalic(font) ? FontStyle.italic : FontStyle.normal,
+          decoration: txtDeco(font),
+          decorationColor: color,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: math.max(20.0, maxW));
-    if (al != 0) {
+    if (al == 3) {
+      tp.textAlign = TextAlign.justify;
+      tp.layout(minWidth: math.max(20.0, maxW), maxWidth: math.max(20.0, maxW));
+    } else if (al != 0) {
       final bw = math.max(blockW, tp.maxIntrinsicWidth.ceilToDouble() + 1);
       tp.textAlign = al == 1 ? TextAlign.center : TextAlign.right;
       tp.layout(minWidth: bw, maxWidth: bw);
@@ -4604,6 +4744,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               ih,
             )
               ..ttf = ttf
+              ..fill = it.fill
+              ..bw = it.bw
               ..bg = it.bg.toARGB32()
               ..lh = it.lh
               ..al = it.al
@@ -4699,6 +4841,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           txts.add(_TxtJob(e.key, it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, it.text,
               it.color.toARGB32(), it.fs, it.cover, it.font, png, iw, ih)
             ..ttf = ttf
+            ..fill = it.fill
+            ..bw = it.bw
             ..bg = it.bg.toARGB32()
             ..lh = it.lh
             ..al = it.al
