@@ -1,0 +1,151 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index 3a5093f..85ca7f4 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -1,4 +1,5 @@
+ import 'page_copy.dart';
++import 'reader_tools.dart';
+ import 'pen_more_sheet.dart';
+ import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
+ import 'pdf_info.dart';
+@@ -1260,6 +1261,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   bool _resumed = false;
+   late final Future<List<int>?> _resumePageF = ResumeStore.page(widget.file.path);
+   bool _paged = false; // yatay, sayfa sayfa gorunum
++  bool _twoUp = false; // yatay tutusta iki sayfa
++  bool _autoOn = false; // otomatik kaydirma
+   bool _prefsReady = false;
+   int _swipeFrom = 1;
+   Timer? _snapT;
+@@ -1267,6 +1270,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+   Future<void> _loadPrefs() async {
+     await _resumePageF; // kayitli sayfa, goruntuleyici ustune yazmadan okunur
+     final paged = await ResumeStore.flag('paged', false);
++    final twoUp = await ResumeStore.flag('twoUp', false);
+     final snap = await ResumeStore.flag('snapHl', true);
+     final scribble = await ResumeStore.flag('scribble', true);
+     final rectSel = await ResumeStore.flag('rectSel', false);
+@@ -1276,6 +1280,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     if (lastText != null) _toolColor[_Tool.text] = Color(lastText.color);
+     setState(() {
+       _paged = paged;
++      _twoUp = twoUp;
+       _snapHl = snap;
+       _scribbleOn = scribble;
+       _rectSel = rectSel;
+@@ -1322,8 +1327,63 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     _commitEdit();
+     _cancelLive();
+     _snapT?.cancel();
+-    setState(() => _paged = !_paged);
++    setState(() {
++      _paged = !_paged;
++      _autoOn = false;
++    });
++    ResumeStore.setFlag('paged', _paged);
++  }
++
++  void _toggleTwoUp() {
++    _commitEdit();
++    _cancelLive();
++    setState(() {
++      _twoUp = !_twoUp;
++      _autoOn = false;
++      if (_twoUp) _paged = false;
++    });
++    ResumeStore.setFlag('twoUp', _twoUp);
+     ResumeStore.setFlag('paged', _paged);
++    if (_twoUp && MediaQuery.of(context).orientation != Orientation.landscape) {
++      _snack('Telefonu yan çevirince iki sayfa yan yana görünür.');
++    }
++  }
++
++  Future<void> _fitText() async {
++    final ok = await fitContent(_controller, _page.value, paged: _paged);
++    if (!ok && mounted) _snack('Bu sayfada yazı bulunamadı.');
++  }
++
++  void _startAuto() {
++    _commitEdit();
++    if (_paged) {
++      _snack('Otomatik kaydırma için "Yatay sayfa sayfa"yı kapat.');
++      return;
++    }
++    setState(() => _autoOn = true);
++  }
++
++  // Yan yana taranmis sayfalari ayirip ayri bir kopya olarak kaydeder.
++  Future<void> _halvePages() async {
++    _commitEdit();
++    if (_locked) {
++      _snack(_lockedMsg);
++      return;
++    }
++    if (_pending) {
++      await _saveInk();
++      if (!mounted || _pending) return;
++    }
++    await _busyRun(() async {
++      final out = await halveSpreads(await widget.file.readAsBytes());
++      if (out == null) {
++        _snack('İkiye bölünecek yatay sayfa yok.');
++        return;
++      }
++      final name = '${widget.title.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '')} (bölünmüş).pdf';
++      final saved = await PdfService.saveBytesToLibrary(out, name);
++      _snack('Kaydedildi: ${saved.path.split('/').last}');
++    });
+   }
+ 
+   // Kalici cizim: yuklu kaydin anahtari ve kayitli hali.
+@@ -5480,6 +5540,10 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     final all = <String, (String, IconData, String, VoidCallback)>{
+       for (final a in _penActs()) a.$1: a,
+     };
++    all['fit'] = ('fit', Icons.fit_screen_outlined, 'Kenar boşluğunu atla', _fitText);
++    all['two'] = ('two', Icons.auto_stories_outlined, _twoUp ? 'İki sayfayı kapat' : 'Yatayda iki sayfa', _toggleTwoUp);
++    all['auto'] = ('auto', Icons.keyboard_double_arrow_down_rounded, 'Otomatik kaydır', _startAuto);
++    all['halve'] = ('halve', Icons.vertical_split_outlined, 'Çift sayfayı ikiye böl', _halvePages);
+     const blue = Color(0xFF3F6BFF);
+     const inline = <(String, String, IconData)>[
+       ('jump', 'Sayfaya git', Icons.menu_book_outlined),
+@@ -5488,7 +5552,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       ('notes', 'Vurgu ve Notlar', Icons.chat_bubble_outline_rounded),
+     ];
+     const groups = <(String, IconData, Color, List<String>)>[
+-      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'cover', 'split', 'clearpage', 'delete']),
++      ('Görünüm', Icons.visibility_outlined, Color(0xFF3F6BFF), ['fit', 'two', 'auto']),
++      ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'dup', 'tpl', 'cover', 'split', 'halve', 'clearpage', 'delete']),
+       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
+       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'editpdf', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
+       ('Gelişmiş', Icons.tune_rounded, Color(0xFFF2B31B), ['sign', 'form', 'pdfinfo', 'compress', 'flatten', 'watermark']),
+@@ -7041,13 +7106,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 },
+                 child: !_inkReady || !_prefsReady ? const Center(child: CircularProgressIndicator()) : PdfViewer.file(
+                   _view.path,
+-                  key: ValueKey('$_rev-$_paged'),
++                  key: ValueKey('$_rev-$_paged-${_twoUp && MediaQuery.of(context).orientation == Orientation.landscape}'),
+                   controller: _controller,
+                   passwordProvider: _askPassword,
+                   // Sayfa boyutlari bastan okunur; yatay ilk sayfada gecici esneme olmaz.
+                   useProgressiveLoading: false,
+                   params: PdfViewerParams(
+-                    layoutPages: _paged ? _pagedLayout : null,
++                    layoutPages: _paged ? _pagedLayout : (_twoUp && MediaQuery.of(context).orientation == Orientation.landscape ? twoUpLayout : null),
+                     pageAnchor: _paged ? PdfPageAnchor.all : PdfPageAnchor.top,
+                     onInteractionStart: (_) {
+                       _snapT?.cancel();
+@@ -7136,6 +7201,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+               ),
+             ),
+             if (_imgs.items.isNotEmpty) Positioned(left: 0, right: 0, bottom: 0, child: _imgBar()),
++            if (_autoOn && !_paged && _tool == _Tool.off && !_searchOpen && _ed == null)
++              Positioned(
++                left: 0,
++                right: 0,
++                bottom: MediaQuery.of(context).padding.bottom + 16,
++                child: AutoScrollBar(controller: _controller, touching: () => _pointers > 0, onClose: () => setState(() => _autoOn = false)),
++              ),
+             if (_ed != null) Positioned.fill(child: _editorLayer(context, area, keyboard, lift)),
+             if (_busy)
+               Positioned.fill(
