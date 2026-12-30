@@ -34,6 +34,7 @@ import 'pro_tools.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'tool_studio.dart';
 import 'trash_view.dart';
+import 'extra_tools.dart';
 export 'trash_view.dart' show TrashScreen;
 
 // ==================== KÜTÜPHANE / ÇÖP KUTUSU YARDIMCILARI ====================
@@ -561,6 +562,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     ToolRegistry.reg(Icons.drive_file_move_outlined, 'Sayfaları Başka PDF\'e Kopyala / Taşı', Colors.deepPurple, () => PageTransferTool.run(context));
     ToolRegistry.reg(Icons.compress, 'Toplu Sıkıştır', Colors.orange, () => BatchTool.compress(context));
     ToolRegistry.reg(Icons.dynamic_feed_rounded, 'Toplu Dönüştür', Colors.teal, () => BatchTool.convert(context));
+    ToolRegistry.reg(Icons.healing_outlined, 'Bozuk PDF Onar', Colors.green, () => ExtraTools.repair(context));
+    ToolRegistry.reg(Icons.vertical_split_outlined, 'Üst / Alt Bilgi', Colors.blueGrey, () => ExtraTools.headerFooter(context));
+    ToolRegistry.reg(Icons.dynamic_form_outlined, 'Form Alanı Ekle', Colors.indigo, () => ExtraTools.formFields(context));
+    ToolRegistry.reg(Icons.language, 'Web Sayfasından PDF', Colors.blue, () => ExtraTools.webToPdf(context));
     return Scaffold(
       body: Stack(
         children: [

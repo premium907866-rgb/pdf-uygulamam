@@ -51,6 +51,7 @@ const List<_Sec> _secs = [
     _Item('Resim', Icons.photo_library_outlined, ["Resimden PDF'ye"]),
     _Item('Metin', Icons.text_fields_rounded, ["Metinden PDF'ye"]),
     _Item('HTML / MD', Icons.code_rounded, ['HTML/MD → PDF']),
+    _Item('Web sayfası', Icons.language_rounded, ['Web Sayfasından PDF']),
     _Item('Toplu dönüştür', Icons.dynamic_feed_rounded, ['Toplu Dönüştür']),
   ]),
   _Sec('edit', 'Düzenle', _orange, [
@@ -62,6 +63,9 @@ const List<_Sec> _secs = [
     _Item('Filigran', Icons.branding_watermark_outlined, ['Filigran Ekle']),
     _Item('Sayfa numarası', Icons.format_list_numbered_rounded, ['Gelişmiş Sayfa Numarası', 'Sayfa No / Bates']),
     _Item('Düzleştir', Icons.layers_clear_outlined, ['PDF Düzleştir']),
+    _Item('Üst / alt bilgi', Icons.vertical_split_outlined, ['Üst / Alt Bilgi']),
+    _Item('Form alanı ekle', Icons.dynamic_form_outlined, ['Form Alanı Ekle']),
+    _Item('Bozuk PDF onar', Icons.healing_outlined, ['Bozuk PDF Onar']),
   ]),
   _Sec('page', 'Sayfalar', _blue, [
     _Item('Böl', Icons.call_split_rounded, ['PDF Böl']),
