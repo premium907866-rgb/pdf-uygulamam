@@ -536,13 +536,18 @@ class ExtraTools {
       var raw = await _fetch(uri);
       final t = RegExp(r'<title[^>]*>([^<]*)</title>', caseSensitive: false).firstMatch(raw)?.group(1)?.trim();
       if (t != null && t.isNotEmpty) title = t;
-      for (final tag in const ['script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer']) {
+      for (final tag in const ['head', 'script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer']) {
         raw = raw.replaceAll(RegExp('<$tag\\b[\\s\\S]*?</$tag\\s*>', caseSensitive: false), ' ');
       }
+      if (raw.replaceAll(RegExp(r'<[^>]*>|&nbsp;|\s'), '').isEmpty) return Uint8List(0);
       if (!context.mounted) throw StateError('kapandi');
       return htmlMdToPdf(context, raw, 'sayfa.html');
     });
     if (out == null || !context.mounted) return;
+    if (out.isEmpty) {
+      _msg(context, 'Bu sayfada aktarılacak yazı bulunamadı.');
+      return;
+    }
     var name = title.replaceAll(RegExp(r'[\\/:*?"<>|\n\r\t]+'), ' ').trim();
     if (name.length > 60) name = name.substring(0, 60).trim();
     if (name.isEmpty) name = 'web sayfasi';

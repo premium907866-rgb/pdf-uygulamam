@@ -1,0 +1,39 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -5366,6 +5366,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+           final nbD = await _inkBaseEdit((b) => PageAdd.duplicate(b, pIdx));
+           for (final q in _postits.notes) {
+             if (q.page > pIdx + 1) q.page++;
++            if (q.src != null && q.src! > pIdx + 1) q.src = q.src! + 1;
+           }
+           _postits.changed();
+           final inkD = _shiftInk(pIdx + 2, 1);
+@@ -5386,6 +5387,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+           if (!opt.atEnd) {
+             for (final q in _postits.notes) {
+               if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page++;
++              if (q.src != null && q.src! > (opt.before ? pIdx : pIdx + 1)) q.src = q.src! + 1;
+             }
+             _postits.changed();
+           }
+@@ -5399,6 +5401,11 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+             _postits.notes.removeWhere((q) => q.page == pIdx + 1);
+             for (final q in _postits.notes) {
+               if (q.page > pIdx + 1) q.page--;
++              if (q.src == pIdx + 1) {
++                q.src = null; // kaynak sayfa silindi
++              } else if (q.src != null && q.src! > pIdx + 1) {
++                q.src = q.src! - 1;
++              }
+             }
+             _postits.changed();
+         case 'pdfinfo':
+@@ -5972,6 +5979,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+       final nb = await _inkBaseEdit((b) async => (await paperInsert(b, idx))!);
+       for (final q in _postits.notes) {
+         if (q.page > idx + 1) q.page++;
++        if (q.src != null && q.src! > idx + 1) q.src = q.src! + 1;
+       }
+       _postits.changed();
+       _page.value = idx + 2;

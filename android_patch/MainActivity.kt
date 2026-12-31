@@ -53,6 +53,8 @@ class MainActivity : FlutterActivity() {
         if (i.action == "com.pdfmaster.QUICKNOTE") {
             // Ekran donunce ayni not tekrar acilmasin.
             i.action = Intent.ACTION_MAIN
+            // Son uygulamalardan geri gelince eski istek tekrarlanmasin.
+            if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
             return mapOf("action" to "quicknote")
         }
         var uri: Uri? = null

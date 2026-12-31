@@ -440,6 +440,10 @@ class _HealScreenState extends State<HealScreen> {
                             final s = Size(box.maxWidth, box.maxHeight);
                             return GestureDetector(
                               behavior: HitTestBehavior.opaque,
+                              onTapUp: (d) {
+                                _strokes.add([]);
+                                _add(d.localPosition, s);
+                              },
                               onPanStart: (d) {
                                 _strokes.add([]);
                                 _add(d.localPosition, s);
