@@ -1,6 +1,5 @@
 import 'page_copy.dart';
 import 'reader_tools.dart';
-import 'pen_more_sheet.dart';
 import 'package:flutter/gestures.dart' show kSecondaryStylusButton;
 import 'pdf_info.dart';
 import 'pdf_to_images.dart';
@@ -22,7 +21,6 @@ import 'color_palette.dart';
 import 'dart:async' show Timer;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'clip_tool.dart';
-import 'fav_pens.dart';
 import 'dart:async' show Timer;
 import 'shape_fix.dart';
 import 'postit.dart';
@@ -1400,7 +1398,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   bool _lift = false; // cerceveyle resim alma
   bool _space = false; // bosluk ekleme
   bool _stylusOnly = false;
-  int _smoothPasses = 2;
+  static const int _smoothPasses = 2; // yumusatma her zaman acik
   _Tool? _tmpTool;
   int? _tmpPtr;
   int _tapStart = 0;
@@ -2454,8 +2452,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   // ---- Lasso / cikartma / sekil duzeltme ----
   int _aux = 0; // 0 yok, 1 sec (lasso), 2 cikartma
-  bool _smoothOn = true;
-  bool _pressOn = true;
   double _pSum = 0;
   int _pN = 0;
 
@@ -2465,11 +2461,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
   _BStroke? _shapeLive;
   bool _ruler = false;
   int _penSharp = 5;
-  bool _holdShape = true;
-  bool _shapeFill = false;
   bool _hlStraight = false;
-  int _hlStab = 0;
-  int _eraseKinds = 31; // 1 kalem, 2 fosforlu, 4 bant, 8 alt cizgi, 16 yazi/cikartma
   bool _laserDot = false;
   int _rulerAngle = -1;
   int _rulerUnit = 0;
@@ -3695,7 +3687,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             if (far > 0.01) {
               s.pen = 0;
-              s.fill = _shapeFill && _shape >= 3;
               _pushHist();
               (_items[pn] ??= []).add(s);
             }
@@ -3724,19 +3715,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (s.kind == 1 && _hlStraight && s.pts.length > 1) {
             fin = _BStroke([s.pts.first, s.pts.last], s.color, s.widthFrac, 1)..opt = s.opt;
           }
-          if (s.kind == 1 && identical(fin, s) && _hlStab > 0 && s.pts.length >= 5) {
-            var hp = s.pts;
-            for (var k = 0; k < _hlStab * 2; k++) {
-              final sp = <Offset>[hp.first];
-              for (var i = 1; i < hp.length - 1; i++) {
-                sp.add((hp[i - 1] + hp[i] * 2.0 + hp[i + 1]) / 4.0);
-              }
-              sp.add(hp.last);
-              hp = sp;
-            }
-            fin = _BStroke(hp, s.color, s.widthFrac, 1)..opt = s.opt;
-          }
-          if (s.kind == 0 && _holdShape && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 450 && _isLoop(s.pts)) {
+          if (s.kind == 0 && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 450 && _isLoop(s.pts)) {
             final hit = _selectInPoly(pn, s.pts);
             if (hit.isNotEmpty) {
               setState(() {
@@ -3752,10 +3731,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               return;
             }
           }
-          if (s.kind == 0 && _holdShape && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 550) {
-            final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
-            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0)..fill = _shapeFill && _closedPts(fx);
-          }
           if (_ruler && s.kind == 0 && s.pts.length > 1) {
             final sn = _rulerSnap(pn, s.pts.first, s.pts.last);
             if (sn != null) {
@@ -3769,12 +3744,12 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           }
           if (_shapeFix && !_ruler && s.kind == 0) {
             final fx = ShapeFix.fix(s.pts, _pageSz[pn] ?? const Size(595, 842));
-            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0)..fill = _shapeFill && _closedPts(fx);
+            if (fx != null) fin = _BStroke(fx, s.color, s.widthFrac, 0);
           }
           if (identical(fin, s) && fin.kind == 0) {
             var pts = fin.pts;
             var wf = fin.widthFrac;
-            if (_smoothOn && pts.length >= 5) {
+            if (pts.length >= 5) {
               for (var k = 0; k < _smoothPasses; k++) {
                 final sp = <Offset>[pts.first];
                 for (var i = 1; i < pts.length - 1; i++) {
@@ -3784,7 +3759,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 pts = sp;
               }
             }
-            if (_pressOn && _pN > 3) {
+            if (_pN > 3) {
               final mean = _pSum / _pN;
               wf = wf * (0.5 + mean).clamp(0.6, 1.5).toDouble();
             }
@@ -4404,7 +4379,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       final q = Offset((vx * cs + vy * sn) / side + 0.5, (-vx * sn + vy * cs) / side + 0.5);
       final before = n.strokes.length;
       n.strokes.removeWhere((st) {
-        if ((_eraseKinds & (st.kind == 2 ? 2 : 1)) == 0) return false;
         final r = rad + st.w / 2;
         for (var i = 0; i < st.pts.length; i++) {
           final a = st.pts[i];
@@ -4432,10 +4406,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final out = <_Item>[];
     var changed = false;
     for (final it in list) {
-      if (!_eraseOk(it)) {
-        out.add(it);
-        continue;
-      }
       if (it is _BText) {
         final r = Rect.fromLTRB(
           it.rect.left * size.width,
@@ -6159,13 +6129,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ];
 
 
-  void _penMore() {
-    showPenMoreSheet(
-      context,
-      acts: _penActs(),
-    );
-  }
-
   double _penMul = 1.0;
   int _penType = 0;
   int _lnStyle = 0;
@@ -6302,14 +6265,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
   }
 
-  bool _eraseOk(_Item it) {
-    if (it is _BStroke) {
-      final bit = it.kind == 0 ? 1 : (it.kind == 1 ? 2 : (it.kind == 3 ? 4 : 8));
-      return (_eraseKinds & bit) != 0;
-    }
-    return (_eraseKinds & 16) != 0;
-  }
-
   List<Offset> _densify(List<Offset> pts, Size size, double step) {
     if (pts.length < 2 || step <= 0) return pts;
     final out = <Offset>[pts.first];
@@ -6368,8 +6323,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     final diag = math.sqrt(w * w + h * h);
     return diag > 0.05 && (p.first - p.last).distance < diag * 0.35 && path > diag * 2.0;
   }
-
-  bool _closedPts(List<Offset> p) => p.length > 3 && (p.first - p.last).distance < 0.02;
 
   _BStroke _cp(_BStroke it) => _BStroke(it.pts, it.color, it.widthFrac, it.kind)
     ..pen = it.pen
@@ -6897,29 +6850,22 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       case 'BantTemizle':
         _clearTape();
         break;
-      case 'Diğer':
-        _penMore();
-        break;
       case 'Çizimi kapat':
         _setTool(_Tool.off);
         break;
       default:
-        if (n.startsWith('SilgiBoyut:')) {
+        if (n.startsWith('Act:')) {
+          for (final a in _penActs()) {
+            if (a.$1 == n.substring(4)) a.$4();
+          }
+        } else if (n.startsWith('SilgiBoyut:')) {
           setState(() => _eraseMul = double.tryParse(n.substring(11)) ?? 1.0);
         } else if (n.startsWith('SilgiMod:')) {
           setState(() => _eraseMode = (int.tryParse(n.substring(9)) ?? 0).clamp(0, 3).toInt());
-        } else if (n.startsWith('SilgiFiltre:')) {
-          setState(() => _eraseKinds = (int.tryParse(n.substring(12)) ?? 31).clamp(1, 31).toInt());
         } else if (n.startsWith('Keskinlik:')) {
           setState(() => _penSharp = (int.tryParse(n.substring(10)) ?? 5).clamp(0, 10).toInt());
-        } else if (n.startsWith('TutSekil:')) {
-          setState(() => _holdShape = n.endsWith('1'));
-        } else if (n.startsWith('SekilDolgu:')) {
-          setState(() => _shapeFill = n.endsWith('1'));
         } else if (n.startsWith('DuzCizgiFos:')) {
           setState(() => _hlStraight = n.endsWith('1'));
-        } else if (n.startsWith('FosSabit:')) {
-          setState(() => _hlStab = (int.tryParse(n.substring(9)) ?? 0).clamp(0, 4).toInt());
         } else if (n.startsWith('CetvelAc:')) {
           setState(() => _ruler = n.endsWith('1'));
         } else if (n.startsWith('CetvelAci:')) {
@@ -6945,8 +6891,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           setState(() => _lnStyle = int.tryParse(n.substring(10)) ?? 0);
         } else if (n.startsWith('UcSekli:')) {
           setState(() => _hlTip = int.tryParse(n.substring(8)) ?? 0);
-        } else if (n.startsWith('Yumusatma:')) {
-          setState(() => _smoothPasses = int.tryParse(n.substring(10)) ?? 2);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('$n yakında.')));
         }
@@ -6978,8 +6922,6 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             canUndo: _hist.isNotEmpty,
             canRedo: _redo.isNotEmpty,
             onToolChanged: _penEvent,
-            onPressureChanged: (v) => _pressOn = v,
-            onSmoothingChanged: (v) => _smoothOn = v,
             stylusOnly: _stylusOnly,
             snapHl: _snapHl,
             scribbleOn: _scribbleOn,
@@ -7089,7 +7031,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_ed != null) {
-          _commitEdit();
+          // Geri tusu once Aa panelini kapatir.
+          if (_ed!.panel) {
+            setState(() => _ed!.panel = false);
+            if (_ed!.typing) _ed!.focus.requestFocus();
+          } else {
+            _commitEdit();
+          }
           return;
         }
         if (_searchOpen) {
@@ -7224,6 +7172,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   // Sayfa boyutlari bastan okunur; yatay ilk sayfada gecici esneme olmaz.
                   useProgressiveLoading: false,
                   params: PdfViewerParams(
+                    // Sayfa disindaki alan: varsayilan koyu gri yerine temaya uygun ton.
+                    backgroundColor: AppTheme.isDark(context) ? const Color(0xFF121316) : const Color(0xFFE8EAED),
                     layoutPages: _paged ? _pagedLayout : (_twoUp && MediaQuery.of(context).orientation == Orientation.landscape ? twoUpLayout : null),
                     pageAnchor: _paged ? PdfPageAnchor.all : PdfPageAnchor.top,
                     onInteractionStart: (_) {
