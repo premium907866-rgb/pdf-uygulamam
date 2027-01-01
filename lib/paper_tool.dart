@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'dart:typed_data';
 
@@ -17,6 +18,7 @@ import 'app_theme.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:pdfrx/pdfrx.dart' as rx;
 import 'page_render.dart' show renderPagePng;
+import 'page_copy.dart' show pageOrientation;
 
 const paperKinds = <int, String>{
   0: 'Çizgili', 1: 'Kareli', 2: 'Noktalı', 3: 'Boş', 4: 'Cornell', 5: 'Milimetrik', 6: 'Porte (müzik)',
@@ -25,6 +27,7 @@ const paperKinds = <int, String>{
 
 // Kullanicinin kendi resmi/PDF sayfasi: kagit turu 12; resim uygulama klasorunde saklanir.
 const customKind = 12;
+const paperToneNames = ['Beyaz', 'Krem', 'Açık sarı'];
 
 Future<File> _customFile(String id) async => File('${(await getApplicationDocumentsDirectory()).path}/paper_custom/$id');
 
@@ -169,13 +172,21 @@ String _foldTr(String s) => s
     .replaceAll('ü', 'u')
     .replaceAll('Ü', 'U');
 
-void drawCoverOn(sf.PdfPage page, List<int> c, String name, String date) {
+void drawCoverOn(sf.PdfPage page, List<int> c, String name, String date, {sf.PdfBitmap? image}) {
   final w = page.size.width;
   final h = page.size.height;
   page.graphics.drawRectangle(
     brush: sf.PdfSolidBrush(sf.PdfColor(c[0], c[1], c[2])),
     bounds: Rect.fromLTWH(0, 0, w, h),
   );
+  if (image != null) {
+    // Kendi resmi sayfayi doldurur; tasan kenar kirpilir.
+    final k = math.max(w / image.width, h / image.height);
+    final iw = image.width * k;
+    final ih = image.height * k;
+    page.graphics.drawImage(image, Rect.fromLTWH((w - iw) / 2, (h - ih) / 2, iw, ih));
+    return;
+  }
   page.graphics.drawRectangle(
     brush: sf.PdfSolidBrush(sf.PdfColor((c[0] * 0.7).round(), (c[1] * 0.7).round(), (c[2] * 0.7).round())),
     bounds: Rect.fromLTWH(0, 0, w * 0.07, h),
@@ -213,7 +224,7 @@ void drawCoverOn(sf.PdfPage page, List<int> c, String name, String date) {
 }
 
 // Kapak sayfasini yeniden cizer; eski tarih korunur.
-Future<Uint8List> redrawCover(Uint8List bytes, int color, String title) {
+Future<Uint8List> redrawCover(Uint8List bytes, int color, String title, [Uint8List? image]) {
   return Isolate.run(() async {
     final doc = sf.PdfDocument(inputBytes: bytes);
     try {
@@ -221,7 +232,7 @@ Future<Uint8List> redrawCover(Uint8List bytes, int color, String title) {
       final m = RegExp(r'\d{1,2}\.\d{1,2}\.\d{4}').allMatches(old);
       final now = DateTime.now();
       final date = m.isEmpty ? '${now.day}.${now.month}.${now.year}' : m.last.group(0)!;
-      drawCoverOn(doc.pages[0], coverColors[color], title, date);
+      drawCoverOn(doc.pages[0], coverColors[color], title, date, image: image == null ? null : sf.PdfBitmap(image));
       return Uint8List.fromList(await doc.save());
     } finally {
       doc.dispose();
@@ -229,9 +240,22 @@ Future<Uint8List> redrawCover(Uint8List bytes, int color, String title) {
   });
 }
 
-Future<(int, String)?> askCover(BuildContext context) async {
+// Telefon fotografinin yonu duzeltilir ve kapak icin kucultulur.
+Future<Uint8List?> _pickCoverImage() async {
+  final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg']);
+  if (f == null) return null;
+  final codec = await ui.instantiateImageCodec(await f.readAsBytes(), targetWidth: 1200, allowUpscaling: false);
+  final img = (await codec.getNextFrame()).image;
+  final data = await img.toByteData(format: ui.ImageByteFormat.png);
+  img.dispose();
+  codec.dispose();
+  return data?.buffer.asUint8List();
+}
+
+Future<(int, String, Uint8List?)?> askCover(BuildContext context) async {
   final name = TextEditingController(text: 'Defterim');
   var color = 0;
+  Uint8List? image;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -260,6 +284,25 @@ Future<(int, String)?> askCover(BuildContext context) async {
                       ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                if (image != null) ...[
+                  Image.memory(image!, height: 110, fit: BoxFit.contain),
+                  TextButton(onPressed: () => set(() => image = null), child: const Text('Resmi kaldır')),
+                ],
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      final data = await _pickCoverImage();
+                      if (data != null && ctx.mounted) set(() => image = data);
+                    } catch (_) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('Bu resim açılamadı.')));
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text('Kendi resmimi seç'),
+                ),
               ],
             ),
           ),
@@ -271,7 +314,7 @@ Future<(int, String)?> askCover(BuildContext context) async {
       ),
     ),
   );
-  return ok == true ? (color, name.text) : null;
+  return ok == true ? (color, name.text, image) : null;
 }
 
 // Defter kagidi bilgisi: (kagit, renk, ilk sayfa kapak mi). Defter degilse null.
@@ -330,7 +373,7 @@ Future<Uint8List?> paperInsert(Uint8List bytes, int afterIdx) async {
       final at = afterIdx.clamp(0, doc.pages.count - 1).toInt();
       final s = doc.pages[at].size;
       final size = doc.pages[at].rotation.index.isOdd ? Size(s.height, s.width) : s;
-      final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0);
+      final page = doc.pages.insert(at + 1, size, sf.PdfMargins()..all = 0, sf.PdfPageRotateAngle.rotateAngle0, pageOrientation(size));
       drawPaperOn(page, int.parse(m.group(1)!), int.parse(m.group(2)!).clamp(0, 2).toInt(), image: img == null ? null : sf.PdfBitmap(img));
       return Uint8List.fromList(await doc.save());
     } finally {
