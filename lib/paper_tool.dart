@@ -422,6 +422,7 @@ class _PaperScreenState extends State<_PaperScreen> {
   bool _busy = false;
   bool _cover = true;
   int _coverColor = 0;
+  Uint8List? _coverImage;
   Uint8List? _custom;
 
   Future<void> _pickCustom() async {
@@ -488,7 +489,20 @@ class _PaperScreenState extends State<_PaperScreen> {
 
   void _drawCover(sf.PdfDocument doc) {
     final now = DateTime.now();
-    drawCoverOn(doc.pages.add(), _covers[_coverColor], _coverTitle.text, '${now.day}.${now.month}.${now.year}');
+    final img = _coverImage;
+    drawCoverOn(doc.pages.add(), _covers[_coverColor], _coverTitle.text, '${now.day}.${now.month}.${now.year}',
+        image: img == null ? null : sf.PdfBitmap(img));
+  }
+
+  Future<void> _chooseCoverImage() async {
+    try {
+      final data = await _pickCoverImage();
+      if (data != null && mounted) setState(() => _coverImage = data);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('Bu resim açılamadı.')));
+      }
+    }
   }
 
   Future<void> _make() async {
@@ -684,6 +698,20 @@ class _PaperScreenState extends State<_PaperScreen> {
                                 physics: const NeverScrollableScrollPhysics(),
                                 children: [for (var i = 0; i < _covers.length; i++) Center(child: _coverDot(context, i))],
                               ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: OutlinedButton.icon(
+                                      onPressed: _chooseCoverImage,
+                                      icon: const Icon(Icons.image_outlined),
+                                      label: const Text('Kendi resmimi seç'),
+                                    ),
+                                  ),
+                                  if (_coverImage != null)
+                                    TextButton(onPressed: () => setState(() => _coverImage = null), child: const Text('Kaldır')),
+                                ],
+                              ),
                             ],
                           ),
                         )
@@ -803,7 +831,10 @@ class _PaperScreenState extends State<_PaperScreen> {
     final Widget paper = _kind == customKind && _custom != null
         ? Container(width: pw, height: ph, color: Colors.white, child: Image.memory(_custom!, fit: BoxFit.contain))
         : CustomPaint(size: Size(pw, ph), painter: _PaperPreview(_kind, _toneColors[_tone], _landscape, sq));
-    final face = Container(
+    final photo = _coverImage;
+    final face = photo != null
+        ? Image.memory(photo, width: pw, height: ph, fit: BoxFit.cover)
+        : Container(
       width: pw,
       height: ph,
       color: Color.fromARGB(255, c[0], c[1], c[2]),

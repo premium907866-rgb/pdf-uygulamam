@@ -1,0 +1,171 @@
+diff --git a/lib/big_viewer.dart b/lib/big_viewer.dart
+index e1d0e91..827e345 100644
+--- a/lib/big_viewer.dart
++++ b/lib/big_viewer.dart
+@@ -13,6 +13,7 @@ import 'app_settings.dart';
+ import 'app_theme.dart';
+ import 'image_place.dart';
+ import 'image_objects.dart';
++import 'image_crop.dart';
+ import 'package:file_picker/file_picker.dart' show FilePicker, FileType;
+ import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
+ import 'inline_text.dart';
+@@ -258,6 +259,23 @@ Future<void> _inkDrop(String key) async {
+   } catch (_) {}
+ }
+ 
++// Kopyaya kendi cizim kaydini verir. Icerik ayni kalsaydi iki dosya tek kaydi
++// paylasir, birinde silmek digerinin duzenlenebilir cizimlerini bozardi.
++Future<void> inkFork(File original, File copy) async {
++  try {
++    await _inkMigrate(original);
++    final dir = await _inkDir();
++    final key = await _inkKeyOf(original);
++    final base = File('$dir/$key.base.pdf');
++    final data = File('$dir/$key.json');
++    if (!await base.exists() || !await data.exists()) return;
++    await copy.writeAsString('\n%pm-kopya ${DateTime.now().microsecondsSinceEpoch}\n', mode: FileMode.append, flush: true);
++    final own = await _inkKeyOf(copy);
++    await base.copy('$dir/$own.base.pdf');
++    await data.copy('$dir/$own.json');
++  } catch (_) {}
++}
++
+ // Eski surumun dosya yaninda tuttugu cizimler: yalniz dosya o kayittan
+ // hemen sonra bir daha degismediyse yeni depoya alinir.
+ Future<void> _inkMigrate(File f) async {
+@@ -5096,6 +5114,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+     setState(() {});
+   }
+ 
++  Future<void> _cropImg(PImg m) async {
++    final r = await Navigator.push<CroppedImage>(context, MaterialPageRoute(builder: (_) => ImageCropScreen(bytes: m.bytes)));
++    if (r == null || !mounted) return;
++    m.bytes = r.bytes;
++    m.w = m.w * r.widthPart;
++    m.ar = r.aspect;
++    _selectImg(m);
++  }
++
+   // Bekleyen gorselleri sayfalara isler. Hepsi islendiyse true doner.
+   Future<bool> _fixImgs() async {
+     if (_imgs.items.isEmpty) return true;
+@@ -5150,6 +5177,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+                 m.cover = !m.cover;
+                 _selectImg(m);
+               }),
++            if (m != null) b(Icons.crop_rounded, 'Kırp', () => _cropImg(m)),
+             if (m != null)
+               b(Icons.delete_outline_rounded, 'Sil', () {
+                 _imgs.items.remove(m);
+@@ -5307,12 +5335,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+         case 'studio':
+           if (!mounted) return;
+           final isNotebook = await paperInfo(base) != null;
++          final marked = (await ResumeStore.marks(widget.file.path)).toSet();
+           if (!mounted) return;
+           final res = await Navigator.push<Object?>(
+             context,
+             MaterialPageRoute(
+               builder: (_) =>
+-                  ProPageOrganizerScreen(bytes: base, name: widget.title, inPlace: isNotebook),
++                  ProPageOrganizerScreen(bytes: base, name: widget.title, inPlace: isNotebook, marks: marked),
+             ),
+           );
+           if (res is StudioResult) await _applyStudio(res);
+@@ -5357,18 +5386,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
+           if (!mounted) return;
+           final opt = await PageAdd.ask(context, paper: nbInfo?.$1, tone: nbInfo?.$2 ?? 0);
+           if (opt == null) return;
+-          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land);
++          final added = opt.count;
++          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land, count: added);
+           if (!opt.atEnd) {
+             for (final q in _postits.notes) {
+-              if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page++;
+-              if (q.src != null && q.src! > (opt.before ? pIdx : pIdx + 1)) q.src = q.src! + 1;
++              if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page += added;
++              if (q.src != null && q.src! > (opt.before ? pIdx : pIdx + 1)) q.src = q.src! + added;
+             }
+             _postits.changed();
+           }
+-          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land));
++          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land, count: added));
+           final from = opt.atEnd ? 1 << 30 : (opt.before ? pIdx + 1 : pIdx + 2);
+-          await _applyBytes(out5, 'Sayfa eklendi.', base: nb5, ink: _shiftInk(from, 1));
+-          await ResumeStore.remapMarks(widget.file.path, (p) => p >= from ? p + 1 : p);
++          await _applyBytes(out5, added == 1 ? 'Sayfa eklendi.' : '$added sayfa eklendi.', base: nb5, ink: _shiftInk(from, added));
++          await ResumeStore.remapMarks(widget.file.path, (p) => p >= from ? p + added : p);
+         case 'delete':
+           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
+           final nb3 = await _inkBaseEdit((b) => ProViewerOps.deletePage(b, pIdx, null));
+diff --git a/lib/pro_tools.dart b/lib/pro_tools.dart
+index 899dd56..3d048a2 100644
+--- a/lib/pro_tools.dart
++++ b/lib/pro_tools.dart
+@@ -151,7 +151,9 @@ class ProPageOrganizerScreen extends StatefulWidget {
+   final String name;
+   final bool inPlace; // onay tusu kopya cikarmaz, sonucu okuyucuya verir
+ 
+-  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name, this.inPlace = false});
++  final Set<int> marks; // yer imli sayfalar (1'den)
++
++  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name, this.inPlace = false, this.marks = const {}});
+ 
+   @override
+   State<ProPageOrganizerScreen> createState() => _ProPageOrganizerScreenState();
+@@ -163,6 +165,9 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+   bool _loading = true;
+   bool _saving = false;
+   String? _error;
++  bool _onlyMarked = false;
++
++  bool _marked(_StudioPage e) => e.srcDocIndex == 0 && widget.marks.contains(e.srcPageIndex + 1);
+ 
+   @override
+   void initState() {
+@@ -392,6 +397,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+                     ),
+                   ),
+                 ),
++                if (_marked(e)) const Icon(Icons.bookmark_rounded, size: 18, color: Color(0xFFE5484D)),
+                 const Spacer(),
+                 GestureDetector(
+                   onTap: () => setState(() => e.selected = !e.selected),
+@@ -477,6 +483,11 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+ 
+   Widget _screen(BuildContext context) {
+     final selectedCount = _pages.where((e) => e.selected).length;
++    final hasMarked = _pages.any(_marked);
++    final shown = [
++      for (var i = 0; i < _pages.length; i++)
++        if (!_onlyMarked || !hasMarked || _marked(_pages[i])) i,
++    ];
+     return Scaffold(
+       backgroundColor: AppTheme.bg(context),
+       appBar: AppBar(
+@@ -487,6 +498,12 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+               onPressed: _saving ? null : () => _save(onlySelected: true),
+               child: Text('Seçili ($selectedCount)', style: const TextStyle(fontWeight: FontWeight.bold)),
+             ),
++          if (!_loading && _error == null && hasMarked)
++            IconButton(
++              tooltip: _onlyMarked ? 'Tüm sayfalar' : 'Yalnız yer imliler',
++              icon: Icon(_onlyMarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
++              onPressed: () => setState(() => _onlyMarked = !_onlyMarked),
++            ),
+           if (!_loading && _error == null)
+             IconButton(
+               tooltip: widget.inPlace ? 'Deftere uygula' : 'Tümünü Kaydet',
+@@ -534,8 +551,9 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
+                     crossAxisSpacing: 10,
+                     childAspectRatio: 0.68,
+                   ),
+-                  itemCount: _pages.length,
+-                  itemBuilder: (_, i) {
++                  itemCount: shown.length,
++                  itemBuilder: (_, k) {
++                    final i = shown[k];
+                     final e = _pages[i];
+                     return LongPressDraggable<int>(
+                       key: ValueKey(e.id),
