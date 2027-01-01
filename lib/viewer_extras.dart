@@ -91,6 +91,7 @@ class ViewerExtras {
   ) async {
     final outline = await _outline(controller);
     var marks = await ResumeStore.marks(path);
+    var names = await ResumeStore.markNames(path);
     final collapsed = <int>{};
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
@@ -125,8 +126,12 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                                 padding: const EdgeInsets.all(8),
                                 child: FilledButton.icon(
                                   onPressed: () async {
+                                    final n = await _askMarkName(ctx, names[page] ?? '');
+                                    if (n == null) return;
                                     await ResumeStore.addMark(path, page);
+                                    await ResumeStore.setMarkName(path, page, n);
                                     marks = await ResumeStore.marks(path);
+                                    names = await ResumeStore.markNames(path);
                                     setS(() {});
                                   },
                                   icon: const Icon(Icons.bookmark_add_outlined),
@@ -141,18 +146,35 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                                           for (final p in marks)
                                             ListTile(
                                               leading: const Icon(Icons.bookmark),
-                                              title: Text('Sayfa $p'),
+                                              title: Text(names[p] ?? 'Sayfa $p'),
+                                              subtitle: names[p] == null ? null : Text('Sayfa $p'),
                                               onTap: () {
                                                 Navigator.pop(ctx);
                                                 go(p);
                                               },
-                                              trailing: IconButton(
+                                              trailing: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  IconButton(
+                                                    tooltip: 'Adlandır',
+                                                    icon: const Icon(Icons.edit_outlined),
+                                                    onPressed: () async {
+                                                      final n = await _askMarkName(ctx, names[p] ?? '');
+                                                      if (n == null) return;
+                                                      await ResumeStore.setMarkName(path, p, n);
+                                                      names = await ResumeStore.markNames(path);
+                                                      setS(() {});
+                                                    },
+                                                  ),
+                                                  IconButton(
                                                 icon: const Icon(Icons.delete_outline),
                                                 onPressed: () async {
                                                   await ResumeStore.removeMark(path, p);
                                                   marks = await ResumeStore.marks(path);
                                                   setS(() {});
                                                 },
+                                              ),
+                                                ],
                                               ),
                                             ),
                                         ],
@@ -169,6 +191,28 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
             ),
           );
         },
+      ),
+    );
+  }
+
+  // Yer imine ad verir; vazgecilirse null, bos birakilirsa yalniz sayfa numarasi gorunur.
+  static Future<String?> _askMarkName(BuildContext context, String cur) {
+    final c = TextEditingController(text: cur);
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Yer imi adı'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(hintText: 'İstersen boş bırak'),
+          onSubmitted: (v) => Navigator.pop(d, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('İptal')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Kaydet')),
+        ],
       ),
     );
   }
