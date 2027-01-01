@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 import 'color_palette.dart' show PaletteStore, showColorPalette;
-import 'fav_pens.dart';
+import 'pen_more_sheet.dart';
 
 // Kalem çubuğu (Paperline): koyu lacivert araç çubuğu + açılır ayar paneli (kalem / fosforlu / silgi).
 class PdfPenToolbar extends StatefulWidget {
@@ -16,8 +16,6 @@ class PdfPenToolbar extends StatefulWidget {
   final ValueChanged<double>? onWidthChanged;
   final ValueChanged<double>? onOpacityChanged;
   final ValueChanged<String>? onToolChanged;
-  final ValueChanged<bool>? onPressureChanged;
-  final ValueChanged<bool>? onSmoothingChanged;
   final bool dirty;
   final bool canUndo;
   final bool canRedo;
@@ -35,8 +33,6 @@ class PdfPenToolbar extends StatefulWidget {
     this.onWidthChanged,
     this.onOpacityChanged,
     this.onToolChanged,
-    this.onPressureChanged,
-    this.onSmoothingChanged,
     this.dirty = false,
     this.canUndo = true,
     this.canRedo = true,
@@ -78,6 +74,30 @@ class _Dashed extends CustomPainter {
   bool shouldRepaint(covariant _Dashed old) => old.color != color;
 }
 
+class _DashedPill extends CustomPainter {
+  final Color color;
+  _DashedPill(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(1.75, .75, size.width - 3.5, size.height - 1.5), const Radius.circular(23)));
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, math.min(d + 4, m.length)), p);
+        d += 7;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedPill old) => old.color != color;
+}
+
 class _Wave extends CustomPainter {
   final double w;
   final Color color;
@@ -105,11 +125,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   static Map<String, dynamic>? _mem;
 
   bool settingsOpen = false;
-  bool pressure = true;
-  bool smoothing = true;
   bool collapsed = false;
-  bool leftHand = false;
-  int smoothLevel = 2;
   double eraseSize = 1.0;
   bool _sty = false;
   bool _eBack = false;
@@ -120,11 +136,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Set<String> _hide = {};
   int _em = 0;
   int _sharp = 5;
-  bool _holdShape = true;
-  bool _shapeFill = false;
   bool _hlStraight = false;
-  int _hlStab = 0;
-  int _eKinds = 31;
   bool _ruleOn = false;
   int _ruleAngle = -1;
   int _ruleUnit = 0;
@@ -146,7 +158,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   };
 
   List<Color> _recent = [];
-  List<FavPen> _favs = [];
 
   static const Color _bar = Color(0xFF1A2347);
 
@@ -248,24 +259,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   void _apply(Map<String, dynamic> m) {
     selectedPen = ((m['pen'] as num?) ?? 0).toInt().clamp(0, 4).toInt();
-    pressure = m['pressure'] != false;
-    smoothing = m['smoothing'] != false;
-    smoothLevel = ((m['level'] as num?) ?? 2).toInt().clamp(1, 4).toInt();
-    leftHand = m['left'] == true;
     eraseSize = ((m['erase'] as num?) ?? 1.0).toDouble().clamp(0.5, 3.0).toDouble();
     _sty = m['stylus'] == true;
     _em = ((m['emode'] as num?) ?? 0).toInt().clamp(0, 3).toInt();
-    _eKinds = ((m['ekinds'] as num?) ?? 31).toInt().clamp(1, 31).toInt();
-    if (m['ekinds'] == null && _em == 2) {
-      _em = 0;
-      _eKinds = 2;
-    }
     if (_em == 2) _em = 1;
     _sharp = ((m['sharp'] as num?) ?? 5).toInt().clamp(0, 10).toInt();
-    _holdShape = m['hold'] != false;
-    _shapeFill = m['sfill'] == true;
     _hlStraight = m['hstraight'] == true;
-    _hlStab = ((m['hstab'] as num?) ?? 0).toInt().clamp(0, 4).toInt();
     _ruleAngle = ((m['ruleangle'] as num?) ?? -1).toInt().clamp(-1, 179).toInt();
     _ruleUnit = ((m['ruleunit'] as num?) ?? 0).toInt().clamp(0, 1).toInt();
     final pl = m['pals'];
@@ -318,19 +317,11 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
       _v[_vk] = _snap();
       final m = <String, dynamic>{
         'pen': selectedPen,
-        'pressure': pressure,
-        'smoothing': smoothing,
-        'level': smoothLevel,
-        'left': leftHand,
         'erase': eraseSize,
         'stylus': _sty,
         'emode': _em,
-        'ekinds': _eKinds,
         'sharp': _sharp,
-        'hold': _holdShape,
-        'sfill': _shapeFill,
         'hstraight': _hlStraight,
-        'hstab': _hlStab,
         'ruleangle': _ruleAngle,
         'ruleunit': _ruleUnit,
         'pals': _pals,
@@ -348,19 +339,12 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   // Kayıtlı ayarları görüntüleyiciye bildirir.
   void _emitAll() {
-    widget.onPressureChanged?.call(pressure);
-    widget.onSmoothingChanged?.call(smoothing);
     final t = widget.onToolChanged;
     if (t != null) {
-      t('Yumusatma:$smoothLevel');
       t('SilgiBoyut:${eraseSize.toStringAsFixed(2)}');
       t('SilgiMod:$_em');
-      t('SilgiFiltre:$_eKinds');
       t('Keskinlik:$_sharp');
-      t('TutSekil:${_holdShape ? 1 : 0}');
-      t('SekilDolgu:${_shapeFill ? 1 : 0}');
       t('DuzCizgiFos:${_hlStraight ? 1 : 0}');
-      t('FosSabit:$_hlStab');
       t('CetvelAci:$_ruleAngle');
       t('CetvelBirim:$_ruleUnit');
       t('SilgiGeri:${_eBack ? 1 : 0}');
@@ -397,11 +381,9 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   Future<void> _loadExtras() async {
     try {
       final r = await PaletteStore.load();
-      final f = await FavStore.load();
       if (!mounted) return;
       setState(() {
         _recent = r.take(5).map((e) => Color(e)).toList();
-        _favs = f;
       });
     } catch (_) {}
   }
@@ -424,39 +406,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     _persist();
   }
 
-  Future<void> _addFav() async {
-    if (_favs.length >= 3) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('En fazla 3 kayıtlı kalem.')));
-      return;
-    }
-    final f = FavPen(selectedPen == 4 ? 1 : 0, _cur.toARGB32(), 1, strokeWidth / 3.0);
-    setState(() => _favs = [..._favs, f]);
-    await FavStore.save(_favs);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: const Duration(milliseconds: 4000), content: Text('Favorilere eklendi.')));
-    }
-  }
-
-  void _applyFav(FavPen f) {
-    final c = Color(f.color);
-    final pen = f.tool == 1 ? 4 : (selectedPen == 4 ? 0 : selectedPen);
-    setState(() {
-      selectedPen = pen;
-      selectedColor = -1;
-      _cur = c;
-      strokeWidth = (f.mul * 3.0).clamp(0.5, 20.0).toDouble();
-    });
-    widget.onToolChanged?.call(penNames[pen]);
-    widget.onColorChanged?.call(c);
-    widget.onWidthChanged?.call(strokeWidth);
-    _persist();
-  }
-
-  Future<void> _removeFav(FavPen f) async {
-    setState(() => _favs = _favs.where((e) => e != f).toList());
-    await FavStore.save(_favs);
-  }
-
   @override
   Widget build(BuildContext context) {
     if (collapsed) return _collapsedChip();
@@ -475,18 +424,14 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  // Küçültülmüş çubuk: tek yuvarlak düğme. Dokun: aç; uzun bas: sol/sağ.
+  // Küçültülmüş çubuk: tek yuvarlak düğme. Dokun: aç.
   Widget _collapsedChip() {
     return SizedBox(
       width: double.infinity,
       child: Align(
-        alignment: leftHand ? Alignment.centerLeft : Alignment.centerRight,
+        alignment: Alignment.centerRight,
         child: GestureDetector(
           onTap: () => setState(() => collapsed = false),
-          onLongPress: () {
-            setState(() => leftHand = !leftHand);
-            _persist();
-          },
           child: Container(
             width: 52,
             height: 52,
@@ -514,110 +459,46 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
+  // En sagdaki tus: Tum Araclar.
   void _moreSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        Widget tile(IconData ic, String label, String ev, {VoidCallback? onTap}) => Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  if (onTap != null) {
-                    onTap();
-                  } else {
-                    widget.onToolChanged?.call(ev);
-                  }
-                },
-                child: Container(
-                  height: 84,
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: BoxDecoration(color: AppTheme.fill(ctx), borderRadius: BorderRadius.circular(16)),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(ic, size: 26, color: AppTheme.accent(ctx)),
-                      const SizedBox(height: 6),
-                      Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.text(ctx))),
-                    ],
-                  ),
-                ),
-              ),
-            );
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Daha fazla', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(ctx))),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    tile(Icons.text_fields_rounded, 'Yazı', 'Metin'),
-                    tile(Icons.category_outlined, 'Şekil', 'Şekiller'),
-                    tile(Icons.image_outlined, 'Görsel', 'Resim'),
-                    tile(Icons.sticky_note_2_outlined, 'Post-it', 'Yapışkan'),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    tile(Icons.highlight_alt_rounded, 'Lazer', 'Lazer'),
-                    tile(Icons.view_stream_rounded, 'Bant', 'Bant'),
-                    tile(Icons.straighten_rounded, 'Cetvel', 'Cetvel', onTap: _rulerSheet),
-                    tile(Icons.draw_outlined, 'İmza', 'İmza'),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: Icon(Icons.draw_outlined, color: AppTheme.accent(ctx)),
-                  title: const Text('Sadece kalemle çiz'),
-                  value: widget.stylusOnly,
-                  onChanged: (v) {
-                    Navigator.pop(ctx);
-                    _sty = v;
-                    widget.onToolChanged?.call('SadeceKalem:${v ? 1 : 0}');
-                    _persist();
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: Icon(Icons.text_fields_rounded, color: AppTheme.accent(ctx)),
-                  title: const Text('Fosforlu kelimeye yapışsın'),
-                  value: widget.snapHl,
-                  onChanged: (v) {
-                    Navigator.pop(ctx);
-                    widget.onToolChanged?.call('Yapisma:${v ? 1 : 0}');
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  secondary: Icon(Icons.gesture_rounded, color: AppTheme.accent(ctx)),
-                  title: const Text('Karalayarak sil'),
-                  value: widget.scribbleOn,
-                  onChanged: (v) {
-                    Navigator.pop(ctx);
-                    widget.onToolChanged?.call('Karalama:${v ? 1 : 0}');
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.tune_rounded, color: AppTheme.accent(ctx)),
-                  title: const Text('Tüm işaretleme araçları'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    widget.onToolChanged?.call('Diğer');
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    AllTool ev(IconData? ic, String label, String event, {String? sym, TextDecoration? deco}) =>
+        AllTool(label, () => widget.onToolChanged?.call(event), icon: ic, sym: sym, deco: deco);
+    showAllTools(
+      context,
+      sections: [
+        ('Ekle', [
+          ev(Icons.category_outlined, 'Şekil', 'Şekiller'),
+          ev(Icons.image_outlined, 'Görsel', 'Resim'),
+          ev(Icons.sticky_note_2_outlined, 'Post-it', 'Yapışkan'),
+          ev(Icons.draw_outlined, 'İmza', 'İmza'),
+          ev(Icons.table_chart_outlined, 'Tablo', 'Act:table'),
+          ev(Icons.emoji_emotions_outlined, 'Çıkartma', 'Act:sticker'),
+          AllTool('Cetvel', _rulerSheet, icon: Icons.straighten_rounded),
+          ev(Icons.expand_rounded, 'Boşluk Ekle', 'Act:space'),
+        ]),
+        ('İşaretle', [
+          ev(null, 'Alt Çizgi', 'Act:underline', sym: 'U', deco: TextDecoration.underline),
+          ev(null, 'Üstü Çizili', 'Act:strike', sym: 'S', deco: TextDecoration.lineThrough),
+          ev(Icons.visibility_off_outlined, 'Karartma', 'Act:redact'),
+          ev(Icons.highlight_alt_rounded, 'Lazer', 'Lazer'),
+          ev(Icons.view_stream_rounded, 'Bant', 'Bant'),
+        ]),
+        ('Düzenle', [
+          ev(Icons.spellcheck, 'Metni Düzelt', 'Act:fixtext'),
+          ev(Icons.crop_original_rounded, 'Resmi Düzenle', 'Act:liftimg'),
+          ev(Icons.content_cut, 'Parça Kes', 'Act:clip'),
+          ev(Icons.layers_outlined, 'Post-it işle', 'Act:postitburn'),
+        ]),
+      ],
+      switches: [
+        AllSwitch('Sadece kalemle çiz', Icons.draw_outlined, widget.stylusOnly, (v) {
+          _sty = v;
+          widget.onToolChanged?.call('SadeceKalem:${v ? 1 : 0}');
+          _persist();
+        }),
+        AllSwitch('Fosforlu kelimeye yapışsın', Icons.text_fields_rounded, widget.snapHl, (v) => widget.onToolChanged?.call('Yapisma:${v ? 1 : 0}')),
+        AllSwitch('Karalayarak sil', Icons.gesture_rounded, widget.scribbleOn, (v) => widget.onToolChanged?.call('Karalama:${v ? 1 : 0}')),
+      ],
     );
   }
 
@@ -748,38 +629,60 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  Widget _pillBtn(IconData? icon, String label, {String? call, bool panel = false, bool? active}) {
+  static const Color _ink = Color(0xFF26282D);
+
+  // Simge + kucuk ad; secili arac koyu hap, Kaydir kesikli mavi cerceveli.
+  Widget _pillBtn(IconData? icon, String label, {String? text, String? call, bool panel = false, bool? active, bool dashed = false}) {
     final on = active ?? widget.activeName == label;
-    final accent = AppTheme.accent(context);
-    final c = on ? accent : AppTheme.text2(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (panel && on) {
-          setState(() => settingsOpen = !settingsOpen);
-        } else {
-          if (call == 'DahaFazla') {
-            _moreSheet();
-          } else {
-            widget.onToolChanged?.call(call ?? label);
-          }
-          if (settingsOpen) setState(() => settingsOpen = false);
-        }
-      },
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(color: on ? accent.withValues(alpha: 0.14) : Colors.transparent, shape: BoxShape.circle),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            icon == null ? CustomPaint(size: const Size(22, 22), painter: _Dashed(c)) : Icon(icon, size: 23, color: c),
-            if (panel && on)
-              Positioned(
-                bottom: 1,
-                child: Icon(settingsOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 12, color: accent),
+    final mark = dashed && !on;
+    final c = on ? Colors.white : _ink;
+    final sub = on ? const Color(0xFFCFD3DA) : (mark ? const Color(0xFF1450C8) : const Color(0xFF6B6F77));
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: on,
+        label: text ?? label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (panel && on) {
+              setState(() => settingsOpen = !settingsOpen);
+            } else {
+              if (call == 'DahaFazla') {
+                _moreSheet();
+              } else {
+                widget.onToolChanged?.call(call ?? label);
+              }
+              if (settingsOpen) setState(() => settingsOpen = false);
+            }
+          },
+          child: CustomPaint(
+            foregroundPainter: mark ? _DashedPill(const Color(0xFF2F6FED)) : null,
+            child: Container(
+              height: 52,
+              margin: const EdgeInsets.symmetric(horizontal: 1),
+              decoration: BoxDecoration(
+                color: on ? const Color(0xFF151619) : (mark ? const Color(0xFFEEF2F8) : Colors.transparent),
+                borderRadius: BorderRadius.circular(24),
               ),
-          ],
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  icon == null ? CustomPaint(size: const Size(20, 20), painter: _Dashed(c)) : Icon(icon, size: 21, color: c),
+                  const SizedBox(height: 3),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      text ?? label,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(fontSize: 10, height: 1, color: sub, fontWeight: mark ? FontWeight.w700 : FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -787,46 +690,39 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _toolbar() {
     final pill = Material(
-      color: AppTheme.card(context),
+      color: const Color(0xEBFFFFFF),
       elevation: 10,
       shadowColor: Colors.black87,
-      borderRadius: BorderRadius.circular(34),
+      borderRadius: BorderRadius.circular(30),
       child: Container(
-        height: 54,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(34),
-          border: Border.all(color: AppTheme.line(context)),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: const Color(0xF2FFFFFF)),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onLongPress: _editDock,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _pillBtn(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
-                  if (!_hide.contains('Fosforlu')) _pillBtn(Icons.border_color, 'Fosforlu', panel: true),
-                  if (!_hide.contains('Silgi')) _pillBtn(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
-                  if (!_hide.contains('Seçim')) _pillBtn(null, 'Seçim'),
-                  _pillBtn(Icons.text_fields_rounded, 'Metin'),
-                  _pillBtn(widget.navOn ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, 'Kaydır', call: 'Kaydır', active: widget.navOn),
-                  _pillBtn(Icons.apps_rounded, 'Daha fazla', call: 'DahaFazla', active: const {'Şekiller', 'Bant', 'Lazer'}.contains(widget.activeName)),
-                ],
-              ),
-            ),
-          ],
+        child: GestureDetector(
+          onLongPress: _editDock,
+          child: Row(
+            children: [
+              _pillBtn(penIcons[selectedPen], 'Kalem', call: penNames[selectedPen], panel: true),
+              if (!_hide.contains('Fosforlu')) _pillBtn(Icons.border_color, 'Fosforlu', panel: true),
+              if (!_hide.contains('Silgi')) _pillBtn(Icons.auto_fix_normal_rounded, 'Silgi', panel: true),
+              if (!_hide.contains('Seçim')) _pillBtn(null, 'Seçim'),
+              _pillBtn(Icons.text_fields_rounded, 'Metin'),
+              _pillBtn(widget.navOn ? Icons.edit_outlined : Icons.pan_tool_alt_outlined, 'Kaydır', call: 'Kaydır', active: widget.navOn, dashed: true),
+              _pillBtn(Icons.apps_rounded, 'Daha fazla', text: 'Diğer', call: 'DahaFazla', active: const {'Şekiller', 'Bant', 'Lazer'}.contains(widget.activeName)),
+            ],
+          ),
         ),
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 8, left: 9, right: 9),
+      padding: const EdgeInsets.only(top: 8, left: 10, right: 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: pill),
+          Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: pill)),
           if (settingsOpen) ...[
             const SizedBox(height: 8),
             _settingsPanel(),
@@ -892,18 +788,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
     );
   }
 
-  // Çubuk seçenekleri: sol el.
-  Widget _barRow() {
-    return Row(
-      children: [
-        _toggle(Icons.front_hand_outlined, 'Sol el', leftHand, () {
-          setState(() => leftHand = !leftHand);
-          _persist();
-        }),
-      ],
-    );
-  }
-
   Widget _label(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(t, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
@@ -939,7 +823,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
 
   Widget _eraserPanel() {
     const sizes = [0.6, 1.2, 2.4];
-    const kinds = [(1, 'Kalem'), (2, 'Fosforlu'), (4, 'Bant'), (8, 'Alt çizgi'), (16, 'Yazı ve çıkartma')];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -987,27 +870,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
           style: TextStyle(fontSize: 11.5, color: AppTheme.sub(context)),
         ),
         const SizedBox(height: 12),
-        _label('Neleri sil'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final k in kinds)
-              FilterChip(
-                label: Text(k.$2, style: const TextStyle(fontSize: 12)),
-                selected: (_eKinds & k.$1) != 0,
-                visualDensity: VisualDensity.compact,
-                onSelected: (v) {
-                  var nk = v ? (_eKinds | k.$1) : (_eKinds & ~k.$1);
-                  if (nk == 0) nk = k.$1;
-                  setState(() => _eKinds = nk);
-                  widget.onToolChanged?.call('SilgiFiltre:$nk');
-                  _persist();
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
         Row(
           children: [
             _toggle(Icons.undo_rounded, 'Silince kaleme dön', _eBack, () {
@@ -1151,39 +1013,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
           _optRow(isPen),
-          if (isPen) ...[
-            Row(
-              children: [
-                _toggle(Icons.touch_app_outlined, 'Basınç duyarlılığı', pressure, () {
-                  setState(() => pressure = !pressure);
-                  widget.onPressureChanged?.call(pressure);
-                  _persist();
-                }),
-                const SizedBox(width: 8),
-                _toggle(Icons.gesture_rounded, 'Yumuşatma', smoothing, () {
-                  setState(() => smoothing = !smoothing);
-                  widget.onSmoothingChanged?.call(smoothing);
-                  _persist();
-                }),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _toggle(Icons.pan_tool_alt_outlined, 'Tut ve şekle çevir', _holdShape, () {
-                  setState(() => _holdShape = !_holdShape);
-                  widget.onToolChanged?.call('TutSekil:${_holdShape ? 1 : 0}');
-                  _persist();
-                }),
-                const SizedBox(width: 8),
-                _toggle(Icons.format_color_fill_rounded, 'Şekil dolgusu', _shapeFill, () {
-                  setState(() => _shapeFill = !_shapeFill);
-                  widget.onToolChanged?.call('SekilDolgu:${_shapeFill ? 1 : 0}');
-                  _persist();
-                }),
-              ],
-            ),
-          ],
           if (isHl) ...[
             Row(
               children: [
@@ -1194,53 +1023,7 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
                 }),
               ],
             ),
-            const SizedBox(height: 6),
-            _label('Çizgi sabitleme  ${_hlStab == 0 ? 'kapalı' : _hlStab}'),
-            Slider(
-              value: _hlStab.toDouble(),
-              min: 0,
-              max: 4,
-              divisions: 4,
-              onChanged: (v) {
-                setState(() => _hlStab = v.round());
-                widget.onToolChanged?.call('FosSabit:$_hlStab');
-              },
-              onChangeEnd: (_) => _persist(),
-            ),
           ],
-          if (isPen) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text('Kayıtlı kalemler', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
-                const SizedBox(width: 10),
-                for (final f in _favs)
-                  GestureDetector(
-                    onTap: () => _applyFav(f),
-                    onLongPress: () => _removeFav(f),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(color: AppTheme.fill(context), shape: BoxShape.circle),
-                      child: Icon(f.tool == 1 ? Icons.border_color : Icons.edit, size: 18, color: Color(f.color)),
-                    ),
-                  ),
-                InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: _addFav,
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(color: AppTheme.accentSoft(context), shape: BoxShape.circle),
-                    child: Icon(Icons.add, size: 20, color: AppTheme.accent(context)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
-          _barRow(),
                   ],
                 ),
         ),
