@@ -1,221 +1,170 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'app_theme.dart';
 
-typedef PenAct = (String, IconData, String, VoidCallback);
+// "Tüm Araçlar" sayfası: kalem çubuğunun en sağındaki tuşla açılır.
+class AllTool {
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final String? sym; // simge yerine harf (U, S)
+  final TextDecoration? deco;
+  const AllTool(this.label, this.onTap, {this.icon, this.sym, this.deco});
+}
 
-// Belge/sayfa/disa aktarma islemleri 3 nokta menusunde; burada yalnizca isaretleme araclari gorunur.
-const Set<String> _hidden = {
-  'studio', 'dup', 'imgplace', 'sign', 'search', 'jump', 'marks', 'notes', 'form', 'crop', 'rotate', 'delete',
-  'compress', 'word', 'print', 'saveas', 'share', 'addpage', 'pdfinfo', 'toimg', 'zoomwin', 'newtab',
-  'tpl', 'cover', 'stylusonly', 'flatten', 'watermark', 'split', 'exttext', 'clearpage',
-  'kaydir', 'postit', 'laser', 'tape',
-  'exporthl', 'editpdf', 'snaphl', 'hideink', 'inklock', 'thumbs',
-};
+class AllSwitch {
+  final String label;
+  final IconData icon;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const AllSwitch(this.label, this.icon, this.value, this.onChanged);
+}
 
-// Varsayılan sıra (kayıtlı sıra varsa o kullanılır).
-const List<String> _pref = [
-  'postit', 'redact', 'studio', 'laser', 'imgplace', 'underline', 'strike', 'tape', 'erasemode',
-  'fixtext', 'liftimg', 'space', 'search', 'jump', 'clip', 'marks', 'notes', 'form', 'crop',
-  'rotate', 'delete', 'compress', 'word', 'print', 'saveas', 'share', 'sticker',
-  'postitburn', 'kaydir',
-];
-
-// "Diğer Araçlar" sayfası: araçları ızgarada gösterir. Düzenle modunda sürükleyerek sıralanır,
-// raptiye ile üst kalem çubuğuna eklenir/çıkarılır.
-Future<void> showPenMoreSheet(
+Future<void> showAllTools(
   BuildContext context, {
-  required List<PenAct> acts,
+  required List<(String, List<AllTool>)> sections,
+  required List<AllSwitch> switches,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _MoreSheet(
-      acts: acts,
-    ),
+    backgroundColor: AppTheme.card(context),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (_) => _AllToolsSheet(sections: sections, switches: switches),
   );
 }
 
-class _MoreSheet extends StatefulWidget {
-  final List<PenAct> acts;
-  const _MoreSheet({
-    required this.acts,
-  });
+class _AllToolsSheet extends StatefulWidget {
+  final List<(String, List<AllTool>)> sections;
+  final List<AllSwitch> switches;
+  const _AllToolsSheet({required this.sections, required this.switches});
 
   @override
-  State<_MoreSheet> createState() => _MoreSheetState();
+  State<_AllToolsSheet> createState() => _AllToolsSheetState();
 }
 
-class _MoreSheetState extends State<_MoreSheet> {
-  bool _edit = false;
-  List<String> _order = [];
+class _AllToolsSheetState extends State<_AllToolsSheet> {
+  String _q = '';
 
-  @override
-  void initState() {
-    super.initState();
-    _order = _defaultOrder();
-    _loadOrder();
-  }
+  // Turkce buyuk harfler once cevrilir (I/İ).
+  static String _low(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
 
-  List<String> _defaultOrder() {
-    final keys = widget.acts.map((a) => a.$1).toList();
-    final out = <String>[for (final k in _pref) if (keys.contains(k)) k];
-    for (final k in keys) {
-      if (!out.contains(k)) out.add(k);
-    }
-    return out;
-  }
-
-  Future<File> _file() async {
-    final d = await getApplicationDocumentsDirectory();
-    return File('${d.path}/pen_more_order.json');
-  }
-
-  Future<void> _loadOrder() async {
-    try {
-      final f = await _file();
-      if (!await f.exists()) return;
-      final data = jsonDecode(await f.readAsString());
-      if (data is! List) return;
-      final keys = widget.acts.map((a) => a.$1).toList();
-      final saved = data.whereType<String>().where(keys.contains).toList();
-      for (final k in _defaultOrder()) {
-        if (!saved.contains(k)) saved.add(k);
-      }
-      if (mounted) setState(() => _order = saved);
-    } catch (_) {}
-  }
-
-  Future<void> _saveOrder() async {
-    try {
-      await (await _file()).writeAsString(jsonEncode(_order));
-    } catch (_) {}
-  }
-
-  PenAct? _act(String k) {
-    for (final a in widget.acts) {
-      if (a.$1 == k) return a;
-    }
-    return null;
-  }
-
-  void _move(String from, String before) {
-    if (from == before) return;
-    setState(() {
-      _order.remove(from);
-      final i = _order.indexOf(before);
-      _order.insert(i < 0 ? _order.length : i, from);
-    });
-    _saveOrder();
-  }
-
-  Widget _body(PenAct a, {bool dim = false}) {
-    final txt = AppTheme.text(context);
-    return Opacity(
-      opacity: dim ? 0.3 : 1,
+  Widget _tile(AllTool t) {
+    final accent = AppTheme.accent(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(15),
+      onTap: () {
+        Navigator.pop(context);
+        t.onTap();
+      },
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 62,
-            height: 52,
-            decoration: BoxDecoration(
-              color: AppTheme.accentSoft(context),
-              borderRadius: BorderRadius.circular(26),
-            ),
-            child: Icon(a.$2, size: 26, color: txt),
+            width: 50,
+            height: 50,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(15)),
+            child: t.icon != null
+                ? Icon(t.icon, size: 23, color: accent)
+                : Text(t.sym ?? '', style: TextStyle(fontSize: 20, color: accent, decoration: t.deco, decorationColor: accent)),
           ),
           const SizedBox(height: 6),
           Text(
-            a.$3,
-            maxLines: 2,
+            t.label,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, height: 1.15, color: txt),
+            style: TextStyle(fontSize: 11, color: AppTheme.text2(context)),
           ),
         ],
       ),
     );
   }
 
-  Widget _cell(String k) {
-    final a = _act(k);
-    if (a == null) return const SizedBox.shrink();
-    if (!_edit) {
-      return InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          Navigator.pop(context);
-          a.$4();
-        },
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _body(a)),
+  Widget _head(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 16, 0, 9),
+        child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.1, color: AppTheme.sub(context))),
       );
-    }
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (d) => d.data != k,
-      onAcceptWithDetails: (d) => _move(d.data, k),
-      builder: (ctx, cand, rej) => LongPressDraggable<String>(
-        data: k,
-        feedback: Material(
-          color: Colors.transparent,
-          child: SizedBox(width: 74, child: _body(a)),
-        ),
-        childWhenDragging: _body(a, dim: true),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Center(child: _body(a))),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
-    final txt = AppTheme.text(context);
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.62,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 8, 2),
-            child: Row(
-              children: [
-                Icon(Icons.grid_view_rounded, color: txt, size: 26),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('\u0130\u015faretleme Ara\u00e7lar\u0131', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: txt)),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _edit = !_edit),
-                  child: Text(_edit ? 'Bitti' : 'Düzenle'),
-                ),
-                IconButton(icon: Icon(Icons.close_rounded, color: txt), onPressed: () => Navigator.pop(context)),
-              ],
-            ),
-          ),
-          if (_edit)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 12, 8),
-              child: Text(
-                'Basılı tutup sürükleyerek sırala.',
-                style: TextStyle(fontSize: 12, color: AppTheme.sub(context)),
+    final q = _low(_q.trim());
+    final media = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: media.size.height * 0.82),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(width: 38, height: 4, decoration: BoxDecoration(color: AppTheme.line(context), borderRadius: BorderRadius.circular(2))),
               ),
-            ),
-          Expanded(
-            child: GridView.count(
-              crossAxisCount: 5,
-              childAspectRatio: 0.68,
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
-              children: [
-                for (final k in _order)
-                  if (!_hidden.contains(k)) _cell(k),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: Text('Tüm Araçlar', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.text(context)))),
+                  IconButton(
+                    tooltip: 'Kapat',
+                    style: IconButton.styleFrom(backgroundColor: AppTheme.fill(context)),
+                    icon: Icon(Icons.close_rounded, size: 18, color: AppTheme.text2(context)),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                onChanged: (v) => setState(() => _q = v),
+                style: TextStyle(fontSize: 13, color: AppTheme.text(context)),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppTheme.fill(context),
+                  hintText: 'Araç ara…',
+                  hintStyle: TextStyle(fontSize: 13, color: AppTheme.sub(context)),
+                  prefixIcon: Icon(Icons.search, size: 18, color: AppTheme.sub(context)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+              ),
+              for (final s in widget.sections)
+                if (s.$2.any((t) => _low(t.label).contains(q))) ...[
+                  _head(s.$1 == 'İşaretle' ? 'İŞARETLE' : s.$1.toUpperCase()),
+                  GridView.count(
+                    crossAxisCount: 4,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 6,
+                    childAspectRatio: 1.0,
+                    children: [
+                      for (final t in s.$2)
+                        if (_low(t.label).contains(q)) _tile(t),
+                    ],
+                  ),
+                ],
+              if (q.isEmpty) ...[
+                _head('ÇİZİM AYARLARI'),
+                for (final w in widget.switches)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    secondary: Icon(w.icon, color: AppTheme.accent(context)),
+                    title: Text(w.label, style: TextStyle(fontSize: 13.5, color: AppTheme.text(context))),
+                    value: w.value,
+                    onChanged: (v) {
+                      Navigator.pop(context);
+                      w.onChanged(v);
+                    },
+                  ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

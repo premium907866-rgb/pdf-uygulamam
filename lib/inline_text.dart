@@ -102,7 +102,7 @@ class InlineText {
   final double ptH; // sayfa yuksekligi (punto)
   int fill; // kutu arka plani (0 = yok)
   double bw; // cerceve kalinligi, sayfa yuksekligine oran (0 = yok)
-  int tab = 0; // acik ayar sekmesi
+  bool panel = false; // Aa paneli acik mi
   final TextEditingController ctrl;
   final FocusNode focus = FocusNode();
 
@@ -263,10 +263,10 @@ class InlineText {
   }
 }
 
-const double _kBarH = 156;
-const Color _kBlue = Color(0xFF3F6BFF);
+const double _kBarH = 56;
+const Color _kBlue = Color(0xFF305BEA);
 
-// Okuyucunun ustune yerlesen katman: yazi kutusu, tutamaclar ve ayar cubugu.
+// Okuyucunun ustune yerlesen katman: yazi kutusu, tutamaclar, ince cubuk ve Aa paneli.
 class InlineTextLayer extends StatelessWidget {
   final InlineText ed;
   final Size area; // okuyucu alani
@@ -289,10 +289,14 @@ class InlineTextLayer extends StatelessWidget {
     required this.onDuplicate,
   });
 
-  // Yazi klavyenin altinda kalacaksa sayfa bu kadar yukari alinir.
+  // Aa paneli kapaliyken yalniz ince cubuk yer kaplar.
+  static double _panelH(Size area) => math.min(400.0, area.height * 0.55);
+
+  // Yazi klavyenin / panelin altinda kalacaksa sayfa bu kadar yukari alinir.
   static double liftFor(InlineText e, Size area, double keyboard) {
     final bottom = e.page.top + (e.rect.top + e.shift.dy + math.max(e.rect.height, e.textHeight(e.ctrl.text))) * e.page.height;
-    return math.max(0.0, bottom + 12 - (area.height - keyboard - _kBarH));
+    final bar = e.panel ? _panelH(area) : _kBarH;
+    return math.max(0.0, bottom + 24 - (area.height - keyboard - bar));
   }
 
   void _setPt(double pt) {
@@ -300,297 +304,329 @@ class InlineTextLayer extends StatelessWidget {
     onChanged();
   }
 
-  void _type() {
-    ed.typing = true;
-    onChanged();
+  void _focusLater() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (ed.focus.context != null) ed.focus.requestFocus();
     });
   }
 
-  Widget _btn(Widget child, VoidCallback onTap, {bool on = false, String? tip, double w = 44, VoidCallback? onHold}) => Semantics(
+  void _type() {
+    ed.typing = true;
+    ed.panel = false;
+    onChanged();
+    _focusLater();
+  }
+
+  // Panel klavyenin yerine acilir; kapaninca klavye geri gelir.
+  void _togglePanel() {
+    ed.panel = !ed.panel;
+    if (ed.panel) {
+      ed.focus.unfocus();
+    } else if (ed.typing) {
+      _focusLater();
+    }
+    onChanged();
+  }
+
+  Future<void> _pickColor(BuildContext context) async {
+    final c = await showColorPalette(context, ed.color);
+    if (c != null) {
+      ed.color = c.withValues(alpha: ed.color.a);
+      onChanged();
+    }
+    if (ed.typing && !ed.panel) _focusLater();
+  }
+
+  Widget _btn(BuildContext context, Widget child, VoidCallback onTap, {bool on = false, String? tip, double w = 44, VoidCallback? onHold, bool fill = false}) => Semantics(
         label: tip,
         button: true,
+        selected: on,
         child: InkWell(
           canRequestFocus: false,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           onLongPress: onHold,
           child: Container(
             constraints: BoxConstraints(minWidth: w),
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            alignment: Alignment.center,
+            height: 44,
             decoration: BoxDecoration(
-              color: on ? const Color(0x333F6BFF) : null,
-              borderRadius: BorderRadius.circular(10),
+              color: on ? AppTheme.accentSoft(context) : (fill ? AppTheme.fill(context) : null),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: child,
+            // widthFactor: Wrap icinde dugme tum satira yayilmaz.
+            child: Center(widthFactor: 1, child: child),
           ),
         ),
       );
 
-  Widget _circle(Color c, bool on, VoidCallback onTap) => _btn(
-        Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: c,
-            shape: BoxShape.circle,
-            border: Border.all(color: on ? _kBlue : Colors.grey, width: on ? 3 : 1),
-          ),
-        ),
-        onTap,
-      );
-
-  Widget _scroll(List<Widget> items) => ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        children: items,
-      );
-
-  Widget _panel(BuildContext context) {
+  // ---- Ince cubuk ----
+  Widget _quick(BuildContext context) {
     final ink = AppTheme.text(context);
-    Text t(String s, {FontWeight? w, FontStyle? st, TextDecoration? d}) =>
-        Text(s, style: TextStyle(color: ink, fontSize: 15, fontWeight: w, fontStyle: st, decoration: d, decorationColor: ink));
-    switch (ed.tab) {
-      case 1: // Renk
-        const colors = [
-          Color(0xFF111111),
-          Color(0xFFFFFFFF),
-          Color(0xFFE53935),
-          Color(0xFFFB8C00),
-          Color(0xFF43A047),
-          Color(0xFF1E88E5),
-          Color(0xFF8E24AA),
-        ];
-        void pick(Color c) {
-          ed.color = c.withValues(alpha: ed.color.a);
-          onChanged();
-        }
-
-        return _scroll([
-          for (final c in colors) _circle(c, (ed.color.toARGB32() & 0xFFFFFF) == (c.toARGB32() & 0xFFFFFF), () => pick(c)),
-          _btn(Icon(Icons.palette_outlined, color: ink), () async {
-            final c = await showColorPalette(context, ed.color);
-            if (c != null) pick(c);
-            if (ed.typing) ed.focus.requestFocus();
-          }, tip: 'Tüm renkler'),
-        ]);
-      case 2: // Boyut
-        final pt = ed.fs * ed.ptH;
-        return Row(
+    const icons = [Icons.format_align_left, Icons.format_align_center, Icons.format_align_right, Icons.format_align_justify];
+    final pt = ed.fs * ed.ptH;
+    return SizedBox(
+      height: _kBarH,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const SizedBox(width: 8),
-            _btn(t('−'), () => _setPt(pt.roundToDouble() - 1), tip: 'Küçült'),
-            Expanded(child: Slider(min: 6, max: 72, value: pt.clamp(6.0, 72.0), onChanged: _setPt)),
-            _btn(t('+'), () => _setPt(pt.roundToDouble() + 1), tip: 'Büyüt'),
-            SizedBox(width: 48, child: Center(child: t('${pt.round()}', w: FontWeight.bold))),
-          ],
-        );
-      case 3: // Yazi tipi
-        return _scroll([
-          for (final f in const ['Düz', 'Serif', 'Mono'].indexed)
-            _btn(t(f.$2), () {
-              ed.setStyle(fam: f.$1);
-              onChanged();
-            }, on: ed.family == f.$1, w: 90),
-        ]);
-      case 4: // Bicim
-        final op = (ed.color.a * 100).round();
-        return _scroll([
-          _btn(t('B', w: FontWeight.bold), () {
-            ed.setStyle(b: !ed.bold);
-            onChanged();
-          }, on: ed.bold, tip: 'Kalın'),
-          _btn(t('I', st: FontStyle.italic), () {
-            ed.setStyle(i: !ed.italic);
-            onChanged();
-          }, on: ed.italic, tip: 'İtalik'),
-          _btn(t('U', d: TextDecoration.underline), () {
-            ed.setStyle(u: !ed.underline);
-            onChanged();
-          }, on: ed.underline, tip: 'Altı çizili'),
-          _btn(t('S', d: TextDecoration.lineThrough), () {
-            ed.setStyle(s: !ed.strike);
-            onChanged();
-          }, on: ed.strike, tip: 'Üstü çizili'),
-          _btn(t('Saydamlık %$op'), () {
-            final next = op > 75 ? 0.75 : (op > 50 ? 0.5 : (op > 25 ? 0.25 : 1.0));
-            ed.color = ed.color.withValues(alpha: next);
-            onChanged();
-          }, w: 130),
-        ]);
-      case 5: // Hizalama ve satir araligi
-        const icons = [Icons.format_align_left, Icons.format_align_center, Icons.format_align_right, Icons.format_align_justify];
-        const names = ['Sola', 'Ortaya', 'Sağa', 'İki yana'];
-        return _scroll([
-          for (var i = 0; i < (ed.cover ? 3 : 4); i++)
-            _btn(Icon(icons[i], color: ink), () {
-              ed.al = i;
-              onChanged();
-            }, on: ed.al == i, tip: names[i]),
-          if (!ed.cover)
-            _btn(t('Satır ${ed.lh.toStringAsFixed(2)}'), () {
-              ed.lh = ed.lh < 1.1 ? 1.15 : (ed.lh < 1.3 ? 1.5 : (ed.lh < 1.8 ? 2.0 : 1.0));
-              onChanged();
-            }, w: 100),
-        ]);
-      case 6: // Liste
-        return _scroll([
-          for (final l in const [(Icons.format_list_bulleted, 'Madde'), (Icons.format_list_numbered, 'Numaralı'), (Icons.check_box_outlined, 'Onay kutusu')].indexed)
-            _btn(Icon(l.$2.$1, color: ink), () {
-              ed.toggleList(l.$1);
-              onChanged();
-            }, tip: l.$2.$2, w: 64),
-        ]);
-      case 7: // Kutu
-        return _scroll([
-          _btn(t('Zemin yok'), () {
-            ed.fill = 0;
-            onChanged();
-          }, on: ed.fill == 0, w: 90),
-          for (final c in const [0xFFFFFFFF, 0xFFFEF08A, 0xFFDBEAFE, 0xFFDCFCE7, 0xFFFCE7F3])
-            _circle(Color(c), ed.fill == c, () {
-              ed.fill = c;
-              onChanged();
-            }),
-          for (final b in const [(0.0, 'Çerçeve yok'), (1.0, 'İnce'), (2.5, 'Kalın')])
-            _btn(t(b.$2), () {
-              ed.bw = b.$1 / ed.ptH;
-              onChanged();
-            }, on: (ed.bw * ed.ptH - b.$1).abs() < 0.1, w: 60),
-        ]);
-      default: // Stil
-        return _scroll([
-          for (var i = 0; i < TxtStyle.slots.length; i++)
+            _btn(context, Text(ed.panel ? 'Aa ▾' : 'Aa ▴', style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w700)), _togglePanel, on: ed.panel, tip: 'Biçim', w: 48, fill: true),
             _btn(
-              Text('Stil ${i + 1}',
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 15,
-                    fontWeight: TxtStyle.slots[i].font.contains('Bold') ? FontWeight.bold : FontWeight.normal,
-                    decoration: TextDecoration.underline,
-                    decorationColor: Color(TxtStyle.slots[i].color),
-                    decorationThickness: 3,
-                  )),
-              () {
-                TxtStyle.slots[i].apply(ed);
-                onChanged();
-              },
-              w: 70,
-              onHold: () {
-                TxtStyle.saveSlot(i, TxtStyle.of(ed));
-                HapticFeedback.mediumImpact();
-                onChanged();
-              },
-            ),
-          Center(child: Padding(padding: const EdgeInsets.only(left: 8), child: Text('Basılı tut: kaydet', style: TextStyle(color: AppTheme.sub(context), fontSize: 12)))),
-        ]);
-    }
-  }
-
-  Widget _bar(BuildContext context) {
-    final ink = AppTheme.text(context);
-    const tabs = [
-      (Icons.bookmark_border, 'Stil'),
-      (Icons.palette_outlined, 'Renk'),
-      (Icons.format_size, 'Boyut'),
-      (Icons.font_download_outlined, 'Yazı tipi'),
-      (Icons.format_bold, 'Biçim'),
-      (Icons.format_align_left, 'Hizala'),
-      (Icons.format_list_bulleted, 'Liste'),
-      (Icons.crop_square, 'Kutu'),
-    ];
-    Widget act(IconData i, String label, VoidCallback f, {Color? c}) => InkWell(
-          canRequestFocus: false,
-          onTap: f,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(i, size: 22, color: c ?? ink),
-                Text(label, style: TextStyle(fontSize: 10, color: c ?? ink)),
-              ],
-            ),
-          ),
-        );
-    return TextFieldTapRegion(
-      child: Material(
-        color: AppTheme.fill(context),
-        elevation: 8,
-        child: SizedBox(
-          height: _kBarH,
-          child: Column(
-            children: [
-              SizedBox(height: 52, child: _panel(context)),
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      if (!ed.cover || i != 7)
-                        Expanded(
-                          child: InkWell(
-                            canRequestFocus: false,
-                            onTap: () {
-                              ed.tab = i;
-                              onChanged();
-                            },
-                            child: Container(
-                              color: ed.tab == i ? const Color(0x333F6BFF) : null,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(tabs[i].$1, size: 20, color: ed.tab == i ? _kBlue : ink),
-                                  FittedBox(fit: BoxFit.scaleDown, child: Text(tabs[i].$2, style: TextStyle(fontSize: 10, color: ed.tab == i ? _kBlue : ink))),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                  ],
-                ),
+              context,
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(color: ed.color, shape: BoxShape.circle, border: Border.all(color: AppTheme.sub(context), width: 2)),
               ),
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    act(Icons.delete_outline, 'Sil', onDelete, c: const Color(0xFFE53935)),
-                    act(Icons.copy, 'Kopyala', () {
-                      Clipboard.setData(ClipboardData(text: ed.ctrl.text));
-                      HapticFeedback.selectionClick();
-                    }),
-                    act(Icons.control_point_duplicate, 'Çoğalt', onDuplicate),
-                    if (!ed.typing) act(Icons.edit_outlined, 'Düzenle', _type),
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilledButton(onPressed: onDone, child: const Text('Bitti')),
-                    ),
-                  ],
-                ),
+              () => _pickColor(context),
+              tip: 'Yazı rengi',
+              w: 40,
+            ),
+            Container(
+              decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _btn(context, Text('−', style: TextStyle(color: ink, fontSize: 20)), () => _setPt(pt.roundToDouble() - 1), tip: 'Küçült', w: 36),
+                  SizedBox(width: 26, child: Center(child: Text('${pt.round()}', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w700)))),
+                  _btn(context, Text('+', style: TextStyle(color: ink, fontSize: 20)), () => _setPt(pt.roundToDouble() + 1), tip: 'Büyüt', w: 36),
+                ],
               ),
-            ],
-          ),
+            ),
+            _btn(context, Text('B', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800)), () {
+              ed.setStyle(b: !ed.bold);
+              onChanged();
+            }, on: ed.bold, tip: 'Kalın', w: 40),
+            _btn(context, Icon(icons[ed.al.clamp(0, 3)], size: 20, color: ink), () {
+              ed.al = (ed.al + 1) % (ed.cover ? 3 : 4);
+              onChanged();
+            }, tip: 'Hizala', w: 40),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _kBlue, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(0, 44)),
+              onPressed: onDone,
+              child: const Text('✓ Bitti'),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _handle(IconData icon, void Function(Offset) onDrag) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (d) => onDrag(d.delta),
-        child: SizedBox(
-          width: 40,
-          height: 40,
+  // ---- Aa paneli ----
+  Widget _sheet(BuildContext context) {
+    final ink = AppTheme.text(context);
+    Text t(String s, {FontWeight? w, FontStyle? st, TextDecoration? d, double size = 14}) =>
+        Text(s, style: TextStyle(color: ink, fontSize: size, fontWeight: w, fontStyle: st, decoration: d, decorationColor: ink));
+    Widget line(String label, List<Widget> items) => Row(
+          children: [
+            t(label),
+            const SizedBox(width: 8),
+            Expanded(child: Wrap(alignment: WrapAlignment.end, spacing: 6, runSpacing: 6, children: items)),
+          ],
+        );
+    Widget style(int i) {
+      final s = TxtStyle.slots[i];
+      final c = Color(s.color);
+      return Expanded(
+        child: Padding(
+          padding: EdgeInsets.only(right: i == TxtStyle.slots.length - 1 ? 0 : 8),
+          child: _btn(
+            context,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              color: c.computeLuminance() > 0.7 ? const Color(0xFF55555C) : (AppTheme.isDark(context) ? Colors.white : null),
+              child: Text(
+                'Aa ${s.pt.round()}',
+                maxLines: 1,
+                style: TextStyle(color: c, fontSize: s.pt.clamp(12.0, 20.0).toDouble(), fontWeight: s.font.contains('Bold') ? FontWeight.bold : FontWeight.normal),
+              ),
+            ),
+            () {
+              s.apply(ed);
+              onChanged();
+            },
+            tip: 'Stil ${i + 1}',
+            fill: true,
+            onHold: () {
+              TxtStyle.saveSlot(i, TxtStyle.of(ed));
+              HapticFeedback.mediumImpact();
+              onChanged();
+            },
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: _panelH(area) - _kBarH,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Hazır stiller · basılı tut: kaydet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.sub(context))),
+            const SizedBox(height: 8),
+            Row(children: [for (var i = 0; i < TxtStyle.slots.length; i++) style(i)]),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (final f in const ['Düz', 'Serif', 'Mono'].indexed)
+                  Expanded(
+                    child: _btn(context, t(f.$2), () {
+                      ed.setStyle(fam: f.$1);
+                      onChanged();
+                    }, on: ed.family == f.$1),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (final b in <(Widget, bool, String, VoidCallback)>[
+                  (t('B', w: FontWeight.bold, size: 18), ed.bold, 'Kalın', () => ed.setStyle(b: !ed.bold)),
+                  (t('I', st: FontStyle.italic, size: 18), ed.italic, 'İtalik', () => ed.setStyle(i: !ed.italic)),
+                  (t('U', d: TextDecoration.underline, size: 18), ed.underline, 'Altı çizili', () => ed.setStyle(u: !ed.underline)),
+                  (t('S', d: TextDecoration.lineThrough, size: 18), ed.strike, 'Üstü çizili', () => ed.setStyle(s: !ed.strike)),
+                  (Icon(Icons.format_list_bulleted, size: 20, color: ink), false, 'Madde', () => ed.toggleList(0)),
+                  (Icon(Icons.format_list_numbered, size: 20, color: ink), false, 'Numaralı', () => ed.toggleList(1)),
+                  (Icon(Icons.check_box_outlined, size: 20, color: ink), false, 'Onay kutusu', () => ed.toggleList(2)),
+                ])
+                  Expanded(
+                    child: _btn(context, b.$1, () {
+                      b.$4();
+                      onChanged();
+                    }, on: b.$2, tip: b.$3, w: 0),
+                  ),
+              ],
+            ),
+            if (!ed.cover) ...[
+              const SizedBox(height: 10),
+              line('Satır aralığı', [
+                for (final v in const [(1.0, '1,0'), (1.15, '1,15'), (1.5, '1,5'), (2.0, '2,0')])
+                  _btn(context, t(v.$2), () {
+                    ed.lh = v.$1;
+                    onChanged();
+                  }, on: (ed.lh - v.$1).abs() < 0.05, fill: true),
+              ]),
+              const SizedBox(height: 10),
+              line('Kutu zemini', [
+                for (final c in const [0, 0xFFFFFFFF, 0xFFFEF08A, 0xFFDBEAFE, 0xFFDCFCE7, 0xFFFCE7F3])
+                  Semantics(
+                    button: true,
+                    label: c == 0 ? 'Zemin yok' : 'Zemin rengi',
+                    child: GestureDetector(
+                      onTap: () {
+                        ed.fill = c;
+                        onChanged();
+                      },
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: c == 0 ? null : Color(c),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: ed.fill == c ? _kBlue : AppTheme.sub(context), width: ed.fill == c ? 3 : 1),
+                        ),
+                        child: c == 0 ? Icon(Icons.block, size: 18, color: AppTheme.sub(context)) : null,
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              line('Çerçeve', [
+                for (final b in const [(0.0, 'Yok'), (1.0, 'İnce'), (2.5, 'Kalın')])
+                  _btn(context, t(b.$2), () {
+                    ed.bw = b.$1 / ed.ptH;
+                    onChanged();
+                  }, on: (ed.bw * ed.ptH - b.$1).abs() < 0.1, w: 56, fill: true),
+              ]),
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                t('Saydamlık'),
+                Expanded(
+                  child: Slider(
+                    min: 0.1,
+                    max: 1,
+                    value: ed.color.a.clamp(0.1, 1.0).toDouble(),
+                    onChanged: (v) {
+                      ed.color = ed.color.withValues(alpha: v);
+                      onChanged();
+                    },
+                  ),
+                ),
+                t('%${(ed.color.a * 100).round()}'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(BuildContext context) => TextFieldTapRegion(
+        child: Material(
+          color: AppTheme.card(context),
+          elevation: 8,
+          borderRadius: ed.panel ? const BorderRadius.vertical(top: Radius.circular(24)) : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _quick(context),
+              if (ed.panel) _sheet(context),
+            ],
+          ),
+        ),
+      );
+
+  // Secili kutunun ustundeki kucuk menu.
+  Widget _menu() {
+    Widget item(String label, VoidCallback f, {Color color = Colors.white}) => InkWell(
+          canRequestFocus: false,
+          onTap: f,
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            child: Text(label, style: TextStyle(color: color, fontSize: 13)),
+          ),
+        );
+    return Material(
+      color: const Color(0xFF1D1D1F),
+      elevation: 6,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          item('Düzenle', _type),
+          item('Kopyala', () {
+            Clipboard.setData(ClipboardData(text: ed.ctrl.text));
+            HapticFeedback.selectionClick();
+          }),
+          item('Çoğalt', onDuplicate),
+          item('Sil', onDelete, color: const Color(0xFFFF9A9F)),
+        ],
+      ),
+    );
+  }
+
+  // Dokunma alani genis, gorunen isaret kucuk.
+  Widget _handle(Offset at, Size touch, Size mark, double radius, void Function(Offset) onDrag) => Positioned(
+        left: at.dx - touch.width / 2,
+        top: at.dy - touch.height / 2,
+        width: touch.width,
+        height: touch.height,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanUpdate: (d) => onDrag(d.delta),
           child: Center(
             child: Container(
-              width: 26,
-              height: 26,
-              decoration: const BoxDecoration(color: _kBlue, shape: BoxShape.circle),
-              child: Icon(icon, size: 16, color: Colors.white),
+              width: mark.width,
+              height: mark.height,
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _kBlue, width: 2), borderRadius: BorderRadius.circular(radius)),
             ),
           ),
         ),
@@ -611,16 +647,37 @@ class InlineTextLayer extends StatelessWidget {
     onChanged();
   }
 
-  // Sag alt kose: yaziyi (ve yeni yazida kutuyu) orantili buyutur.
-  void _scale(Offset d) {
+  // Yan tutamac: yalniz genislik. side: -1 sol, 1 sag.
+  void _widen(int side, Offset d) {
+    final dx = d.dx / ed.page.width;
+    final r = ed.rect;
+    if (side > 0) {
+      final nw = (r.width + dx).clamp(0.08, math.max(0.08, 1 - r.left)).toDouble();
+      ed.rect = Rect.fromLTWH(r.left, r.top, nw, r.height);
+    } else {
+      final l = (r.left + dx).clamp(0.0, math.max(0.0, r.right - 0.08)).toDouble();
+      ed.rect = Rect.fromLTWH(l, r.top, r.right - l, r.height);
+    }
+    onChanged();
+  }
+
+  // Kose tutamaci: yaziyi (ve yeni yazida kutuyu) buyutur; karsi kose yerinde kalir.
+  void _scale(int sx, int sy, Offset d) {
     final w = math.max(40.0, ed.boxWidth);
-    final k = ((w + d.dx + d.dy) / w).clamp(0.8, 1.25).toDouble();
-    final pt = (ed.fs * ed.ptH * k).clamp(5.0, 96.0).toDouble();
-    final real = pt / (ed.fs * ed.ptH);
+    final k = ((w + sx * d.dx + sy * d.dy) / w).clamp(0.8, 1.25).toDouble();
+    final old = ed.fs * ed.ptH;
+    final pt = (old * k).clamp(5.0, 96.0).toDouble();
+    final oldH = ed.textHeight(ed.ctrl.text);
     ed.fs = pt / ed.ptH;
     if (!ed.cover) {
-      final nw = (ed.rect.width * real).clamp(0.08, 1 - ed.rect.left).toDouble();
-      ed.rect = Rect.fromLTWH(ed.rect.left, ed.rect.top, nw, ed.rect.height);
+      final r = ed.rect;
+      final nw = (r.width * pt / old).clamp(0.08, math.max(0.08, sx < 0 ? r.right : 1 - r.left)).toDouble();
+      final left = sx < 0 ? math.max(0.0, r.right - nw) : r.left;
+      ed.rect = Rect.fromLTWH(left, r.top, nw, r.height);
+      if (sy < 0) {
+        final top = (r.top + oldH - ed.textHeight(ed.ctrl.text)).clamp(0.0, 0.97).toDouble();
+        ed.rect = Rect.fromLTWH(left, top, nw, r.height);
+      }
     }
     onChanged();
   }
@@ -636,6 +693,13 @@ class InlineTextLayer extends StatelessWidget {
     final minH = ed.rect.height * p.height;
     final th = ed.textHeight(ed.ctrl.text) * p.height;
     final pad = ed.fs * p.height * 0.25;
+    // Tutamaclarin cercevesi: kucuk yazida da birbirine binmez.
+    final grow = math.max(0.0, (48 - th) / 2);
+    final frame = Rect.fromLTRB(tx, ty - grow, tx + w, ty + th + grow);
+    const corner = Size(32, 32);
+    final side = Size(28, math.max(16.0, frame.height - 32));
+    const menuW = 286.0;
+    final menuTop = frame.top - 62 >= 80 ? frame.top - 62 : frame.bottom + 20;
     return Stack(
       children: [
         if (ed.cover)
@@ -667,7 +731,7 @@ class InlineTextLayer extends StatelessWidget {
           // Imlec payi: satir kirilimi kaydedilen yaziyla ayni kalsin.
           width: w + 3,
           child: Container(
-            foregroundDecoration: BoxDecoration(border: Border.all(color: _kBlue, width: ed.typing ? 1 : 2)),
+            foregroundDecoration: BoxDecoration(border: Border.all(color: _kBlue, width: ed.typing ? 1.5 : 2)),
             child: MediaQuery(
               data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
               child: TextField(
@@ -693,45 +757,37 @@ class InlineTextLayer extends StatelessWidget {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                 ),
+                onTap: () {
+                  if (ed.panel) {
+                    ed.panel = false;
+                    onChanged();
+                  }
+                },
                 onChanged: (_) => onChanged(),
               ),
             ),
           ),
         ),
-        // Secili durum: surukle = tasi, cift dokun = duzenle.
+        // Secili durum: surukle = tasi, tekrar dokun = yaz.
         if (!ed.typing)
-          Positioned(
-            left: tx - 8,
-            top: ty - 8,
-            width: w + 16,
-            height: th + 16,
+          Positioned.fromRect(
+            rect: frame.inflate(8),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onDoubleTap: _type,
+              onTap: _type,
               onPanUpdate: (d) => _move(d.delta),
             ),
           ),
-        if (ed.typing)
-          Positioned(
-            left: (ed.cover ? left + ed.shift.dx * p.width : left) - 20,
-            top: ty - 42,
-            child: _handle(Icons.open_with, _move),
-          ),
+        if (!ed.typing)
+          for (final c in const [(-1, -1), (1, -1), (-1, 1), (1, 1)])
+            _handle(Offset(c.$1 < 0 ? frame.left : frame.right, c.$2 < 0 ? frame.top : frame.bottom), corner, const Size(14, 14), 3, (d) => _scale(c.$1, c.$2, d)),
         if (!ed.cover)
-          Positioned(
-            left: math.min(tx + w - 20, area.width - 40),
-            top: ty + th / 2 - 20,
-            child: _handle(Icons.swap_horiz, (d) {
-              final nw = (ed.rect.width + d.dx / p.width).clamp(0.08, 1 - ed.rect.left).toDouble();
-              ed.rect = Rect.fromLTWH(ed.rect.left, ed.rect.top, nw, ed.rect.height);
-              onChanged();
-            }),
-          ),
+          for (final s in const [-1, 1]) _handle(Offset(s < 0 ? frame.left : frame.right, frame.center.dy), side, Size(10, math.min(28.0, frame.height - 8)), 5, (d) => _widen(s, d)),
         if (!ed.typing)
           Positioned(
-            left: math.min(tx + w - 20, area.width - 40),
-            top: ty + th - 6,
-            child: _handle(Icons.open_in_full, _scale),
+            left: tx.clamp(8.0, math.max(8.0, area.width - menuW - 8)).toDouble(),
+            top: menuTop,
+            child: _menu(),
           ),
         Positioned(left: 0, right: 0, bottom: keyboard, child: _bar(context)),
       ],
