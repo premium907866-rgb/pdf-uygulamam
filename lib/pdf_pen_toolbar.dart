@@ -130,7 +130,6 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
   bool _sty = false;
   bool _eBack = false;
   bool _bottom = false;
-  bool _adv = false;
   int _dash = 0;
   int _tip = 0;
   Set<String> _hide = {};
@@ -1000,53 +999,21 @@ class _PdfPenToolbarState extends State<PdfPenToolbar> {
             ],
           ),
         ],
-        if (!isTape) _advToggle(),
-        // Ayrintilar yumusakca acilip kapanir.
-        AnimatedSize(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !(_adv && !isTape)
-              ? const SizedBox(width: double.infinity)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+        if (!isTape) ...[
+          const SizedBox(height: 10),
           _optRow(isPen),
-          if (isHl) ...[
-            Row(
-              children: [
-                _toggle(Icons.horizontal_rule_rounded, 'Düz çizgi çiz', _hlStraight, () {
-                  setState(() => _hlStraight = !_hlStraight);
-                  widget.onToolChanged?.call('DuzCizgiFos:${_hlStraight ? 1 : 0}');
-                  _persist();
-                }),
-              ],
-            ),
-          ],
-                  ],
-                ),
-        ),
+        ],
+        if (isHl)
+          Row(
+            children: [
+              _toggle(Icons.horizontal_rule_rounded, 'Düz çizgi çiz', _hlStraight, () {
+                setState(() => _hlStraight = !_hlStraight);
+                widget.onToolChanged?.call('DuzCizgiFos:${_hlStraight ? 1 : 0}');
+                _persist();
+              }),
+            ],
+          ),
       ],
-    );
-  }
-
-  Widget _advToggle() {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => setState(() => _adv = !_adv),
-      child: Container(
-        height: 44,
-        margin: EdgeInsets.only(top: 6, bottom: _adv ? 10 : 0),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(color: AppTheme.fill(context), borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            Expanded(child: Text('Ayrıntılar', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)))),
-            Icon(_adv ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppTheme.sub(context)),
-          ],
-        ),
-      ),
     );
   }
 
