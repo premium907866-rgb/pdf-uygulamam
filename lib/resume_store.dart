@@ -25,6 +25,7 @@ class ResumeStore {
     } catch (_) {}
     if (m['pos'] is! Map) m['pos'] = <String, dynamic>{};
     if (m['marks'] is! Map) m['marks'] = <String, dynamic>{};
+    if (m['markNames'] is! Map) m['markNames'] = <String, dynamic>{};
     _db = m;
     return m;
   }
@@ -149,7 +150,7 @@ class ResumeStore {
   static Future<void> move(String oldPath, String newPath) async {
     final m = await _load();
     var changed = false;
-    for (final k in const ['pos', 'page', 'marks']) {
+    for (final k in const ['pos', 'page', 'marks', 'markNames']) {
       final map = m[k];
       if (map is Map && map.containsKey(oldPath)) {
         map[newPath] = map.remove(oldPath);
@@ -182,7 +183,49 @@ class ResumeStore {
     _flush();
   }
 
+  static Future<Map<int, String>> markNames(String path) async {
+    try {
+      final m = await _load();
+      final v = (m['markNames'] as Map)[path];
+      if (v is Map) return {for (final e in v.entries) int.parse('${e.key}'): '${e.value}'};
+    } catch (_) {}
+    return {};
+  }
+
+  static Future<void> setMarkName(String path, int page, String name) async {
+    final names = await markNames(path);
+    if (name.trim().isEmpty) {
+      names.remove(page);
+    } else {
+      names[page] = name.trim();
+    }
+    final m = await _load();
+    (m['markNames'] as Map)[path] = {for (final e in names.entries) '${e.key}': e.value};
+    _flush();
+  }
+
+  // Sayfalar eklenince/silinince/siralaninca yer imleri de tasinir (null = sayfa silindi).
+  static Future<void> remapMarks(String path, int? Function(int) to) async {
+    final old = await marks(path);
+    if (old.isEmpty) return;
+    final names = await markNames(path);
+    final out = <int>[];
+    final outNames = <String, String>{};
+    for (final p in old) {
+      final n = to(p);
+      if (n == null) continue;
+      out.add(n);
+      if (names[p] != null) outNames['$n'] = names[p]!;
+    }
+    out.sort();
+    final m = await _load();
+    (m['marks'] as Map)[path] = out;
+    (m['markNames'] as Map)[path] = outNames;
+    _flush();
+  }
+
   static Future<void> removeMark(String path, int page) async {
+    await setMarkName(path, page, '');
     final cur = await marks(path);
     cur.remove(page);
     final m = await _load();

@@ -111,6 +111,7 @@ class _DocCoverState extends State<DocCover> {
   Uint8List? _bytes;
   String _key = '';
   Color? _tone; // defterin ilk sayfasindaki gercek renk
+  bool _photo = false; // kapak kullanicinin kendi resmi
 
   @override
   void initState() {
@@ -124,6 +125,7 @@ class _DocCoverState extends State<DocCover> {
     if (PdfThumb.keyOf(widget.file) != _key) {
       _bytes = null;
       _tone = null;
+      _photo = false;
       _load();
     }
   }
@@ -135,18 +137,22 @@ class _DocCoverState extends State<DocCover> {
     if (!widget.thumb && !dsIsNotebook(widget.name)) return;
     PdfThumb.make(widget.file).then((b) async {
       Color? tone;
-      if (b != null && dsIsNotebook(widget.name)) tone = await _pageColor(b);
+      var photo = false;
+      if (b != null && dsIsNotebook(widget.name)) {
+        (tone, photo) = await _pageColor(b);
+      }
       if (mounted && key == _key) {
         setState(() {
           _bytes = b;
           _tone = tone;
+          _photo = photo;
         });
       }
     });
   }
 
   // Sayfanin ust ortasindaki renk: kapakli defterde secilen kapak rengi.
-  static Future<Color?> _pageColor(Uint8List png) async {
+  static Future<(Color?, bool)> _pageColor(Uint8List png) async {
     try {
       final codec = await ui.instantiateImageCodec(png);
       final img = (await codec.getNextFrame()).image;
@@ -154,11 +160,19 @@ class _DocCoverState extends State<DocCover> {
       final w = img.width, h = img.height;
       img.dispose();
       codec.dispose();
-      if (data == null) return null;
-      final i = ((h * 0.008).floor() * w + w ~/ 2) * 4;
-      return Color.fromARGB(255, data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
+      if (data == null) return (null, false);
+      Color at(double fx, double fy) {
+        final i = ((h * fy).floor() * w + (w * fx).floor()) * 4;
+        return Color.fromARGB(255, data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
+      }
+
+      final top = at(0.5, 0.008);
+      // Duz renk kapakta bu noktalar ayni renktir; farkliysa kapak bir resimdir.
+      final photo = [at(0.5, 0.62), at(0.9, 0.75), at(0.3, 0.97)]
+          .any((c) => (c.r - top.r).abs() + (c.g - top.g).abs() + (c.b - top.b).abs() > 0.12);
+      return (top, photo);
     } catch (_) {
-      return null;
+      return (null, false);
     }
   }
 
@@ -185,7 +199,7 @@ class _DocCoverState extends State<DocCover> {
 
   Widget _notebook() {
     final tone = _tone;
-    final paper = tone != null && _isPaper(tone);
+    final paper = _photo || (tone != null && _isPaper(tone));
     final c = tone ?? const Color(0xFF9097A6);
     const shape = BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(10));
     return Container(
