@@ -205,9 +205,11 @@ class AppTheme {
         hintStyle: TextStyle(color: p.sub),
         prefixIconColor: p.sub,
         suffixIconColor: p.sub,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: p.accent, width: 1.5)),
+        // Alt cizgi turu kenarlik: etiket kutunun icinde kalir. OutlineInputBorder'da
+        // etiket ust kenara biner ve dolgulu kutuda disari tasmis gorunur.
+        border: UnderlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+        enabledBorder: UnderlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+        focusedBorder: UnderlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: p.accent, width: 2)),
       ),
       // Material snackbar olculeri: 14 punto, tek satir 48dp, kenarlardan 16dp.
       snackBarTheme: SnackBarThemeData(
