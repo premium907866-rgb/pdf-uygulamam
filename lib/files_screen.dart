@@ -12,14 +12,14 @@ import 'app_theme.dart';
 import 'design.dart';
 import 'create_hub.dart';
 import 'main.dart' show PdfService;
-import 'big_viewer.dart' show BigPdfViewerScreen;
+import 'big_viewer.dart' show BigPdfViewerScreen, inkFork;
 import 'open_handler.dart';
 import 'pro_viewer.dart' show ProPdfViewerScreen;
 import 'ui_kit.dart';
 import 'trash_screen.dart';
 import 'recent_store.dart';
 import 'tools_screen.dart' show LibraryService;
-import 'postit.dart' show movePostIts;
+import 'postit.dart' show movePostIts, copyPostIts;
 
 class _Doc {
   final File file;
@@ -720,7 +720,9 @@ class _FilesScreenState extends State<FilesScreen> {
       final stem = dot > 0 ? d.name.substring(0, dot) : d.name;
       final ext = dot > 0 ? d.name.substring(dot) : '';
       final target = await _uniqueIn(d.file.parent.path, '$stem (kopya)$ext');
-      await d.file.copy(target);
+      final copy = await d.file.copy(target);
+      await copyPostIts(d.file.path, target);
+      if (ext.toLowerCase() == '.pdf') await inkFork(d.file, copy);
       await _load();
       if (mounted) _snack('Kopyası oluşturuldu.');
     } catch (e) {
