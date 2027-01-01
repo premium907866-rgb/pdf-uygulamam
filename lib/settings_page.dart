@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'backup.dart';
 import 'premium_badge_data.dart';
 import 'app_theme.dart';
 import 'design.dart';
@@ -222,6 +223,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final docs = <_SRow>[
       _SRow(Icons.storage_rounded, 'Depolama Yönetimi', _storage),
+      _SRow(Icons.upload_file_rounded, 'Yedekle', () => backupAll(context)),
+      _SRow(Icons.restore_rounded, 'Geri yükle', () => restoreAll(context)),
     ];
     final sec = <_SRow>[
       _SRow(Icons.public_rounded, 'Dil', () => _info('Dil', 'Uygulama dili Türkçe. Başka dil seçeneği yok.'), value: 'Türkçe'),
