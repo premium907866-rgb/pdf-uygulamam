@@ -151,7 +151,9 @@ class ProPageOrganizerScreen extends StatefulWidget {
   final String name;
   final bool inPlace; // onay tusu kopya cikarmaz, sonucu okuyucuya verir
 
-  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name, this.inPlace = false});
+  final Set<int> marks; // yer imli sayfalar (1'den)
+
+  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name, this.inPlace = false, this.marks = const {}});
 
   @override
   State<ProPageOrganizerScreen> createState() => _ProPageOrganizerScreenState();
@@ -163,6 +165,9 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  bool _onlyMarked = false;
+
+  bool _marked(_StudioPage e) => e.srcDocIndex == 0 && widget.marks.contains(e.srcPageIndex + 1);
 
   @override
   void initState() {
@@ -392,6 +397,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
                     ),
                   ),
                 ),
+                if (_marked(e)) const Icon(Icons.bookmark_rounded, size: 18, color: Color(0xFFE5484D)),
                 const Spacer(),
                 GestureDetector(
                   onTap: () => setState(() => e.selected = !e.selected),
@@ -477,6 +483,11 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
 
   Widget _screen(BuildContext context) {
     final selectedCount = _pages.where((e) => e.selected).length;
+    final hasMarked = _pages.any(_marked);
+    final shown = [
+      for (var i = 0; i < _pages.length; i++)
+        if (!_onlyMarked || !hasMarked || _marked(_pages[i])) i,
+    ];
     return Scaffold(
       backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
@@ -486,6 +497,12 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
             TextButton(
               onPressed: _saving ? null : () => _save(onlySelected: true),
               child: Text('Seçili ($selectedCount)', style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          if (!_loading && _error == null && hasMarked)
+            IconButton(
+              tooltip: _onlyMarked ? 'Tüm sayfalar' : 'Yalnız yer imliler',
+              icon: Icon(_onlyMarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded),
+              onPressed: () => setState(() => _onlyMarked = !_onlyMarked),
             ),
           if (!_loading && _error == null)
             IconButton(
@@ -534,8 +551,9 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
                     crossAxisSpacing: 10,
                     childAspectRatio: 0.68,
                   ),
-                  itemCount: _pages.length,
-                  itemBuilder: (_, i) {
+                  itemCount: shown.length,
+                  itemBuilder: (_, k) {
+                    final i = shown[k];
                     final e = _pages[i];
                     return LongPressDraggable<int>(
                       key: ValueKey(e.id),

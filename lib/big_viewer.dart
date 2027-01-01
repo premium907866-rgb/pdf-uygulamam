@@ -13,6 +13,7 @@ import 'app_settings.dart';
 import 'app_theme.dart';
 import 'image_place.dart';
 import 'image_objects.dart';
+import 'image_crop.dart';
 import 'package:file_picker/file_picker.dart' show FilePicker, FileType;
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'inline_text.dart';
@@ -255,6 +256,23 @@ Future<void> _inkDrop(String key) async {
     for (final f in [File('$dir/$key.base.pdf'), File('$dir/$key.json')]) {
       if (await f.exists()) await f.delete();
     }
+  } catch (_) {}
+}
+
+// Kopyaya kendi cizim kaydini verir. Icerik ayni kalsaydi iki dosya tek kaydi
+// paylasir, birinde silmek digerinin duzenlenebilir cizimlerini bozardi.
+Future<void> inkFork(File original, File copy) async {
+  try {
+    await _inkMigrate(original);
+    final dir = await _inkDir();
+    final key = await _inkKeyOf(original);
+    final base = File('$dir/$key.base.pdf');
+    final data = File('$dir/$key.json');
+    if (!await base.exists() || !await data.exists()) return;
+    await copy.writeAsString('\n%pm-kopya ${DateTime.now().microsecondsSinceEpoch}\n', mode: FileMode.append, flush: true);
+    final own = await _inkKeyOf(copy);
+    await base.copy('$dir/$own.base.pdf');
+    await data.copy('$dir/$own.json');
   } catch (_) {}
 }
 
@@ -5096,6 +5114,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     setState(() {});
   }
 
+  Future<void> _cropImg(PImg m) async {
+    final r = await Navigator.push<CroppedImage>(context, MaterialPageRoute(builder: (_) => ImageCropScreen(bytes: m.bytes)));
+    if (r == null || !mounted) return;
+    m.bytes = r.bytes;
+    m.w = m.w * r.widthPart;
+    m.ar = r.aspect;
+    _selectImg(m);
+  }
+
   // Bekleyen gorselleri sayfalara isler. Hepsi islendiyse true doner.
   Future<bool> _fixImgs() async {
     if (_imgs.items.isEmpty) return true;
@@ -5150,6 +5177,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                 m.cover = !m.cover;
                 _selectImg(m);
               }),
+            if (m != null) b(Icons.crop_rounded, 'Kırp', () => _cropImg(m)),
             if (m != null)
               b(Icons.delete_outline_rounded, 'Sil', () {
                 _imgs.items.remove(m);
@@ -5307,12 +5335,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         case 'studio':
           if (!mounted) return;
           final isNotebook = await paperInfo(base) != null;
+          final marked = (await ResumeStore.marks(widget.file.path)).toSet();
           if (!mounted) return;
           final res = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (_) =>
-                  ProPageOrganizerScreen(bytes: base, name: widget.title, inPlace: isNotebook),
+                  ProPageOrganizerScreen(bytes: base, name: widget.title, inPlace: isNotebook, marks: marked),
             ),
           );
           if (res is StudioResult) await _applyStudio(res);
@@ -5357,18 +5386,19 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (!mounted) return;
           final opt = await PageAdd.ask(context, paper: nbInfo?.$1, tone: nbInfo?.$2 ?? 0);
           if (opt == null) return;
-          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land);
+          final added = opt.count;
+          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land, count: added);
           if (!opt.atEnd) {
             for (final q in _postits.notes) {
-              if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page++;
-              if (q.src != null && q.src! > (opt.before ? pIdx : pIdx + 1)) q.src = q.src! + 1;
+              if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page += added;
+              if (q.src != null && q.src! > (opt.before ? pIdx : pIdx + 1)) q.src = q.src! + added;
             }
             _postits.changed();
           }
-          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land));
+          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land, count: added));
           final from = opt.atEnd ? 1 << 30 : (opt.before ? pIdx + 1 : pIdx + 2);
-          await _applyBytes(out5, 'Sayfa eklendi.', base: nb5, ink: _shiftInk(from, 1));
-          await ResumeStore.remapMarks(widget.file.path, (p) => p >= from ? p + 1 : p);
+          await _applyBytes(out5, added == 1 ? 'Sayfa eklendi.' : '$added sayfa eklendi.', base: nb5, ink: _shiftInk(from, added));
+          await ResumeStore.remapMarks(widget.file.path, (p) => p >= from ? p + added : p);
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           final nb3 = await _inkBaseEdit((b) => ProViewerOps.deletePage(b, pIdx, null));
