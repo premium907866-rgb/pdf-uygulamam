@@ -137,11 +137,21 @@ Future<Uint8List> _compileStudio(List<Uint8List> sources, List<_PageSpec> spec) 
   }
 }
 
+// Defterde yerinde duzenleme sonucu. order[i]: yeni i. sayfanin eski sirasi (eklenen sayfada null).
+class StudioResult {
+  final Uint8List bytes;
+  final List<int?> order;
+  final Set<int> turned; // dondurulen eski sayfalar
+  final Future<Uint8List> Function(Uint8List) rebuild; // ayni duzeni cizimsiz tabana uygular
+  const StudioResult(this.bytes, this.order, this.turned, this.rebuild);
+}
+
 class ProPageOrganizerScreen extends StatefulWidget {
   final Uint8List bytes;
   final String name;
+  final bool inPlace; // onay tusu kopya cikarmaz, sonucu okuyucuya verir
 
-  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name});
+  const ProPageOrganizerScreen({super.key, required this.bytes, required this.name, this.inPlace = false});
 
   @override
   State<ProPageOrganizerScreen> createState() => _ProPageOrganizerScreenState();
@@ -268,11 +278,61 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
     }
   }
 
+  // Yeni sayfalar belgenin son sayfasiyla ayni olcude eklenir; birlestirme
+  // PDFium ile yapilir, boylece sayfalardaki baglanti ve notlar korunur.
+  Future<void> _finishInPlace() async {
+    final items = List<_StudioPage>.of(_pages);
+    final last = _docs.first.pages.last;
+    final size = Size(last.width, last.height);
+    final blank = sfpdf.PdfDocument();
+    blank.pageSettings.orientation = pageOrientation(size);
+    blank.pageSettings.size = size;
+    blank.pageSettings.margins.all = 0;
+    blank.pages.add();
+    final blankBytes = Uint8List.fromList(await blank.save());
+    blank.dispose();
+    final sources = List<Uint8List>.of(_sources);
+    final blankIdx = sources.length;
+    final burnedIdx = blankIdx + 1;
+    final burned = widget.bytes;
+    final order = <int?>[for (final e in items) e.srcDocIndex == 0 ? e.srcPageIndex : null];
+    final turned = <int>{for (final e in items) if (e.srcDocIndex == 0 && e.turns % 4 != 0) e.srcPageIndex};
+    final blanks = [for (var i = 0; i < items.length; i++) if (items[i].srcDocIndex == null) i];
+    final keepsFirst = order.first == 0;
+    Future<Uint8List> compile(Uint8List first, bool base) async {
+      final src = <Uint8List>[first, ...sources.skip(1), blankBytes, burned];
+      final spec = <_PageSpec>[
+        for (final e in items)
+          if (e.srcDocIndex == null)
+            (blankIdx, 0, e.turns)
+          else if (base && e.srcDocIndex == 0 && e.turns % 4 != 0)
+            // Dondurulen sayfanin cizimleri sayfaya islenmis haliyle alinir.
+            (burnedIdx, e.srcPageIndex, e.turns)
+          else
+            (e.srcDocIndex, e.srcPageIndex, e.turns),
+      ];
+      final out = await _nativeCompile(src, spec);
+      if (out == null) throw 'Sayfalar birleştirilemedi.';
+      return keepPaper(first, out, blanks, keepsFirst);
+    }
+
+    final same = items.length == _docs.first.pages.length &&
+        turned.isEmpty &&
+        [for (var i = 0; i < order.length; i++) order[i] == i].every((v) => v);
+    final out = same ? null : await compile(burned, false);
+    if (!mounted) return;
+    Navigator.pop(context, out == null ? null : StudioResult(out, order, turned, (b) => compile(b, true)));
+  }
+
   Future<void> _save({required bool onlySelected}) async {
     final targets = onlySelected ? _pages.where((e) => e.selected).toList() : _pages;
     if (targets.isEmpty) return;
     setState(() => _saving = true);
     try {
+      if (widget.inPlace && !onlySelected) {
+        await _finishInPlace();
+        return;
+      }
       final spec = <_PageSpec>[for (final e in targets) (e.srcDocIndex, e.srcPageIndex, e.turns)];
       var outBytes = await _nativeCompile(_sources, spec) ?? await _compileIsolate(List.of(_sources), spec);
       final blanks = [for (var i = 0; i < targets.length; i++) if (targets[i].srcDocIndex == null) i];
@@ -429,7 +489,7 @@ class _ProPageOrganizerScreenState extends State<ProPageOrganizerScreen> {
             ),
           if (!_loading && _error == null)
             IconButton(
-              tooltip: 'Tümünü Kaydet',
+              tooltip: widget.inPlace ? 'Deftere uygula' : 'Tümünü Kaydet',
               icon: const Icon(Icons.check),
               onPressed: _saving ? null : () => _save(onlySelected: false),
             ),

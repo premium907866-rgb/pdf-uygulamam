@@ -49,7 +49,7 @@ import 'crop_screen.dart' show CropScreen;
 import 'main.dart' show PdfService;
 import 'recent_store.dart' show RecentStore;
 import 'pdf_to_word.dart' show PdfToWord;
-import 'pro_tools.dart' show ProPageOrganizerScreen;
+import 'pro_tools.dart' show ProPageOrganizerScreen, StudioResult;
 import 'pro_viewer_ops.dart' show ProViewerOps, ProViewerDialogs;
 
 // Cizimi PDF'e isleme ve sayfa islemleri icin ust sinir (bayt).
@@ -2170,7 +2170,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     final c = await askCover(context);
     if (c == null || !mounted) return;
-    await _saveInk(baseOp: (b) => redrawCover(b, c.$1, c.$2), done: 'Kapak değiştirildi.');
+    await _saveInk(baseOp: (b) => redrawCover(b, c.$1, c.$2, c.$3), done: 'Kapak değiştirildi.');
   }
 
   Map<int, List<_Item>>? _ePre;
@@ -4762,7 +4762,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     if (bytes == null) return;
     final info = await paperInfo(bytes);
     if (!mounted) return;
-    final tp = await PageAdd.askApply(context, notebook: info != null);
+    final tp = await PageAdd.askApply(context, notebook: info != null, tone: info?.$2 ?? 0);
     if (tp == null || !mounted) return;
     final idx = _page.value - 1;
     final all = tp.atEnd;
@@ -4786,7 +4786,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     final kind = tp.kind;
     await _saveInk(
-      baseOp: (b) => PageAdd.applyTemplate(b, idx, all, kind),
+      baseOp: (b) => PageAdd.applyTemplate(b, idx, all, kind, tp.tone),
       done: all ? 'Şablon tüm sayfalara uygulandı.' : 'Şablon bu sayfaya uygulandı.',
     );
   }
@@ -5306,13 +5306,16 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       switch (v) {
         case 'studio':
           if (!mounted) return;
-          await Navigator.push(
+          final isNotebook = await paperInfo(base) != null;
+          if (!mounted) return;
+          final res = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (_) =>
-                  ProPageOrganizerScreen(bytes: base, name: widget.title),
+                  ProPageOrganizerScreen(bytes: base, name: widget.title, inPlace: isNotebook),
             ),
           );
+          if (res is StudioResult) await _applyStudio(res);
         case 'crop':
           if (!mounted) return;
           final out1 = await Navigator.push<Uint8List?>(
@@ -5344,6 +5347,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (srcInk != null) inkD[pIdx + 2] = List.of(srcInk);
           _page.value = pIdx + 2;
           await _applyBytes(outD, 'Sayfa çoğaltıldı.', base: nbD, ink: inkD);
+          await ResumeStore.remapMarks(widget.file.path, (p) => p > pIdx + 1 ? p + 1 : p);
         case 'rotate':
           final out2 = await ProViewerOps.rotatePage(base, pIdx, null);
           await _applyBytes(out2, 'Sayfa döndürüldü.');
@@ -5351,9 +5355,9 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (!mounted) return;
           final nbInfo = await paperInfo(base);
           if (!mounted) return;
-          final opt = await PageAdd.ask(context, paper: nbInfo?.$1);
+          final opt = await PageAdd.ask(context, paper: nbInfo?.$1, tone: nbInfo?.$2 ?? 0);
           if (opt == null) return;
-          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before);
+          final out5 = await PageAdd.insert(base, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land);
           if (!opt.atEnd) {
             for (final q in _postits.notes) {
               if (q.page > (opt.before ? pIdx : pIdx + 1)) q.page++;
@@ -5361,13 +5365,15 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
             }
             _postits.changed();
           }
-          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before));
+          final nb5 = await _inkBaseEdit((b) => PageAdd.insert(b, opt.atEnd ? -1 : pIdx, opt.kind, before: opt.before, tone: opt.tone, land: opt.land));
           final from = opt.atEnd ? 1 << 30 : (opt.before ? pIdx + 1 : pIdx + 2);
           await _applyBytes(out5, 'Sayfa eklendi.', base: nb5, ink: _shiftInk(from, 1));
+          await ResumeStore.remapMarks(widget.file.path, (p) => p >= from ? p + 1 : p);
         case 'delete':
           final out3 = await ProViewerOps.deletePage(base, pIdx, null);
           final nb3 = await _inkBaseEdit((b) => ProViewerOps.deletePage(b, pIdx, null));
           await _applyBytes(out3, 'Sayfa silindi.', base: nb3, ink: _shiftInk(pIdx + 2, -1, drop: pIdx + 1));
+          await ResumeStore.remapMarks(widget.file.path, (p) => p == pIdx + 1 ? null : (p > pIdx + 1 ? p - 1 : p));
             _postits.notes.removeWhere((q) => q.page == pIdx + 1);
             for (final q in _postits.notes) {
               if (q.page > pIdx + 1) q.page--;
@@ -5930,6 +5936,29 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
         onPressed: _busy ? null : _quickAddPage,
       );
 
+  // Defterde siralama: cizimler, post-itler ve yer imleri sayfasiyla birlikte tasinir.
+  Future<void> _applyStudio(StudioResult res) async {
+    // Eski sayfa numarasi (1'den) -> yeni numara; silinen sayfa null.
+    final to = <int, int>{
+      for (var i = 0; i < res.order.length; i++)
+        if (res.order[i] != null) res.order[i]! + 1: i + 1,
+    };
+    final ink = <int, List<_Item>>{
+      for (final e in _items.entries)
+        if (to[e.key] != null && !res.turned.contains(e.key - 1)) to[e.key]!: List<_Item>.of(e.value),
+    };
+    final base = await _inkBaseEdit(res.rebuild);
+    _postits.notes.removeWhere((q) => to[q.page] == null);
+    for (final q in _postits.notes) {
+      q.page = to[q.page]!;
+      if (q.src != null) q.src = to[q.src!];
+    }
+    _postits.changed();
+    _page.value = to[_page.value] ?? math.min(_page.value, res.order.length);
+    await _applyBytes(res.bytes, 'Sayfalar düzenlendi.', base: base, ink: ink);
+    await ResumeStore.remapMarks(widget.file.path, (p) => to[p]);
+  }
+
   // Bu sayfadan sonra ayni kagitla sayfa ekler; kagit bilgisi yoksa sablon sorulur.
   Future<void> _quickAddPage() async {
     if (_pending) {
@@ -5954,6 +5983,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _postits.changed();
       _page.value = idx + 2;
       await _applyBytes(out, 'Sayfa eklendi.', base: nb, ink: _shiftInk(idx + 2, 1));
+      await ResumeStore.remapMarks(widget.file.path, (p) => p >= idx + 2 ? p + 1 : p);
     });
     if (ask && mounted) await _menu('addpage');
   }
