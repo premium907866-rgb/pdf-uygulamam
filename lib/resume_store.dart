@@ -160,6 +160,21 @@ class ResumeStore {
     if (changed) _flush();
   }
 
+  // Dosya cogaltilinca yer imleri ve kalinan yer kopyaya da gecer.
+  static Future<void> copy(String from, String to) async {
+    final m = await _load();
+    for (final k in const ['pos', 'page', 'marks', 'markNames']) {
+      final map = m[k];
+      if (map is! Map) continue;
+      if (map.containsKey(from)) {
+        map[to] = jsonDecode(jsonEncode(map[from]));
+      } else {
+        map.remove(to);
+      }
+    }
+    _flush();
+  }
+
   static Future<List<int>> marks(String path) async {
     try {
       final m = await _load();

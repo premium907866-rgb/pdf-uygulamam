@@ -15,7 +15,8 @@ class PageAddOpt {
   final bool before;
   final int? tone; // null = defterin kendi rengi
   final bool? land; // null = bu sayfayla ayni yon
-  const PageAddOpt(this.kind, this.atEnd, {this.before = false, this.tone, this.land});
+  final int count;
+  const PageAddOpt(this.kind, this.atEnd, {this.before = false, this.tone, this.land, this.count = 1});
 }
 
 // PDF'e (ve defterlere) şablonlu yeni sayfa ekler. Mevcut içerik korunur.
@@ -25,6 +26,7 @@ class PageAdd {
     var color = tone;
     bool? land;
     var pos = 1; // 0 önce, 1 sonra, 2 sona
+    var count = 1;
     return showModalBottomSheet<PageAddOpt>(
       context: context,
       isScrollControlled: true,
@@ -83,10 +85,20 @@ class PageAdd {
                     ChoiceChip(label: const Text('Sona'), selected: pos == 2, onSelected: (_) => set(() => pos = 2)),
                   ],
                 ),
+                const SizedBox(height: 14),
+                Text('Adet', style: TextStyle(fontSize: 12.5, color: AppTheme.sub(ctx))),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final c in const [1, 2, 3, 5, 10])
+                      ChoiceChip(label: Text('$c'), selected: count == c, onSelected: (_) => set(() => count = c)),
+                  ],
+                ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: const StadiumBorder()),
-                  onPressed: () => Navigator.pop(ctx, PageAddOpt(kind, pos == 2, before: pos == 0, tone: color, land: land)),
+                  onPressed: () => Navigator.pop(ctx, PageAddOpt(kind, pos == 2, before: pos == 0, tone: color, land: land, count: count)),
                   icon: const Icon(Icons.note_add_rounded),
                   label: const Text('Ekle'),
                 ),
@@ -99,7 +111,7 @@ class PageAdd {
   }
 
   // afterIdx: bu sayfadan sonra (before ise önce) eklenir; -1 ise sona.
-  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind, {bool before = false, int? tone, bool? land}) async {
+  static Future<Uint8List> insert(Uint8List bytes, int afterIdx, int kind, {bool before = false, int? tone, bool? land, int count = 1}) async {
     final img = kind == customKind ? await customPaper(bytes) : null;
     return Isolate.run(() async {
       final doc = sf.PdfDocument(inputBytes: bytes);
@@ -116,8 +128,12 @@ class PageAdd {
         final at = afterIdx < 0 ? n : (before ? ref : ref + 1);
         // Kenar boslugu verilmezse sablon kayik ve kesik cizilir.
         // Yon verilmezse yatay sayfa dikeye cevrilir.
-        final page = doc.pages.insert(at, size, sf.PdfMargins()..all = 0, sf.PdfPageRotateAngle.rotateAngle0, pageOrientation(size));
-        drawPaperOn(page, kind, tone ?? paperOfDoc(doc)?.$2 ?? 0, size: size, image: img == null ? null : sf.PdfBitmap(img));
+        final paperTone = tone ?? paperOfDoc(doc)?.$2 ?? 0;
+        final bitmap = img == null ? null : sf.PdfBitmap(img);
+        for (var k = 0; k < count; k++) {
+          final page = doc.pages.insert(at + k, size, sf.PdfMargins()..all = 0, sf.PdfPageRotateAngle.rotateAngle0, pageOrientation(size));
+          drawPaperOn(page, kind, paperTone, size: size, image: bitmap);
+        }
         return Uint8List.fromList(await doc.save());
       } finally {
         doc.dispose();

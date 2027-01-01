@@ -164,6 +164,28 @@ Future<void> movePostIts(String oldPath, String newPath) async {
   } catch (_) {}
 }
 
+// Cogaltilan dosya post-it'lerini, yer imlerini ve taslagini da alir.
+Future<void> copyPostIts(String from, String to) async {
+  try {
+    await ResumeStore.copy(from, to);
+  } catch (_) {}
+  try {
+    final d = await getApplicationDocumentsDirectory();
+    String h(String p) => p.hashCode.toUnsigned(32).toRadixString(16);
+    final f = File('${d.path}/postits/${h(from)}.json');
+    final t = File('${d.path}/postits/${h(to)}.json');
+    if (await f.exists()) {
+      await f.copy(t.path);
+    } else if (await t.exists()) {
+      await t.delete(); // ayni adli eski dosyadan kalan
+    }
+  } catch (_) {}
+  try {
+    final draft = File('$from.draft.json');
+    if (await draft.exists()) await draft.copy('$to.draft.json');
+  } catch (_) {}
+}
+
 class PostItController extends ChangeNotifier {
   final String path;
   PostItController(this.path);
