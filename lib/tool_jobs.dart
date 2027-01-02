@@ -95,7 +95,10 @@ Future<({Uint8List bytes, int count})> replaceTextJob(Uint8List bytes, {required
       var count = 0;
       try {
         final extractor = sf.PdfTextExtractor(doc);
-        final re = RegExp(RegExp.escape(find), caseSensitive: matchCase);
+        // Turkce i/I harfleri buyuk-kucuk duyarsiz aramada elle eslenir.
+        const turkish = {'i': '[iİI]', 'I': '[Iıi]', 'ı': '[ıI]', 'İ': '[İi]'};
+        final pattern = matchCase ? RegExp.escape(find) : find.split('').map((c) => turkish[c] ?? RegExp.escape(c)).join();
+        final re = RegExp(pattern, caseSensitive: matchCase);
         final fonts = <int, sf.PdfFont>{};
         for (var pi = 0; pi < doc.pages.count; pi++) {
           final page = doc.pages[pi];
