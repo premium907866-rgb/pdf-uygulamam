@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:image/image.dart' as img;
+import 'package:pdfrx/pdfrx.dart' as rx;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
@@ -287,4 +288,62 @@ Future<Uint8List> cleanDocInfoJob(Uint8List bytes, String title, String author) 
       } finally {
         d.dispose();
       }
+    });
+
+// PDFium ile birlestirme: vurgu, not ve baglantilar korunur.
+// Olmazsa null doner ve eski yontem kullanilir.
+Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
+  final docs = <rx.PdfDocument>[];
+  try {
+    rx.pdfrxFlutterInitialize();
+    for (var i = 0; i < sources.length; i++) {
+      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'merge-$i-${DateTime.now().microsecondsSinceEpoch}');
+      docs.add(d);
+      await d.loadPagesProgressively();
+    }
+    final pages = <rx.PdfPage>[for (final d in docs) ...d.pages];
+    docs.first.pages = pages;
+    final bytes = await docs.first.encodePdf();
+    // Sayfa kaybina karsi sayfa sayisi dogrulanir.
+    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'merge-check-${DateTime.now().microsecondsSinceEpoch}');
+    await check.loadPagesProgressively();
+    final count = check.pages.length;
+    await check.dispose();
+    return count == pages.length ? bytes : null;
+  } catch (_) {
+    return null;
+  } finally {
+    for (final d in docs) {
+      await d.dispose();
+    }
+  }
+}
+
+// PDF'e gomulu fotograflari (JPEG) sayfa resmi yapmadan, oldugu gibi cikarir.
+Future<List<Uint8List>> embeddedJpegs(Uint8List b) => Isolate.run(() {
+      final s = String.fromCharCodes(b);
+      final out = <Uint8List>[];
+      var at = 0;
+      while (true) {
+        final i = s.indexOf('stream', at);
+        if (i < 0) break;
+        at = i + 6;
+        var start = i + 6;
+        if (start < b.length && b[start] == 13) start++;
+        if (start < b.length && b[start] == 10) start++;
+        if (start + 2 > b.length || b[start] != 0xFF || b[start + 1] != 0xD8) continue;
+        final head = s.lastIndexOf('obj', i);
+        if (head < 0) continue;
+        final dict = s.substring(head, i);
+        if (!dict.contains('/Image') || !dict.contains('DCTDecode')) continue;
+        var end = s.indexOf('endstream', start);
+        if (end < 0) break;
+        at = end + 9;
+        while (end > start && (b[end - 1] == 10 || b[end - 1] == 13)) {
+          end--;
+        }
+        // Cok kucuk parcalar (simge, cizgi) atlanir.
+        if (end - start >= 4096) out.add(b.sublist(start, end));
+      }
+      return out;
     });

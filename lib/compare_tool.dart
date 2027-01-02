@@ -56,6 +56,7 @@ List<Object> _job(Uint8List a, Uint8List b) {
     final ea = sf.PdfTextExtractor(da);
     final eb = sf.PdfTextExtractor(db);
     final rows = <List<Object>>[];
+    var anyText = false;
     final n = pa > pb ? pa : pb;
     for (var i = 0; i < n; i++) {
       List<String> la = <String>[];
@@ -70,13 +71,14 @@ List<Object> _job(Uint8List a, Uint8List b) {
           lb = _lines(eb.extractText(startPageIndex: i, endPageIndex: i));
         }
       } catch (_) {}
+      if (la.isNotEmpty || lb.isNotEmpty) anyText = true;
       final sa = la.toSet();
       final sb = lb.toSet();
       final oa = la.where((e) => !sb.contains(e)).toList();
       final ob = lb.where((e) => !sa.contains(e)).toList();
       rows.add(<Object>[i + 1, oa, ob]);
     }
-    return <Object>[pa, pb, rows];
+    return <Object>[pa, pb, rows, anyText];
   } finally {
     da.dispose();
     db.dispose();
@@ -115,6 +117,7 @@ class _CompareScreenState extends State<_CompareScreen> {
   String? _error;
   int _pa = 0;
   int _pb = 0;
+  bool _hasText = true;
   final List<_Row> _rows = [];
 
   @override
@@ -128,6 +131,7 @@ class _CompareScreenState extends State<_CompareScreen> {
       final res = await _spawn(widget.bytesA, widget.bytesB);
       _pa = res[0] as int;
       _pb = res[1] as int;
+      _hasText = res[3] as bool;
       for (final dynamic r in res[2] as List) {
         final oa = List<String>.from(r[1] as List);
         final ob = List<String>.from(r[2] as List);
@@ -200,7 +204,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                       child: Text(
-                        diff == 0
+ !_hasText
+                            ? 'Bu dosyalarda seçilebilir metin yok (taranmış olabilir), bu yüzden karşılaştırılamaz.'
+                            : diff == 0
                             ? 'Metin olarak iki dosya aynı görünüyor.'
                             : '$diff sayfada fark var. Ayrıntı için sayfaya dokun.',
                         style: Theme.of(context).textTheme.titleSmall,

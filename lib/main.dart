@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'page_copy.dart';
+import 'tool_jobs.dart' show nativeMerge;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -440,8 +441,8 @@ class PdfService {
     return outBytes.length < bytes.length ? outBytes : bytes;
   }
 
-  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) =>
-      Isolate.run(() => mergePdfsSync(pdfBytesList));
+  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) async =>
+      await nativeMerge(pdfBytesList) ?? await Isolate.run(() => mergePdfsSync(pdfBytesList));
 
   static Future<Uint8List> splitOrExtractPages({
     required Uint8List bytes,

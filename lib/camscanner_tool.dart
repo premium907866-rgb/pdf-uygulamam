@@ -139,8 +139,26 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     if (picked == null || !mounted) return;
 
     final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
-    final files = await _busy('PDF sayfaları yüksek kalitede resme çevriliyor...', () async {
-      return rasterToFiles(await picked.readAsBytes(), dpi: 150, folder: 'share_out', stem: stem);
+    var embedded = true;
+    final files = await _busy('Resimler çıkarılıyor...', () async {
+      final bytes = await picked.readAsBytes();
+      final jpegs = await embeddedJpegs(bytes);
+      if (jpegs.isEmpty) {
+        embedded = false;
+        return await rasterToFiles(bytes, dpi: 150, folder: 'share_out', stem: stem);
+      }
+      final tmp = await getTemporaryDirectory();
+      final dir = Directory('${tmp.path}/pdf_gomulu');
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
+      final safe = stem.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final list = <XFile>[];
+      for (var i = 0; i < jpegs.length; i++) {
+        final f = File('${dir.path}/${safe}_resim_${i + 1}.jpg');
+        await f.writeAsBytes(jpegs[i], flush: true);
+        list.add(XFile(f.path));
+      }
+      return list;
     });
 
     if (files == null || !mounted) return;
@@ -148,7 +166,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     await SharePlus.instance.share(
       ShareParams(files: files, subject: '$stem (${files.length} Resim)'),
     );
-    _msg('${files.length} sayfa resim olarak hazırlandı ve paylaşıldı.');
+    _msg(embedded ? '${files.length} gömülü resim çıkarıldı.' : 'Gömülü fotoğraf bulunamadı; sayfalar resim olarak hazırlandı.');
   }
 
   Future<void> _cleanMetadata() async {
