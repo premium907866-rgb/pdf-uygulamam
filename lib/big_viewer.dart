@@ -47,6 +47,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'crop_screen.dart' show CropScreen;
+import 'zoom_write.dart';
 import 'main.dart' show PdfService;
 import 'recent_store.dart' show RecentStore;
 import 'pdf_to_word.dart' show PdfToWord;
@@ -797,13 +798,20 @@ class _BLivePainter extends CustomPainter {
   final _BStroke? Function() stroke;
   final Rect? Function() rect;
   final (Offset, double)? Function()? ring;
-  _BLivePainter(this.stroke, this.rect, Listenable repaint, [this.ring])
+  final Offset? Function()? pred; // tahmin edilen uc, kaydedilmez
+  _BLivePainter(this.stroke, this.rect, Listenable repaint, [this.ring, this.pred])
       : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = stroke();
-    if (s != null) _paintBStroke(canvas, size, s);
+    if (s != null) {
+      // Tahmin noktasi yalniz cizim aninda eklenir.
+      final p = s.kind == 0 ? pred?.call() : null;
+      if (p != null) s.pts.add(p);
+      _paintBStroke(canvas, size, s);
+      if (p != null) s.pts.removeLast();
+    }
     final rg = ring?.call();
     if (rg != null) {
       canvas.drawCircle(rg.$1, rg.$2, Paint()..color = Colors.white.withValues(alpha: 0.55));
@@ -1556,6 +1564,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
 
   @override
   void dispose() {
+    _zoomT?.cancel();
+    _predT?.cancel();
     ResumeStore.saveFrom(widget.file.path, _controller);
     ResumeStore.savePage(widget.file.path, _page.value, _total.value);
     _controller.removeListener(_syncPage);
@@ -2369,6 +2379,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _shape = 0;
     setState(() {
       _tool = t;
+      if (t == _Tool.off) _zoom = null;
       _nav = false;
       _aux = 0;
       _sel.clear();
@@ -2382,6 +2393,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       _ro = on;
       if (on) {
         _tool = _Tool.off;
+        _zoom = null;
         _nav = false;
         _aux = 0;
         _sel.clear();
@@ -2438,7 +2450,43 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     _cancelLive();
   }
 
+  Offset? _pred;
+  Offset? _predFrom;
+  Duration _predTime = Duration.zero;
+  Timer? _predT;
+
+  // Son iki noktanin hizindan ~16 ms ilerisi kestirilir: cizgi kalemin gerisinde kalmaz.
+  void _predict(PointerMoveEvent e, Size size) {
+    final prev = _predFrom;
+    final dt = (e.timeStamp - _predTime).inMicroseconds / 1000.0;
+    _predFrom = e.localPosition;
+    _predTime = e.timeStamp;
+    final had = _pred != null;
+    _pred = null;
+    _predT?.cancel();
+    if (had) _tick.value++;
+    if (_tool != _Tool.pen || _aux != 0 || _shape > 0 || _ruler || prev == null || dt <= 0 || dt > 48) return;
+    var d = (e.localPosition - prev) * (16 / dt);
+    final len = d.distance;
+    if (len < 1.5) return;
+    if (len > 18) d = d * (18 / len);
+    _pred = _normPt(e.localPosition + d, size);
+    // Kalem durunca tahmin silinir.
+    _predT = Timer(const Duration(milliseconds: 40), () {
+      if (!mounted) return;
+      _pred = null;
+      _tick.value++;
+    });
+  }
+
+  void _clearPred() {
+    _predT?.cancel();
+    _pred = null;
+    _predFrom = null;
+  }
+
   void _cancelLive() {
+    _clearPred();
     _ptr = null;
     _live = null;
     _liveRect = null;
@@ -3408,6 +3456,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       return;
     }
     if (e.pointer != _ptr) return;
+    _predict(e, size);
     final hp = e.localPosition;
     if (_holdP == null || (hp - _holdP!).distance > 14) {
       _holdP = hp;
@@ -3681,6 +3730,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       if (e.pointer != _ptr) return;
     }
     if (e.pointer != _ptr) return;
+    _clearPred();
     _ptr = null;
     _eRing = null;
     _tick.value++;
@@ -3733,7 +3783,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
           if (s.kind == 1 && _hlStraight && s.pts.length > 1) {
             fin = _BStroke([s.pts.first, s.pts.last], s.color, s.widthFrac, 1)..opt = s.opt;
           }
-          if (s.kind == 0 && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 450 && _isLoop(s.pts)) {
+          if (s.kind == 0 && !_zoomStroke && !_ruler && _holdP != null && e.timeStamp.inMilliseconds - _holdT >= 450 && _isLoop(s.pts)) {
             final hit = _selectInPoly(pn, s.pts);
             if (hit.isNotEmpty) {
               setState(() {
@@ -3901,6 +3951,245 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     }
     if (e.pointer != _ptr) return;
     _cancelLive();
+  }
+
+  // ---- Yakinlastirilmis yazma penceresi ----
+
+  ZoomBox? _zoom;
+  Timer? _zoomT;
+  bool _zoomStroke = false; // suren cizgi pencereden mi geliyor
+  int _zoomFingers = 0;
+
+  bool get _zoomShown => _zoom != null && _drawing && !_ro && !_searchOpen && _ed == null && _pdfPages[_zoom!.page] != null;
+
+  bool _zoomDrag = false; // tutamac suruklenirken sayfa kaymasin
+
+  // Sayfanin ekrandaki kutusu; sayfa gorunmuyorsa null.
+  RenderBox? _pageBox(int pn) {
+    final c = _pageCtx[pn];
+    if (c == null || !c.mounted) return null;
+    final box = c.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize ? box : null;
+  }
+
+  void _openZoom() {
+    _commitEdit();
+    final pn = _page.value;
+    if (_pdfPages[pn] == null) return;
+    if (_tool != _Tool.pen && _tool != _Tool.hl && _tool != _Tool.eraser) _tool = _Tool.pen;
+    var y = 0.08;
+    // Pencere ekranda gorunen yerden baslar.
+    final box = _pageBox(pn);
+    final area = _areaKey.currentContext?.findRenderObject();
+    if (box != null && area is RenderBox) {
+      final top = box.localToGlobal(Offset.zero).dy - area.localToGlobal(Offset.zero).dy;
+      final h = box.localToGlobal(Offset(0, box.size.height)).dy - box.localToGlobal(Offset.zero).dy;
+      if (h > 0) y = ((140 - top) / h).clamp(0.04, 0.85);
+    }
+    setState(() {
+      _zoom = ZoomBox(pn, 0.06, y, 0.45);
+      _ruler = false;
+      _nav = false;
+      _aux = 0;
+      _sel.clear();
+    });
+    _tick.value++;
+  }
+
+  void _closeZoom() {
+    _zoomT?.cancel();
+    _cancelLive();
+    _zoomStroke = false;
+    setState(() => _zoom = null);
+    _tick.value++;
+  }
+
+  Rect? _zoomRect() {
+    final z = _zoom;
+    final page = z == null ? null : _pdfPages[z.page];
+    if (z == null || page == null) return null;
+    final area = _areaKey.currentContext?.findRenderObject();
+    final padW = area is RenderBox && area.hasSize ? area.size.width : MediaQuery.of(context).size.width;
+    return z.rect(Size(page.width, page.height), padW);
+  }
+
+  void _zoomMove(double x, double y, {bool line = false}) {
+    final z = _zoom;
+    final r = _zoomRect();
+    if (z == null || r == null) return;
+    _zoomT?.cancel();
+    setState(() {
+      z.x = x.clamp(0.0, math.max(0.0, 1 - r.width));
+      z.y = y.clamp(0.0, math.max(0.0, 1 - r.height));
+      if (line) z.lineX = z.x;
+    });
+    _tick.value++;
+    // Elle suruklerken gorunum kaydirilmaz.
+    if (!line) WidgetsBinding.instance.addPostFrameCallback((_) => _zoomFollow());
+  }
+
+  void _zoomNewLine() {
+    final z = _zoom;
+    final r = _zoomRect();
+    if (z == null || r == null) return;
+    final y = z.y + r.height * 0.85;
+    if (y + r.height <= 1.001) {
+      _zoomMove(z.lineX, y);
+    } else if (_pdfPages[z.page + 1] != null) {
+      z.page += 1;
+      _zoomMove(z.lineX, 0.06);
+    } else {
+      _snack('Sayfa sonuna gelindi.');
+    }
+  }
+
+  void _zoomStep(int dir) {
+    final z = _zoom;
+    if (z == null) return;
+    _zoomMove(z.x + dir * z.w * 0.6, z.y);
+  }
+
+  // Saga gelince pencere ilerler; satir bitince alta gecer.
+  void _zoomAdvance() {
+    final z = _zoom;
+    if (z == null || !mounted) return;
+    if (z.x + z.w >= 0.95) {
+      _zoomNewLine();
+    } else {
+      _zoomMove(math.min(z.x + z.w * 0.6, 0.97 - z.w), z.y);
+    }
+  }
+
+  void _zoomSize(double k) {
+    final z = _zoom;
+    if (z == null) return;
+    z.w = (z.w * k).clamp(0.2, 0.9);
+    _zoomMove(z.x, z.y);
+  }
+
+  // Pencere alt panelin arkasinda kalmasin diye sayfa kaydirilir.
+  void _zoomFollow() {
+    final z = _zoom;
+    final r = _zoomRect();
+    if (z == null || r == null || !_controller.isReady) return;
+    final box = _pageBox(z.page);
+    final area = _areaKey.currentContext?.findRenderObject();
+    if (box == null || area is! RenderBox) return;
+    final origin = area.localToGlobal(Offset.zero).dy;
+    final top = box.localToGlobal(Offset(0, r.top * box.size.height)).dy - origin;
+    final bottom = box.localToGlobal(Offset(0, r.bottom * box.size.height)).dy - origin;
+    final limit = area.size.height - MediaQuery.of(context).padding.bottom - kZoomPadH - kZoomBarH - 16;
+    var dy = 0.0;
+    if (bottom > limit) {
+      dy = bottom - limit;
+    } else if (top < 130) {
+      dy = top - 130;
+    }
+    if (dy.abs() < 1) return;
+    final m = _controller.value.clone();
+    m.storage[13] -= dy;
+    _controller.goTo(m);
+  }
+
+  Widget _zoomMark(int pn, Size size) {
+    final z = _zoom;
+    final r = _zoomRect();
+    if (!_zoomShown || z == null || r == null || z.page != pn) return const SizedBox.shrink();
+    final box = Rect.fromLTWH(r.left * size.width, r.top * size.height, r.width * size.width, r.height * size.height);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fromRect(
+          rect: box,
+          child: IgnorePointer(
+            child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: const Color(0xFF3F6BFF), width: 1.6))),
+          ),
+        ),
+        // Tutamac: pencereyi sayfada surukler.
+        Positioned(
+          left: box.left,
+          top: math.max(0.0, box.top - 22),
+          child: Listener(
+            onPointerDown: (_) => _zoomDrag = true,
+            onPointerUp: (_) => _zoomDrag = false,
+            onPointerCancel: (_) => _zoomDrag = false,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanUpdate: (d) => _zoomMove(z.x + d.delta.dx / size.width, z.y + d.delta.dy / size.height, line: true),
+              child: Container(
+                width: 44,
+                height: 22,
+                decoration: const BoxDecoration(color: Color(0xFF3F6BFF), borderRadius: BorderRadius.vertical(top: Radius.circular(8))),
+                child: const Icon(Icons.open_with_rounded, size: 15, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _zoomPad() {
+    final z = _zoom!;
+    final pn = z.page;
+    return ZoomPad(
+      key: ValueKey('zoom-$pn'),
+      page: _pdfPages[pn]!,
+      box: z,
+      tick: _tick,
+      version: () => _ver,
+      ink: () => _BInkPainter(_items[pn] ?? const <_Item>[], _ver),
+      live: () => _BLivePainter(
+        () => _livePage == pn ? _live : null,
+        () => _livePage == pn ? _liveRect : null,
+        _tick,
+        () => (_zoomStroke && _tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
+        () => _livePage == pn ? _pred : null,
+      ),
+      onDown: (e, full) {
+        _zoomFingers++;
+        _zoomT?.cancel();
+        if (_tool != _Tool.pen && _tool != _Tool.hl && _tool != _Tool.line && _tool != _Tool.eraser) return;
+        if (_aux != 0) return;
+        _zoomStroke = true;
+        _pDown(e, pn, full);
+      },
+      onMove: (e, full) {
+        if (_zoomStroke) _pMove(e, full);
+      },
+      onUp: (e, full) async {
+        _zoomFingers = math.max(0, _zoomFingers - 1);
+        if (!_zoomStroke) return;
+        final wrote = e.pointer == _ptr && _tool != _Tool.eraser;
+        final r = _zoomRect();
+        final right = wrote && r != null && (e.localPosition.dx / full.width) > r.left + r.width * 0.75;
+        await _pUp(e);
+        if (_zoomFingers == 0) {
+          _zoomStroke = false;
+          _multi = false;
+          _marked = false;
+        }
+        // Harf bitsin diye kisa bekleme; yeni dokunus beklemeyi iptal eder.
+        if (right && z.auto && mounted) _zoomT = Timer(const Duration(milliseconds: 700), _zoomAdvance);
+      },
+      onCancel: (e) {
+        _zoomFingers = 0;
+        _zoomStroke = false;
+        _multi = false;
+        _pCancel(e);
+      },
+      onLeft: () => _zoomStep(-1),
+      onRight: () => _zoomStep(1),
+      onLine: _zoomNewLine,
+      onBigger: () => _zoomSize(1.25),
+      onSmaller: () => _zoomSize(0.8),
+      onAuto: () => setState(() => z.auto = !z.auto),
+      onUndo: () {
+        _zoomT?.cancel();
+        if (_hist.isNotEmpty) _undo();
+      },
+      onClose: _closeZoom,
+    );
   }
 
   // ---- Sayfa ustunde yazi ----
@@ -4526,7 +4815,8 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                     () => _livePage == pn ? _live : null,
                     () => _livePage == pn ? _liveRect : null,
                     _tick,
-                    () => (_tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
+                    () => (!_zoomStroke && _tool == _Tool.eraser && _ptr != null && _eRing != null && _livePage == pn) ? (_eRing!, _eRingR) : null,
+                    () => _livePage == pn ? _pred : null,
                   ),
                 ),
                 CustomPaint(painter: _SelPainter(() => _auxPaint(pn), _tick)),
@@ -4549,6 +4839,13 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: ink,
             );
           },
+        ),
+      ),
+      // Yakin yazma penceresinin sayfadaki yeri.
+      Positioned.fill(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _tick,
+          builder: (context, _, __) => _zoomMark(pn, pageRect.size),
         ),
       ),
       // Gorunen sayfayi bulmak icin.
@@ -5650,6 +5947,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
     all['fit'] = ('fit', Icons.fit_screen_outlined, 'Kenar boşluğunu atla', _fitText);
     all['two'] = ('two', Icons.auto_stories_outlined, _twoUp ? 'İki sayfayı kapat' : 'Yatayda iki sayfa', _toggleTwoUp);
     all['auto'] = ('auto', Icons.keyboard_double_arrow_down_rounded, 'Otomatik kaydır', _startAuto);
+    all['zoomwrite'] = ('zoomwrite', Icons.manage_search_rounded, 'Yakın yazma penceresi', _openZoom);
     all['halve'] = ('halve', Icons.vertical_split_outlined, 'Çift sayfayı ikiye böl', _halvePages);
     const blue = Color(0xFF3F6BFF);
     const inline = <(String, String, IconData)>[
@@ -5659,7 +5957,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
       ('notes', 'Vurgu ve Notlar', Icons.chat_bubble_outline_rounded),
     ];
     const groups = <(String, IconData, Color, List<String>)>[
-      ('Görünüm', Icons.visibility_outlined, Color(0xFF3F6BFF), ['fit', 'two', 'auto']),
+      ('Görünüm', Icons.visibility_outlined, Color(0xFF3F6BFF), ['fit', 'two', 'auto', 'zoomwrite']),
       ('Sayfaları düzenle', Icons.dashboard_outlined, Color(0xFF8952D8), ['studio', 'addpage', 'table', 'dup', 'tpl', 'cover', 'split', 'halve', 'clearpage', 'delete']),
       ('Döndür ve kırp', Icons.crop_rotate_rounded, Color(0xFFE44A59), ['rotate', 'crop']),
       ('Dışa aktar ve paylaş', Icons.ios_share_rounded, Color(0xFF1FB58F), ['share', 'editpdf', 'saveas', 'print', 'exporthl', 'word', 'toimg', 'exttext']),
@@ -7152,6 +7450,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
                   if (_penDown && _twoNav) setState(() => _twoNav = false);
                   // Bir parmak cizer; iki parmak (ya da "sadece kalem" acikken tek parmak) sayfayi oynatir.
                   if (_drawing &&
+                      !_zoomDrag &&
                       e.kind == PointerDeviceKind.touch &&
                       !_penDown &&
                       !_twoNav &&
@@ -7300,14 +7599,14 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               child: _fastScroller(context),
             ),
             Positioned(
-              top: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? null : 0,
-              bottom: (_tool != _Tool.off && !_searchOpen && _tbBottom) ? MediaQuery.of(context).padding.bottom : null,
+              top: (_tool != _Tool.off && !_searchOpen && _tbBottom && !_zoomShown) ? null : 0,
+              bottom: (_tool != _Tool.off && !_searchOpen && _tbBottom && !_zoomShown) ? MediaQuery.of(context).padding.bottom : null,
               left: 0,
               right: 0,
               child: IgnorePointer(
                 ignoring: _fs,
                 child: AnimatedSlide(
-                  offset: _fs ? Offset(0, (_tool != _Tool.off && !_searchOpen && _tbBottom) ? 1.3 : -1.3) : Offset.zero,
+                  offset: _fs ? Offset(0, (_tool != _Tool.off && !_searchOpen && _tbBottom && !_zoomShown) ? 1.3 : -1.3) : Offset.zero,
                   duration: dur,
                   curve: curve,
                   child: AnimatedOpacity(
@@ -7323,6 +7622,7 @@ class _BigPdfViewerScreenState extends State<BigPdfViewerScreen> {
               ),
             ),
             if (_imgs.items.isNotEmpty) Positioned(left: 0, right: 0, bottom: 0, child: _imgBar()),
+            if (_zoomShown) Positioned(left: 0, right: 0, bottom: MediaQuery.of(context).padding.bottom, child: _zoomPad()),
             if (_autoOn && !_paged && _tool == _Tool.off && !_searchOpen && _ed == null)
               Positioned(
                 left: 0,
