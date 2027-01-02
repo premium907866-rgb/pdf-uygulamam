@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -260,6 +261,91 @@ class _Fld {
   _Fld(this.index, this.name, this.kind);
 }
 
+// Form okuma ve kaydetme arka planda yapilir: buyuk dosyada ekran donmaz.
+Future<List<_Fld>> _readFields(Uint8List bytes) => Isolate.run(() {
+      final out = <_Fld>[];
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        final form = doc.form;
+        for (var i = 0; i < form.fields.count; i++) {
+          final dynamic f = form.fields[i];
+          String name = '';
+          try {
+            name = '${f.name}';
+          } catch (_) {}
+          if (name.isEmpty) name = 'Alan ${i + 1}';
+          if (f is sf.PdfTextBoxField) {
+            final e = _Fld(i, name, 'text');
+            try {
+              e.text = '${f.text}';
+            } catch (_) {}
+            out.add(e);
+          } else if (f is sf.PdfCheckBoxField) {
+            final e = _Fld(i, name, 'check');
+            try {
+              final dynamic dc = f; e.checked = dc.isChecked == true;
+            } catch (_) {}
+            out.add(e);
+          } else if (f is sf.PdfRadioButtonListField ||
+              f is sf.PdfComboBoxField) {
+            final e = _Fld(i, name, 'choice');
+            try {
+              final dynamic items = f.items;
+              for (var k = 0; k < (items.count as int); k++) {
+                final dynamic it = items[k];
+                var label = '';
+                try {
+                  label = '${it.text}';
+                } catch (_) {}
+                if (label.isEmpty) {
+                  try {
+                    label = '${it.value}';
+                  } catch (_) {}
+                }
+                e.options.add(label.isEmpty ? 'Seçenek ${k + 1}' : label);
+              }
+              e.sel = f.selectedIndex as int;
+            } catch (_) {}
+            if (e.options.isNotEmpty) out.add(e);
+          }
+        }
+      } finally {
+        doc.dispose();
+      }
+      return out;
+    });
+
+Future<Uint8List> _fillFields(Uint8List bytes, Uint8List? fontBytes, List<_Fld> fields, bool flatten) => Isolate.run(() async {
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        for (final e in fields) {
+          final dynamic f = doc.form.fields[e.index];
+          try {
+            if (e.kind == 'text') {
+              if (fontBytes != null && fontBytes.isNotEmpty) {
+                try {
+                  f.font = sf.PdfTrueTypeFont(fontBytes, 11);
+                } catch (_) {}
+              }
+              f.text = e.text;
+            } else if (e.kind == 'check') {
+              f.isChecked = e.checked;
+            } else if (e.sel >= 0) {
+              f.selectedIndex = e.sel;
+            }
+          } catch (_) {}
+        }
+        if (flatten) {
+          try {
+            doc.form.flattenAllFields();
+          } catch (_) {}
+        }
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+
 class FormFillScreen extends StatefulWidget {
   final Uint8List bytes;
   const FormFillScreen({super.key, required this.bytes});
@@ -292,54 +378,11 @@ class _FormFillScreenState extends State<FormFillScreen> {
 
   Future<void> _load() async {
     try {
-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
-      try {
-        final form = doc.form;
-        for (var i = 0; i < form.fields.count; i++) {
-          final dynamic f = form.fields[i];
-          String name = '';
-          try {
-            name = '${f.name}';
-          } catch (_) {}
-          if (name.isEmpty) name = 'Alan ${i + 1}';
-          if (f is sf.PdfTextBoxField) {
-            final e = _Fld(i, name, 'text');
-            try {
-              e.text = '${f.text}';
-            } catch (_) {}
-            _fields.add(e);
-            _ctrls[i] = TextEditingController(text: e.text);
-          } else if (f is sf.PdfCheckBoxField) {
-            final e = _Fld(i, name, 'check');
-            try {
-              final dynamic dc = f; e.checked = dc.isChecked == true;
-            } catch (_) {}
-            _fields.add(e);
-          } else if (f is sf.PdfRadioButtonListField ||
-              f is sf.PdfComboBoxField) {
-            final e = _Fld(i, name, 'choice');
-            try {
-              final dynamic items = f.items;
-              for (var k = 0; k < (items.count as int); k++) {
-                final dynamic it = items[k];
-                var label = '';
-                try {
-                  label = '${it.text}';
-                } catch (_) {}
-                if (label.isEmpty) {
-                  try {
-                    label = '${it.value}';
-                  } catch (_) {}
-                }
-                e.options.add(label.isEmpty ? 'Seçenek ${k + 1}' : label);
-              }
-              e.sel = f.selectedIndex as int;
-            } catch (_) {}
-            if (e.options.isNotEmpty) _fields.add(e);
-          }
-        }
-      } finally {
-        doc.dispose();
+      final found = await _readFields(widget.bytes);
+      if (!mounted) return;
+      for (final e in found) {
+        _fields.add(e);
+        if (e.kind == 'text') _ctrls[e.index] = TextEditingController(text: e.text);
       }
       if (mounted) setState(() => _loading = false);
     } catch (e) {
@@ -360,37 +403,12 @@ class _FormFillScreenState extends State<FormFillScreen> {
         final d = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
         fontBytes = d.buffer.asUint8List();
       } catch (_) {}
-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
-      try {
-        for (final e in _fields) {
-          final dynamic f = doc.form.fields[e.index];
-          try {
-            if (e.kind == 'text') {
-              final t = _ctrls[e.index]?.text ?? e.text;
-              if (fontBytes != null && fontBytes.isNotEmpty) {
-                try {
-                  f.font = sf.PdfTrueTypeFont(fontBytes, 11);
-                } catch (_) {}
-              }
-              f.text = t;
-            } else if (e.kind == 'check') {
-              f.isChecked = e.checked;
-            } else if (e.sel >= 0) {
-              f.selectedIndex = e.sel;
-            }
-          } catch (_) {}
-        }
-        if (_flatten) {
-          try {
-            doc.form.flattenAllFields();
-          } catch (_) {}
-        }
-        final out = Uint8List.fromList(await doc.save());
-        if (!mounted) return;
-        Navigator.pop(context, out);
-      } finally {
-        doc.dispose();
+      for (final e in _fields) {
+        if (e.kind == 'text') e.text = _ctrls[e.index]?.text ?? e.text;
       }
+      final out = await _fillFields(widget.bytes, fontBytes, _fields, _flatten);
+      if (!mounted) return;
+      Navigator.pop(context, out);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);

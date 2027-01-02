@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 import 'page_copy.dart';
-import 'tool_jobs.dart' show nativeMerge;
+import 'tool_jobs.dart' show nativeArrange, nativeMerge;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -449,8 +449,19 @@ class PdfService {
     required int startPage,
     required int endPage,
     String? password,
-  }) =>
-      Isolate.run(
+  }) async {
+    if (password == null || password.isEmpty) {
+      final out = await nativeArrange([bytes], (counts) {
+        final from = startPage.clamp(1, counts[0]) - 1;
+        final to = endPage.clamp(startPage, counts[0]) - 1;
+        return [for (var p = from; p <= to; p++) (0, p)];
+      });
+      if (out != null) return out;
+    }
+    return _splitInBackground(bytes, startPage, endPage, password);
+  }
+
+  static Future<Uint8List> _splitInBackground(Uint8List bytes, int startPage, int endPage, String? password) => Isolate.run(
         () => splitOrExtractPagesSync(
           bytes: bytes,
           startPage: startPage,

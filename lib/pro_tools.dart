@@ -44,6 +44,21 @@ typedef _PageSpec = (int?, int, int);
 
 Future<Uint8List> _compileIsolate(List<Uint8List> sources, List<_PageSpec> spec) => Isolate.run(() => _compileStudio(sources, spec));
 
+Future<Uint8List> _lockJob(Uint8List bytes, String owner, bool blockPrint, bool blockCopy) => Isolate.run(() async {
+      final doc = sfpdf.PdfDocument(inputBytes: bytes);
+      try {
+        final sec = doc.security;
+        sec.algorithm = sfpdf.PdfEncryptionAlgorithm.aesx256Bit;
+        sec.ownerPassword = owner;
+        sec.permissions.clear();
+        if (!blockPrint) sec.permissions.add(sfpdf.PdfPermissionsFlags.print);
+        if (!blockCopy) sec.permissions.add(sfpdf.PdfPermissionsFlags.copyContent);
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+
 sfpdf.PdfPageRotateAngle _turned(int quarter) => sfpdf.PdfPageRotateAngle.values[quarter % 4];
 
 // Bos sayfa yoksa PDFium ile birlestirilir: cok daha hizli ve yer imleri korunur.
@@ -872,20 +887,8 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     );
     if (ok != true || ownerCtrl.text.isEmpty) return;
 
-    final out = await _busy('Şifreleniyor...', () async {
-      final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
-      try {
-        final sec = doc.security;
-        sec.algorithm = sfpdf.PdfEncryptionAlgorithm.aesx256Bit;
-        sec.ownerPassword = ownerCtrl.text;
-        sec.permissions.clear();
-        if (!blockPrint) sec.permissions.add(sfpdf.PdfPermissionsFlags.print);
-        if (!blockCopy) sec.permissions.add(sfpdf.PdfPermissionsFlags.copyContent);
-        return Uint8List.fromList(await doc.save());
-      } finally {
-        doc.dispose();
-      }
-    });
+    final owner = ownerCtrl.text;
+    final out = await _busy('Şifreleniyor...', () => _lockJob(p.bytes, owner, blockPrint, blockCopy));
     if (out == null) return;
     await PdfService.saveBytesToLibrary(out, 'Korumali_${p.name}');
     _msg('Korumalı PDF kaydedildi.');

@@ -74,6 +74,15 @@ Future<void> _saveOpen(BuildContext context, Uint8List bytes, String name) async
   );
 }
 
+Future<Uint8List> _resave(Uint8List bytes) => Isolate.run(() async {
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
+
 Future<Uint8List> _stamp(
     Uint8List bytes, Uint8List fontData, String head, String foot, int align, double pt, String date) {
   return Isolate.run(() async {
@@ -465,10 +474,7 @@ class ExtraTools {
           await doc.dispose();
         }
       } catch (_) {
-        final doc = sf.PdfDocument(inputBytes: p.bytes);
-        final saved = await doc.save();
-        doc.dispose();
-        return Uint8List.fromList(saved);
+        return await _resave(p.bytes);
       }
     });
     if (out == null || !context.mounted) return;

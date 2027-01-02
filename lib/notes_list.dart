@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -43,6 +44,41 @@ class _Note {
   _Note(this.page, this.kind, this.text);
 }
 
+// Notlar arka planda okunur: buyuk belgede ekran donmaz.
+Future<List<_Note>> _readNotes(Uint8List bytes) => Isolate.run(() {
+      final out = <_Note>[];
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        final ext = sf.PdfTextExtractor(doc);
+        for (var i = 0; i < doc.pages.count; i++) {
+          final dynamic anns = doc.pages[i].annotations;
+          final int n = anns.count as int;
+          dynamic lines;
+          for (var j = 0; j < n; j++) {
+            final dynamic a = anns[j];
+            final k = _NotesScreenState._kind(a);
+            if (k.isEmpty) continue;
+            var text = '';
+            try {
+              text = '${a.text}'.trim();
+            } catch (_) {}
+            var marked = '';
+            if (k == 'Vurgu' || k == 'Altı çizili' || k == 'Üstü çizili' || k == 'Dalgalı çizgi') {
+              try {
+                lines ??= ext.extractTextLines(startPageIndex: i, endPageIndex: i);
+                marked = _NotesScreenState._markedText(lines, a.bounds);
+              } catch (_) {}
+            }
+            final shown = [marked, text].where((e) => e.isNotEmpty).join('\nNot: ');
+            out.add(_Note(i + 1, k, shown));
+          }
+        }
+      } finally {
+        doc.dispose();
+      }
+      return out;
+    });
+
 class _NotesScreen extends StatefulWidget {
   final Uint8List bytes;
   final String title;
@@ -65,7 +101,7 @@ class _NotesScreenState extends State<_NotesScreen> {
     Future.delayed(const Duration(milliseconds: 100), _load);
   }
 
-  String _kind(dynamic a) {
+  static String _kind(dynamic a) {
     final t = a.runtimeType.toString();
     if (t.contains('TextMarkup')) {
       var s = '';
@@ -86,7 +122,7 @@ class _NotesScreenState extends State<_NotesScreen> {
   }
 
   // Vurgunun kapsadigi kelimeleri sayfa metninden bulur (surume bagli olmayan yol).
-  String _markedText(dynamic lines, dynamic annBounds) {
+  static String _markedText(dynamic lines, dynamic annBounds) {
     try {
       final Rect ab = annBounds as Rect;
       final words = <String>[];
@@ -105,35 +141,7 @@ class _NotesScreenState extends State<_NotesScreen> {
 
   Future<void> _load() async {
     try {
-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
-      try {
-        final ext = sf.PdfTextExtractor(doc);
-        for (var i = 0; i < doc.pages.count; i++) {
-          final dynamic anns = doc.pages[i].annotations;
-          final int n = anns.count as int;
-          dynamic lines;
-          for (var j = 0; j < n; j++) {
-            final dynamic a = anns[j];
-            final k = _kind(a);
-            if (k.isEmpty) continue;
-            var text = '';
-            try {
-              text = '${a.text}'.trim();
-            } catch (_) {}
-            var marked = '';
-            if (k == 'Vurgu' || k == 'Altı çizili' || k == 'Üstü çizili' || k == 'Dalgalı çizgi') {
-              try {
-                lines ??= ext.extractTextLines(startPageIndex: i, endPageIndex: i);
-                marked = _markedText(lines, a.bounds);
-              } catch (_) {}
-            }
-            final shown = [marked, text].where((e) => e.isNotEmpty).join('\nNot: ');
-            _items.add(_Note(i + 1, k, shown));
-          }
-        }
-      } finally {
-        doc.dispose();
-      }
+      _items.addAll(await _readNotes(widget.bytes));
       if (mounted) setState(() => _loading = false);
     } catch (e) {
       if (mounted) {

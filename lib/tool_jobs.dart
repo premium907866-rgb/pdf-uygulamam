@@ -290,22 +290,25 @@ Future<Uint8List> cleanDocInfoJob(Uint8List bytes, String title, String author) 
       }
     });
 
-// PDFium ile birlestirme: vurgu, not ve baglantilar korunur.
-// Olmazsa null doner ve eski yontem kullanilir.
-Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
+// PDFium ile sayfa dizme (birlestir, bol, tasi): vurgu, not ve baglantilar
+// korunur. [plan] sonuctaki sayfalari (belge, sayfa) olarak verir; sonuc ilk
+// belgenin uzerine kurulur. Olmazsa null doner ve eski yontem kullanilir.
+Future<Uint8List?> nativeArrange(List<Uint8List> sources, List<(int, int)> Function(List<int> counts) plan) async {
   final docs = <rx.PdfDocument>[];
   try {
     rx.pdfrxFlutterInitialize();
     for (var i = 0; i < sources.length; i++) {
-      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'merge-$i-${DateTime.now().microsecondsSinceEpoch}');
+      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'arrange-$i-${DateTime.now().microsecondsSinceEpoch}');
       docs.add(d);
       await d.loadPagesProgressively();
     }
-    final pages = <rx.PdfPage>[for (final d in docs) ...d.pages];
+    final order = plan([for (final d in docs) d.pages.length]);
+    if (order.isEmpty) return null;
+    final pages = <rx.PdfPage>[for (final p in order) docs[p.$1].pages[p.$2]];
     docs.first.pages = pages;
     final bytes = await docs.first.encodePdf();
     // Sayfa kaybina karsi sayfa sayisi dogrulanir.
-    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'merge-check-${DateTime.now().microsecondsSinceEpoch}');
+    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'arrange-check-${DateTime.now().microsecondsSinceEpoch}');
     await check.loadPagesProgressively();
     final count = check.pages.length;
     await check.dispose();
@@ -318,6 +321,11 @@ Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
     }
   }
 }
+
+Future<Uint8List?> nativeMerge(List<Uint8List> sources) => nativeArrange(sources, (counts) => [
+      for (var d = 0; d < counts.length; d++)
+        for (var p = 0; p < counts[d]; p++) (d, p),
+    ]);
 
 // PDF'e gomulu fotograflari (JPEG) sayfa resmi yapmadan, oldugu gibi cikarir.
 Future<List<Uint8List>> embeddedJpegs(Uint8List b) => Isolate.run(() {

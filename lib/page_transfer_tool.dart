@@ -1,3 +1,4 @@
+import 'tool_jobs.dart' show nativeArrange;
 import 'page_copy.dart';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -34,7 +35,25 @@ class PageTransferTool {
     return out.isEmpty ? null : out;
   }
 
-  static Future<List<Uint8List?>> _work(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) {
+  // Once notlari koruyan yontem denenir; olmazsa sayfalar cizilerek kopyalanir.
+  static Future<List<Uint8List?>> _work(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) async {
+    final target = await nativeArrange([dst, src], (counts) {
+      final old = [for (var p = 0; p < counts[0]; p++) (0, p)];
+      final added = [for (final p in pages) (1, p)];
+      return atStart ? [...added, ...old] : [...old, ...added];
+    });
+    if (target != null) {
+      if (!move) return <Uint8List?>[target, null];
+      final rest = await nativeArrange([src], (counts) => [
+            for (var p = 0; p < counts[0]; p++)
+              if (!pages.contains(p)) (0, p),
+          ]);
+      if (rest != null) return <Uint8List?>[target, rest];
+    }
+    return _drawPages(src, dst, pages, move, atStart);
+  }
+
+  static Future<List<Uint8List?>> _drawPages(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) {
     return Isolate.run<List<Uint8List?>>(() async {
       final s = sfpdf.PdfDocument(inputBytes: src);
       final t = sfpdf.PdfDocument(inputBytes: dst);
