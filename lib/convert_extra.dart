@@ -1,3 +1,4 @@
+import 'tool_jobs.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -6,7 +7,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart' show Printing;
 import 'package:share_plus/share_plus.dart';
@@ -98,26 +98,10 @@ class ConvertExtra {
   static Future<void> pdfToJpg(BuildContext context) async {
     final p = await _pick();
     if (p == null || !context.mounted) return;
-    final jpgs = await _busy<List<Uint8List>>(context, 'JPG oluşturuluyor...', () async {
-      final pngs = await _raster(p.bytes, 150);
-      if (pngs.isEmpty) throw 'Sayfalar okunamadı.';
-      return Isolate.run<List<Uint8List>>(() {
-        final out = <Uint8List>[];
-        for (final png in pngs) {
-          final im = img.decodePng(png);
-          if (im == null) continue;
-          out.add(Uint8List.fromList(img.encodeJpg(im, quality: 88)));
-        }
-        return out;
-      });
-    });
-    if (jpgs == null || jpgs.isEmpty) return;
     final stem = _stem(p.name);
-    final files = <(String, Uint8List)>[];
-    for (int i = 0; i < jpgs.length; i++) {
-      files.add(('${stem}_sayfa_${i + 1}.jpg', jpgs[i]));
-    }
-    await _share(files, '$stem (${jpgs.length} JPG)');
+    final files = await _busy<List<XFile>>(context, 'JPG oluşturuluyor...', () => rasterToFiles(p.bytes, dpi: 150, folder: 'pdf_jpg', stem: stem, jpg: true));
+    if (files == null) return;
+    await SharePlus.instance.share(ShareParams(files: files, subject: '$stem (${files.length} JPG)'));
   }
 
   // ---------------- PDF -> PowerPoint ----------------
@@ -129,12 +113,14 @@ class ConvertExtra {
       const dpi = 110.0;
       final pngs = await _raster(p.bytes, dpi);
       if (pngs.isEmpty) throw 'Sayfalar okunamadı.';
-      return _buildPptx(pngs, dpi);
+      return _packPptx(pngs, dpi);
     });
     if (out == null) return;
     final stem = _stem(p.name);
     await _share([('$stem.pptx', out)], '$stem.pptx');
   }
+
+  static Future<Uint8List> _packPptx(List<Uint8List> pngs, double dpi) => Isolate.run(() => _buildPptx(pngs, dpi));
 
   static (int, int) _pngSize(Uint8List b) {
     if (b.length < 24) return (800, 1100);

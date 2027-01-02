@@ -1,4 +1,5 @@
 import 'page_copy.dart';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -30,6 +31,58 @@ class PageNumberTool {
     );
   }
 }
+
+String _numberText(int fmt, int n, int total) {
+  switch (fmt) {
+    case 1:
+      return 'Sayfa $n';
+    case 2:
+      return '$n / $total';
+    case 3:
+      return 'Sayfa $n / $total';
+    case 4:
+      return '- $n -';
+    default:
+      return '$n';
+  }
+}
+
+// Numaralar arka planda basilir: buyuk belgede ekran donmaz.
+Future<Uint8List> _stamp(Uint8List bytes, Uint8List? fontBytes, double fontSize, int pos, int fmt, int start, int from, int to) => Isolate.run(() async {
+      final doc = sf.PdfDocument(inputBytes: bytes);
+      try {
+        final sf.PdfFont font = (fontBytes != null && fontBytes.isNotEmpty)
+            ? sf.PdfTrueTypeFont(fontBytes, fontSize)
+            : sf.PdfStandardFont(sf.PdfFontFamily.helvetica, fontSize);
+        final brush = sf.PdfSolidBrush(sf.PdfColor(30, 30, 30));
+        final last = start + (to - from);
+        for (var i = from - 1; i < to; i++) {
+          final page = doc.pages[i];
+          final g = page.graphics;
+          final state = g.save();
+          final size = uprightGraphics(g, page.size, page.rotation.index);
+          final n = start + (i - (from - 1));
+          const m = 24.0;
+          final top = pos < 3;
+          final col = pos % 3;
+          final align = col == 0
+              ? sf.PdfTextAlignment.left
+              : (col == 1 ? sf.PdfTextAlignment.center : sf.PdfTextAlignment.right);
+          final y = top ? m : size.height - m - fontSize - 4;
+          g.drawString(
+            _numberText(fmt, n, last),
+            font,
+            brush: brush,
+            bounds: Rect.fromLTWH(m, y, size.width - 2 * m, fontSize + 6),
+            format: sf.PdfStringFormat(alignment: align),
+          );
+          g.restore(state);
+        }
+        return Uint8List.fromList(await doc.save());
+      } finally {
+        doc.dispose();
+      }
+    });
 
 class _PageNumberScreen extends StatefulWidget {
   final Uint8List bytes;
@@ -73,21 +126,6 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
     super.dispose();
   }
 
-  String _text(int n, int total) {
-    switch (_fmt) {
-      case 1:
-        return 'Sayfa $n';
-      case 2:
-        return '$n / $total';
-      case 3:
-        return 'Sayfa $n / $total';
-      case 4:
-        return '- $n -';
-      default:
-        return '$n';
-    }
-  }
-
   Future<void> _apply() async {
     if (_total < 1) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(persist: false, duration: Duration(milliseconds: 4000), content: Text('PDF açılamadı.')));
@@ -105,41 +143,9 @@ class _PageNumberScreenState extends State<_PageNumberScreen> {
         final d = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
         fontBytes = d.buffer.asUint8List();
       } catch (_) {}
-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
-      try {
-        final dynamic font = (fontBytes != null && fontBytes.isNotEmpty)
-            ? sf.PdfTrueTypeFont(fontBytes, _size)
-            : sf.PdfStandardFont(sf.PdfFontFamily.helvetica, _size);
-        final brush = sf.PdfSolidBrush(sf.PdfColor(30, 30, 30));
-        final last = start + (to - from);
-        for (var i = from - 1; i < to; i++) {
-          final page = doc.pages[i];
-          final g = page.graphics;
-          final state = g.save();
-          final size = uprightGraphics(g, page.size, page.rotation.index);
-          final n = start + (i - (from - 1));
-          const m = 24.0;
-          final top = _pos < 3;
-          final col = _pos % 3;
-          final align = col == 0
-              ? sf.PdfTextAlignment.left
-              : (col == 1 ? sf.PdfTextAlignment.center : sf.PdfTextAlignment.right);
-          final y = top ? m : size.height - m - _size - 4;
-          g.drawString(
-            _text(n, last),
-            font as sf.PdfFont,
-            brush: brush,
-            bounds: Rect.fromLTWH(m, y, size.width - 2 * m, _size + 6),
-            format: sf.PdfStringFormat(alignment: align),
-          );
-          g.restore(state);
-        }
-        final out = Uint8List.fromList(await doc.save());
-        if (!mounted) return;
-        Navigator.pop(context, out);
-      } finally {
-        doc.dispose();
-      }
+      final out = await _stamp(widget.bytes, fontBytes, _size, _pos, _fmt, start, from, to);
+      if (!mounted) return;
+      Navigator.pop(context, out);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

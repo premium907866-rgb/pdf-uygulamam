@@ -2,6 +2,8 @@ import 'page_copy.dart';
 import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'tool_jobs.dart';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -18,6 +20,10 @@ import 'table_extract.dart';
 import 'convert_extra.dart';
 import 'main.dart' show PdfService;
 import 'pro_viewer.dart' show ProPdfViewerScreen;
+
+// Buyuk tablolar ekrani dondurmasin diye arka planda okunur.
+Future<List<List<String>>> _parseTable(Uint8List bytes, bool xlsx) =>
+    Isolate.run(() => xlsx ? _ProConvertersSectionState._parseXlsxRows(bytes) : _ProConvertersSectionState._parseCsv(utf8.decode(bytes, allowMalformed: true)));
 
 class ProConvertersSection extends StatefulWidget {
   const ProConvertersSection({super.key});
@@ -100,7 +106,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
   }
 
   // Tirnakli alanlar (icinde ayirici, satir sonu ya da "" olabilir) korunur.
-  List<List<String>> _parseCsv(String content) {
+  static List<List<String>> _parseCsv(String content) {
     var text = content.startsWith('\uFEFF') ? content.substring(1) : content;
     text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     // Ayirici ilk satirdan bulunur.
@@ -180,7 +186,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
         return (code == null || code > 0x10FFFF) ? m.group(0)! : String.fromCharCode(code);
       });
 
-  List<List<String>> _parseXlsxRows(Uint8List bytes) {
+  static List<List<String>> _parseXlsxRows(Uint8List bytes) {
     final files = DocxUtils.readZip(bytes);
     final tText = RegExp(r'<t(?:\s[^>]*)?>(.*?)</t>', dotAll: true);
     String joinText(String xml) => _xmlText(tText.allMatches(xml).map((m) => m.group(1) ?? '').join());
@@ -241,55 +247,9 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final isXlsx = name.toLowerCase().endsWith('.xlsx');
 
     final out = await _busy('Tablo PDF\'e dönüştürülüyor...', () async {
-      final List<List<String>> rows = isXlsx ? _parseXlsxRows(bytes) : _parseCsv(utf8.decode(bytes, allowMalformed: true));
+      final rows = await _parseTable(bytes, isXlsx);
       if (rows.isEmpty) throw Exception('Tabloda veri bulunamadı.');
-
-      int maxCols = 0;
-      for (final r in rows) { if (r.length > maxCols) maxCols = r.length; }
-      if (maxCols == 0) throw Exception('Geçerli sütun bulunamadı.');
-
-      final doc = sfpdf.PdfDocument();
-      final fontBytes = await _getFontBytes();
-      final isLand = maxCols > 5;
-      final sec = doc.sections!.add();
-      sec.pageSettings.orientation = pageOrientation(isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4);
-      sec.pageSettings.size = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
-      sec.pageSettings.margins.all = 20;
-
-      final font = (fontBytes != null) ? sfpdf.PdfTrueTypeFont(fontBytes, 9) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 9);
-      final headerFont = (fontBytes != null) ? sfpdf.PdfTrueTypeFont(fontBytes, 10, style: sfpdf.PdfFontStyle.bold) : sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, 10, style: sfpdf.PdfFontStyle.bold);
-
-      final grid = sfpdf.PdfGrid();
-      grid.columns.add(count: maxCols);
-      grid.headers.add(1);
-      final headerRow = grid.headers[0];
-      headerRow.style = sfpdf.PdfGridRowStyle(
-        backgroundBrush: sfpdf.PdfSolidBrush(sfpdf.PdfColor(41, 128, 185)),
-        textBrush: sfpdf.PdfBrushes.white,
-        font: headerFont,
-      );
-      for (int c = 0; c < maxCols; c++) {
-        headerRow.cells[c].value = (c < rows.first.length && rows.first[c].isNotEmpty) ? rows.first[c] : 'Sütun ${c + 1}';
-      }
-
-      for (int r = 1; r < rows.length; r++) {
-        final gridRow = grid.rows.add();
-        gridRow.style = sfpdf.PdfGridRowStyle(
-          font: font,
-          backgroundBrush: (r % 2 == 0) ? sfpdf.PdfSolidBrush(sfpdf.PdfColor(245, 247, 250)) : sfpdf.PdfBrushes.white,
-        );
-        for (int c = 0; c < maxCols; c++) {
-          gridRow.cells[c].value = c < rows[r].length ? rows[r][c] : '';
-        }
-      }
-
-      grid.style.cellPadding = sfpdf.PdfPaddings(left: 6, right: 6, top: 4, bottom: 4);
-      final page = sec.pages.add();
-      grid.draw(page: page, bounds: Rect.fromLTWH(0, 0, sec.pageSettings.size.width - 40, 0));
-
-      final outPdf = Uint8List.fromList(await doc.save());
-      doc.dispose();
-      return outPdf;
+      return tablePdfJob(rows, await _getFontBytes());
     });
 
     if (out == null) return;
@@ -303,24 +263,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
 
-    final csvData = await _busy('Tablo verileri ayıklanıyor...', () async {
-      final doc = sfpdf.PdfDocument(inputBytes: bytes);
-      final extractor = sfpdf.PdfTextExtractor(doc);
-      // Excel'in Turkce ayarinda sutunlar dogru acilsin diye ';' ve BOM.
-      final sb = StringBuffer('\uFEFF');
-      var count = 0;
-      try {
-        for (int pi = 0; pi < doc.pages.count; pi++) {
-          for (final row in pageTable(extractor, pi)) {
-            sb.writeln(row.map((c) => '"${c.replaceAll('"', '""')}"').join(';'));
-            count++;
-          }
-        }
-        return count == 0 ? '' : sb.toString();
-      } finally {
-        doc.dispose();
-      }
-    });
+    final csvData = await _busy('Tablo verileri ayıklanıyor...', () => pdfCsvJob(bytes));
 
     if (csvData == null || csvData.trim().isEmpty) {
       _msg('Tablo bulunamadı.');
@@ -371,27 +314,7 @@ class _ProConvertersSectionState extends State<ProConvertersSection> {
     final bytes = await picked.readAsBytes();
     final name = picked.name as String;
 
-    final out = await _busy('PDF/A standardına dönüştürülüyor...', () async {
-      final src = sfpdf.PdfDocument(inputBytes: bytes);
-      final outDoc = sfpdf.PdfDocument(conformanceLevel: sfpdf.PdfConformanceLevel.a1b);
-      try {
-        for (int i = 0; i < src.pages.count; i++) {
-          final sp = src.pages[i];
-          final tpl = sp.createTemplate();
-          final sec = outDoc.sections!.add();
-          sec.pageSettings.orientation = pageOrientation(tpl.size);
-          sec.pageSettings.size = tpl.size;
-          sec.pageSettings.margins.all = 0;
-          sec.pageSettings.rotate = sp.rotation;
-          final dp = sec.pages.add();
-          dp.graphics.drawPdfTemplate(tpl, Offset.zero);
-        }
-        return Uint8List.fromList(await outDoc.save());
-      } finally {
-        src.dispose();
-        outDoc.dispose();
-      }
-    });
+    final out = await _busy('PDF/A standardına dönüştürülüyor...', () => pdfAJob(bytes));
 
     if (out == null) return;
     final stem = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;

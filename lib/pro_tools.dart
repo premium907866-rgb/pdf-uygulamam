@@ -1,6 +1,7 @@
 import 'paper_tool.dart' show keepPaper;
 import 'page_copy.dart';
 import 'page_render.dart';
+import 'tool_jobs.dart';
 import 'dart:isolate';
 import 'package:pdfrx/pdfrx.dart' as rx;
 import 'tool_registry.dart';
@@ -662,41 +663,6 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     }
   }
 
-  sfpdf.PdfFont _buildFont(Uint8List? fontBytes, double size) {
-    if (fontBytes != null) return sfpdf.PdfTrueTypeFont(fontBytes, size);
-    return sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size);
-  }
-
-  String _asciiSafe(String s) {
-    const map = {
-      'ğ': 'g', 'Ğ': 'G', 'ü': 'u', 'Ü': 'U', 'ş': 's', 'Ş': 'S',
-      'ı': 'i', 'İ': 'I', 'ö': 'o', 'Ö': 'O', 'ç': 'c', 'Ç': 'C',
-    };
-    final sb = StringBuffer();
-    for (final ch in s.split('')) {
-      sb.write(map[ch] ?? ch);
-    }
-    return sb.toString();
-  }
-
-  void _drawSafeText(
-    sfpdf.PdfGraphics graphics,
-    String text,
-    Uint8List? fontBytes,
-    double size, {
-    required sfpdf.PdfBrush brush,
-    required Rect bounds,
-    sfpdf.PdfStringFormat? format,
-  }) {
-    final font = _buildFont(fontBytes, size);
-    final toDraw = fontBytes != null ? text : _asciiSafe(text);
-    try {
-      graphics.drawString(toDraw, font, brush: brush, bounds: bounds, format: format);
-    } catch (_) {
-      graphics.drawString(_asciiSafe(text), sfpdf.PdfStandardFont(sfpdf.PdfFontFamily.helvetica, size), brush: brush, bounds: bounds, format: format);
-    }
-  }
-
   Future<void> _addWatermark() async {
     final p = await _pickPdf();
     if (p == null || !mounted) return;
@@ -760,27 +726,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     final label = textCtrl.text.trim();
     final c = colors[colorIndex];
     final out = await _busy('Filigran ekleniyor...', () async {
-      final fontBytes = await _getFontBytes();
-      final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
-      try {
-        final brush = sfpdf.PdfSolidBrush(sfpdf.PdfColor(c.r, c.g, c.b));
-        final format = sfpdf.PdfStringFormat(alignment: sfpdf.PdfTextAlignment.center, lineAlignment: sfpdf.PdfVerticalAlignment.middle);
-        for (int i = 0; i < doc.pages.count; i++) {
-          final page = doc.pages[i];
-          final g = page.graphics;
-          final state = g.save();
-          final sz = uprightGraphics(g, page.getClientSize(), page.rotation.index);
-          final fontSize = (sz.width / 8).clamp(24.0, 68.0);
-          g.translateTransform(sz.width / 2, sz.height / 2);
-          g.setTransparency(opacity);
-          if (angle != 0) g.rotateTransform(angle);
-          _drawSafeText(g, label, fontBytes, fontSize, brush: brush, bounds: Rect.fromCenter(center: Offset.zero, width: sz.width * 1.4, height: fontSize * 2), format: format);
-          g.restore(state);
-        }
-        return Uint8List.fromList(await doc.save());
-      } finally {
-        doc.dispose();
-      }
+      return watermarkJob(p.bytes, label: label, r: c.r, g: c.g, b: c.b, opacity: opacity, angle: angle, font: await _getFontBytes());
     });
     if (out == null) return;
     await _saveAndOpen(out, 'Filigranli_${p.name}');
@@ -820,31 +766,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     final find = findCtrl.text;
     final rep = repCtrl.text;
     final res = await _busy('Metin aranıyor ve değiştiriliyor...', () async {
-      final fontBytes = await _getFontBytes();
-      final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
-      int count = 0;
-      try {
-        final extractor = sfpdf.PdfTextExtractor(doc);
-        for (int pi = 0; pi < doc.pages.count; pi++) {
-          final page = doc.pages[pi];
-          final lines = extractor.extractTextLines(startPageIndex: pi, endPageIndex: pi);
-          for (final line in lines) {
-            final hasMatch = matchCase ? line.text.contains(find) : line.text.toLowerCase().contains(find.toLowerCase());
-            if (!hasMatch) continue;
-            count++;
-            final updatedLine = matchCase ? line.text.replaceAll(find, rep) : line.text.replaceAll(RegExp(RegExp.escape(find), caseSensitive: false), rep);
-            final fSize = (line.fontSize > 4 && line.fontSize < 96) ? line.fontSize : 11.0;
-            page.graphics.drawRectangle(brush: sfpdf.PdfBrushes.white, bounds: Rect.fromLTWH(line.bounds.left - 1, line.bounds.top - 1, line.bounds.width + 2, line.bounds.height + 2));
-            if (updatedLine.isNotEmpty) {
-              _drawSafeText(page.graphics, updatedLine, fontBytes, fSize, brush: sfpdf.PdfBrushes.black, bounds: Rect.fromLTWH(line.bounds.left, line.bounds.top, 0, 0));
-            }
-          }
-        }
-        if (count == 0) return (bytes: Uint8List(0), count: 0);
-        return (bytes: Uint8List.fromList(await doc.save()), count: count);
-      } finally {
-        doc.dispose();
-      }
+      return replaceTextJob(p.bytes, find: find, rep: rep, matchCase: matchCase, font: await _getFontBytes());
     });
 
     if (res == null) return;
@@ -903,30 +825,9 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     );
     if (ok != true) return;
 
+    final prefix = prefixCtrl.text.trim();
     final out = await _busy('Sayfa numaraları ekleniyor...', () async {
-      final fontBytes = await _getFontBytes();
-      final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
-      try {
-        final total = doc.pages.count;
-        final brush = sfpdf.PdfSolidBrush(sfpdf.PdfColor(60, 60, 60));
-        for (int i = 0; i < total; i++) {
-          final page = doc.pages[i];
-          final g = page.graphics;
-          final state = g.save();
-          final sz = uprightGraphics(g, page.getClientSize(), page.rotation.index);
-          final n = i + 1;
-          final text = style == 'sayfa' ? 'Sayfa $n' : (style == 'bates' ? '${prefixCtrl.text.trim()}${n.toString().padLeft(4, '0')}' : '$n / $total');
-          final isTop = pos == 'top_right';
-          final isCenter = pos == 'bottom_center';
-          final bounds = isCenter ? Rect.fromLTWH(0, sz.height - 28, sz.width, 20) : Rect.fromLTWH(0, isTop ? 12 : sz.height - 28, sz.width - 24, 20);
-          final align = isCenter ? sfpdf.PdfTextAlignment.center : sfpdf.PdfTextAlignment.right;
-          _drawSafeText(g, text, fontBytes, 10, brush: brush, bounds: bounds, format: sfpdf.PdfStringFormat(alignment: align));
-          g.restore(state);
-        }
-        return Uint8List.fromList(await doc.save());
-      } finally {
-        doc.dispose();
-      }
+      return pageNumberJob(p.bytes, pos: pos, style: style, prefix: prefix, font: await _getFontBytes());
     });
     if (out == null) return;
     await _saveAndOpen(out, 'Numarali_${p.name}');
@@ -935,18 +836,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
   Future<void> _flattenPdf() async {
     final p = await _pickPdf();
     if (p == null) return;
-    final out = await _busy('Formlar ve notlar düzleştiriliyor...', () async {
-      final doc = sfpdf.PdfDocument(inputBytes: p.bytes);
-      try {
-        try { doc.form.flattenAllFields(); } catch (_) {}
-        for (int i = 0; i < doc.pages.count; i++) {
-          try { doc.pages[i].annotations.flattenAllAnnotations(); } catch (_) {}
-        }
-        return Uint8List.fromList(await doc.save());
-      } finally {
-        doc.dispose();
-      }
-    });
+    final out = await _busy('Formlar ve notlar düzleştiriliyor...', () => flattenJob(p.bytes));
     if (out == null) return;
     _msg('İmzalar ve formlar kalıcı gömüldü.');
     await _saveAndOpen(out, 'Duzlestirilmis_${p.name}');
@@ -1013,33 +903,7 @@ class _ProToolsSectionState extends State<ProToolsSection> {
   Future<void> _standardizeA4() async {
     final p = await _pickPdf();
     if (p == null) return;
-    final out = await _busy('A4 boyutuna uyarlanıyor...', () async {
-      final src = sfpdf.PdfDocument(inputBytes: p.bytes);
-      final outDoc = sfpdf.PdfDocument();
-      try {
-        for (int i = 0; i < src.pages.count; i++) {
-          final sp = src.pages[i];
-          final tpl = sp.createTemplate();
-          final isLand = tpl.size.width > tpl.size.height;
-          final target = isLand ? Size(sfpdf.PdfPageSize.a4.height, sfpdf.PdfPageSize.a4.width) : sfpdf.PdfPageSize.a4;
-          final sec = outDoc.sections!.add();
-          sec.pageSettings.orientation = pageOrientation(target);
-          sec.pageSettings.size = target;
-          sec.pageSettings.margins.all = 0;
-          sec.pageSettings.rotate = sp.rotation;
-          // En-boy orani korunur, sayfaya ortalanir.
-          final wr = target.width / tpl.size.width;
-          final hr = target.height / tpl.size.height;
-          final k = wr < hr ? wr : hr;
-          final fit = Size(tpl.size.width * k, tpl.size.height * k);
-          sec.pages.add().graphics.drawPdfTemplate(tpl, Offset((target.width - fit.width) / 2, (target.height - fit.height) / 2), fit);
-        }
-        return Uint8List.fromList(await outDoc.save());
-      } finally {
-        src.dispose();
-        outDoc.dispose();
-      }
-    });
+    final out = await _busy('A4 boyutuna uyarlanıyor...', () => a4Job(p.bytes));
     if (out == null) return;
     await _saveAndOpen(out, 'A4_${p.name}');
   }
@@ -1048,7 +912,11 @@ class _ProToolsSectionState extends State<ProToolsSection> {
     final p = await _pickPdf();
     if (p == null) return;
     final text = await _busy('Metin çıkarılıyor...', () async => PdfService.extractText(p.bytes));
-    if (text == null || text.trim().isEmpty) return;
+    if (text == null) return;
+    if (text.trim().isEmpty) {
+      _msg('PDF içinde metin bulunamadı (taranmış olabilir).');
+      return;
+    }
     if (!mounted) return;
     final stem = p.name.contains('.') ? p.name.substring(0, p.name.lastIndexOf('.')) : p.name;
     final dir = await getTemporaryDirectory();

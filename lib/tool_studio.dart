@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -50,12 +51,15 @@ Future<Uint8List?> _thumbOf(Uint8List b) async {
   return null;
 }
 
+// Buyuk dosyada ekran donmasin diye arka planda sayilir.
 Future<int> _pageCount(Uint8List b) async {
   try {
-    final d = sfpdf.PdfDocument(inputBytes: b);
-    final n = d.pages.count;
-    d.dispose();
-    return n;
+    return await Isolate.run(() {
+      final d = sfpdf.PdfDocument(inputBytes: b);
+      final n = d.pages.count;
+      d.dispose();
+      return n;
+    });
   } catch (_) {
     return 0;
   }

@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'package:pdfrx/pdfrx.dart' as rx;
+import 'tool_jobs.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'app_theme.dart';
 import 'tools_hub.dart';
@@ -361,17 +364,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
   Future<void> _pdfToImages() async {
     final p = await _pickPdf();
     if (p == null) return;
-    final pngs = await _busy(() => _rasterPages(p.bytes, 150));
-    if (pngs == null || pngs.isEmpty) return;
-    final dir = await getTemporaryDirectory();
     final stem = _stripExt(p.name);
-    final files = <XFile>[];
-    for (int i = 0; i < pngs.length; i++) {
-      final f = File('${dir.path}/${stem}_sayfa_${i + 1}.png');
-      await f.writeAsBytes(pngs[i], flush: true);
-      files.add(XFile(f.path));
-    }
-    await SharePlus.instance.share(ShareParams(files: files, subject: '$stem (${pngs.length} resim)'));
+    final files = await _busy(() => rasterToFiles(p.bytes, dpi: 150, folder: 'pdf_sayfa', stem: stem));
+    if (files == null) return;
+    await SharePlus.instance.share(ShareParams(files: files, subject: '$stem (${files.length} resim)'));
   }
 
   Future<Uint8List> _stitchVertical(List<Uint8List> pngs) async {
@@ -414,7 +410,19 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     final p = await _pickPdf();
     if (p == null) return;
     final png = await _busy(() async {
-      final pages = await _rasterPages(p.bytes, 110);
+      // Resim yuksekligi sinirli: cozunurluk bastan buna gore secilir,
+      // boylece cok sayfali belgede bellek tasmaz.
+      rx.pdfrxFlutterInitialize();
+      final doc = await rx.PdfDocument.openData(p.bytes, sourceName: 'uzun-${DateTime.now().microsecondsSinceEpoch}');
+      var total = 0.0;
+      for (final page in doc.pages) {
+        total += page.height;
+      }
+      final count = doc.pages.length;
+      await doc.dispose();
+      final dpi = total <= 0 ? 110.0 : math.min(110.0, 16000 * 72 / total);
+      if (dpi < 30) throw '$count sayfa tek resim için çok fazla. Önce PDF Böl ile küçültün.';
+      final pages = await _rasterPages(p.bytes, dpi);
       if (pages.isEmpty) throw 'Sayfalar okunamadı.';
       return _stitchVertical(pages);
     });

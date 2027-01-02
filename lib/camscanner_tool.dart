@@ -1,3 +1,4 @@
+import 'tool_jobs.dart';
 import 'tool_registry.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -137,35 +138,17 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['pdf']);
     if (picked == null || !mounted) return;
 
-    final out = await _busy('PDF sayfaları yüksek kalitede resme çevriliyor...', () async {
-      final bytes = await picked.readAsBytes();
-      final List<Uint8List> pngs = [];
-      await for (final page in Printing.raster(bytes, dpi: 150)) {
-        pngs.add(await page.toPng());
-      }
-      return pngs;
+    final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
+    final files = await _busy('PDF sayfaları yüksek kalitede resme çevriliyor...', () async {
+      return rasterToFiles(await picked.readAsBytes(), dpi: 150, folder: 'share_out', stem: stem);
     });
 
-    if (out == null || out.isEmpty || !mounted) return;
-
-    final tmpBase = await getTemporaryDirectory();
-    final dir = Directory('${tmpBase.path}/share_out');
-    try {
-      if (await dir.exists()) await dir.delete(recursive: true);
-    } catch (_) {}
-    await dir.create(recursive: true);
-    final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
-    final List<XFile> files = [];
-    for (int i = 0; i < out.length; i++) {
-      final f = File('${dir.path}/${stem}_sayfa_${i + 1}.png');
-      await f.writeAsBytes(out[i], flush: true);
-      files.add(XFile(f.path));
-    }
+    if (files == null || !mounted) return;
 
     await SharePlus.instance.share(
-      ShareParams(files: files, subject: '$stem (${out.length} Resim)'),
+      ShareParams(files: files, subject: '$stem (${files.length} Resim)'),
     );
-    _msg('${out.length} sayfa resim olarak hazırlandı ve paylaşıldı.');
+    _msg('${files.length} sayfa resim olarak hazırlandı ve paylaşıldı.');
   }
 
   Future<void> _cleanMetadata() async {
@@ -177,13 +160,10 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
     String? currentTitle;
     String? currentAuthor;
     try {
-      final doc = sfpdf.PdfDocument(inputBytes: bytes);
-      try {
-        currentTitle = doc.documentInformation.title;
-        currentAuthor = doc.documentInformation.author;
-      } finally {
-        doc.dispose();
-      }
+      final info = await _busy('Belge okunuyor...', () => readDocInfoJob(bytes));
+      if (info == null || !mounted) return;
+      currentTitle = info.title;
+      currentAuthor = info.author;
     } catch (e) {
       _msg('Hata: $e');
       return;
@@ -225,18 +205,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
 
     if (ok != true) return;
 
-    final cleanedBytes = await _busy('Belge bilgileri temizleniyor...', () async {
-      final d = sfpdf.PdfDocument(inputBytes: bytes);
-      d.documentInformation.title = titleCtrl.text.trim();
-      d.documentInformation.author = authorCtrl.text.trim();
-      d.documentInformation.creator = 'PDF';
-      d.documentInformation.producer = 'PDF';
-      d.documentInformation.subject = '';
-      d.documentInformation.keywords = '';
-      final outBytes = Uint8List.fromList(await d.save());
-      d.dispose();
-      return outBytes;
-    });
+    final newTitle = titleCtrl.text.trim();
+    final newAuthor = authorCtrl.text.trim();
+    final cleanedBytes = await _busy('Belge bilgileri temizleniyor...', () => cleanDocInfoJob(bytes, newTitle, newAuthor));
 
     if (cleanedBytes == null) return;
     final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
