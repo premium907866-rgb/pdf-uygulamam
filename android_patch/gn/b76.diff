@@ -1,0 +1,193 @@
+diff --git a/lib/camscanner_tool.dart b/lib/camscanner_tool.dart
+index 1e69f4b..03fa316 100644
+--- a/lib/camscanner_tool.dart
++++ b/lib/camscanner_tool.dart
+@@ -139,8 +139,26 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+     if (picked == null || !mounted) return;
+ 
+     final stem = picked.name.contains('.') ? picked.name.substring(0, picked.name.lastIndexOf('.')) : picked.name;
+-    final files = await _busy('PDF sayfaları yüksek kalitede resme çevriliyor...', () async {
+-      return rasterToFiles(await picked.readAsBytes(), dpi: 150, folder: 'share_out', stem: stem);
++    var embedded = true;
++    final files = await _busy('Resimler çıkarılıyor...', () async {
++      final bytes = await picked.readAsBytes();
++      final jpegs = await embeddedJpegs(bytes);
++      if (jpegs.isEmpty) {
++        embedded = false;
++        return await rasterToFiles(bytes, dpi: 150, folder: 'share_out', stem: stem);
++      }
++      final tmp = await getTemporaryDirectory();
++      final dir = Directory('${tmp.path}/pdf_gomulu');
++      if (await dir.exists()) await dir.delete(recursive: true);
++      await dir.create(recursive: true);
++      final safe = stem.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
++      final list = <XFile>[];
++      for (var i = 0; i < jpegs.length; i++) {
++        final f = File('${dir.path}/${safe}_resim_${i + 1}.jpg');
++        await f.writeAsBytes(jpegs[i], flush: true);
++        list.add(XFile(f.path));
++      }
++      return list;
+     });
+ 
+     if (files == null || !mounted) return;
+@@ -148,7 +166,7 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+     await SharePlus.instance.share(
+       ShareParams(files: files, subject: '$stem (${files.length} Resim)'),
+     );
+-    _msg('${files.length} sayfa resim olarak hazırlandı ve paylaşıldı.');
++    _msg(embedded ? '${files.length} gömülü resim çıkarıldı.' : 'Gömülü fotoğraf bulunamadı; sayfalar resim olarak hazırlandı.');
+   }
+ 
+   Future<void> _cleanMetadata() async {
+diff --git a/lib/compare_tool.dart b/lib/compare_tool.dart
+index fafb6d8..9882d45 100644
+--- a/lib/compare_tool.dart
++++ b/lib/compare_tool.dart
+@@ -56,6 +56,7 @@ List<Object> _job(Uint8List a, Uint8List b) {
+     final ea = sf.PdfTextExtractor(da);
+     final eb = sf.PdfTextExtractor(db);
+     final rows = <List<Object>>[];
++    var anyText = false;
+     final n = pa > pb ? pa : pb;
+     for (var i = 0; i < n; i++) {
+       List<String> la = <String>[];
+@@ -70,13 +71,14 @@ List<Object> _job(Uint8List a, Uint8List b) {
+           lb = _lines(eb.extractText(startPageIndex: i, endPageIndex: i));
+         }
+       } catch (_) {}
++      if (la.isNotEmpty || lb.isNotEmpty) anyText = true;
+       final sa = la.toSet();
+       final sb = lb.toSet();
+       final oa = la.where((e) => !sb.contains(e)).toList();
+       final ob = lb.where((e) => !sa.contains(e)).toList();
+       rows.add(<Object>[i + 1, oa, ob]);
+     }
+-    return <Object>[pa, pb, rows];
++    return <Object>[pa, pb, rows, anyText];
+   } finally {
+     da.dispose();
+     db.dispose();
+@@ -115,6 +117,7 @@ class _CompareScreenState extends State<_CompareScreen> {
+   String? _error;
+   int _pa = 0;
+   int _pb = 0;
++  bool _hasText = true;
+   final List<_Row> _rows = [];
+ 
+   @override
+@@ -128,6 +131,7 @@ class _CompareScreenState extends State<_CompareScreen> {
+       final res = await _spawn(widget.bytesA, widget.bytesB);
+       _pa = res[0] as int;
+       _pb = res[1] as int;
++      _hasText = res[3] as bool;
+       for (final dynamic r in res[2] as List) {
+         final oa = List<String>.from(r[1] as List);
+         final ob = List<String>.from(r[2] as List);
+@@ -200,7 +204,9 @@ sheetAnimationStyle: const AnimationStyle(curve: Curves.easeOutCubic, reverseCur
+                     Padding(
+                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                       child: Text(
+-                        diff == 0
++ !_hasText
++                            ? 'Bu dosyalarda seçilebilir metin yok (taranmış olabilir), bu yüzden karşılaştırılamaz.'
++                            : diff == 0
+                             ? 'Metin olarak iki dosya aynı görünüyor.'
+                             : '$diff sayfada fark var. Ayrıntı için sayfaya dokun.',
+                         style: Theme.of(context).textTheme.titleSmall,
+diff --git a/lib/main.dart b/lib/main.dart
+index 5c487c1..dd42721 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,5 +1,6 @@
+ import 'dart:ui' as ui;
+ import 'page_copy.dart';
++import 'tool_jobs.dart' show nativeMerge;
+ import 'dart:io';
+ import 'dart:isolate';
+ import 'dart:typed_data';
+@@ -440,8 +441,8 @@ class PdfService {
+     return outBytes.length < bytes.length ? outBytes : bytes;
+   }
+ 
+-  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) =>
+-      Isolate.run(() => mergePdfsSync(pdfBytesList));
++  static Future<Uint8List> mergePdfs(List<Uint8List> pdfBytesList) async =>
++      await nativeMerge(pdfBytesList) ?? await Isolate.run(() => mergePdfsSync(pdfBytesList));
+ 
+   static Future<Uint8List> splitOrExtractPages({
+     required Uint8List bytes,
+diff --git a/lib/tool_jobs.dart b/lib/tool_jobs.dart
+index 999631a..2640941 100644
+--- a/lib/tool_jobs.dart
++++ b/lib/tool_jobs.dart
+@@ -7,6 +7,7 @@ import 'dart:typed_data';
+ import 'dart:ui';
+ 
+ import 'package:image/image.dart' as img;
++import 'package:pdfrx/pdfrx.dart' as rx;
+ import 'package:path_provider/path_provider.dart';
+ import 'package:printing/printing.dart';
+ import 'package:share_plus/share_plus.dart';
+@@ -288,3 +289,61 @@ Future<Uint8List> cleanDocInfoJob(Uint8List bytes, String title, String author)
+         d.dispose();
+       }
+     });
++
++// PDFium ile birlestirme: vurgu, not ve baglantilar korunur.
++// Olmazsa null doner ve eski yontem kullanilir.
++Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
++  final docs = <rx.PdfDocument>[];
++  try {
++    rx.pdfrxFlutterInitialize();
++    for (var i = 0; i < sources.length; i++) {
++      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'merge-$i-${DateTime.now().microsecondsSinceEpoch}');
++      docs.add(d);
++      await d.loadPagesProgressively();
++    }
++    final pages = <rx.PdfPage>[for (final d in docs) ...d.pages];
++    docs.first.pages = pages;
++    final bytes = await docs.first.encodePdf();
++    // Sayfa kaybina karsi sayfa sayisi dogrulanir.
++    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'merge-check-${DateTime.now().microsecondsSinceEpoch}');
++    await check.loadPagesProgressively();
++    final count = check.pages.length;
++    await check.dispose();
++    return count == pages.length ? bytes : null;
++  } catch (_) {
++    return null;
++  } finally {
++    for (final d in docs) {
++      await d.dispose();
++    }
++  }
++}
++
++// PDF'e gomulu fotograflari (JPEG) sayfa resmi yapmadan, oldugu gibi cikarir.
++Future<List<Uint8List>> embeddedJpegs(Uint8List b) => Isolate.run(() {
++      final s = String.fromCharCodes(b);
++      final out = <Uint8List>[];
++      var at = 0;
++      while (true) {
++        final i = s.indexOf('stream', at);
++        if (i < 0) break;
++        at = i + 6;
++        var start = i + 6;
++        if (start < b.length && b[start] == 13) start++;
++        if (start < b.length && b[start] == 10) start++;
++        if (start + 2 > b.length || b[start] != 0xFF || b[start + 1] != 0xD8) continue;
++        final head = s.lastIndexOf('obj', i);
++        if (head < 0) continue;
++        final dict = s.substring(head, i);
++        if (!dict.contains('/Image') || !dict.contains('DCTDecode')) continue;
++        var end = s.indexOf('endstream', start);
++        if (end < 0) break;
++        at = end + 9;
++        while (end > start && (b[end - 1] == 10 || b[end - 1] == 13)) {
++          end--;
++        }
++        // Cok kucuk parcalar (simge, cizgi) atlanir.
++        if (end - start >= 4096) out.add(b.sublist(start, end));
++      }
++      return out;
++    });
