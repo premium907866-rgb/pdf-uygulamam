@@ -1,0 +1,433 @@
+diff --git a/lib/extra_tools.dart b/lib/extra_tools.dart
+index 35cf6e4..f33eb4b 100644
+--- a/lib/extra_tools.dart
++++ b/lib/extra_tools.dart
+@@ -75,4 +75,13 @@ Future<void> _saveOpen(BuildContext context, Uint8List bytes, String name) async
+ }
+ 
++Future<Uint8List> _resave(Uint8List bytes) => Isolate.run(() async {
++      final doc = sf.PdfDocument(inputBytes: bytes);
++      try {
++        return Uint8List.fromList(await doc.save());
++      } finally {
++        doc.dispose();
++      }
++    });
++
+ Future<Uint8List> _stamp(
+     Uint8List bytes, Uint8List fontData, String head, String foot, int align, double pt, String date) {
+@@ -466,8 +475,5 @@ class ExtraTools {
+         }
+       } catch (_) {
+-        final doc = sf.PdfDocument(inputBytes: p.bytes);
+-        final saved = await doc.save();
+-        doc.dispose();
+-        return Uint8List.fromList(saved);
++        return await _resave(p.bytes);
+       }
+     });
+diff --git a/lib/main.dart b/lib/main.dart
+index dd42721..d209043 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,5 +1,5 @@
+ import 'dart:ui' as ui;
+ import 'page_copy.dart';
+-import 'tool_jobs.dart' show nativeMerge;
++import 'tool_jobs.dart' show nativeArrange, nativeMerge;
+ import 'dart:io';
+ import 'dart:isolate';
+@@ -450,6 +450,17 @@ class PdfService {
+     required int endPage,
+     String? password,
+-  }) =>
+-      Isolate.run(
++  }) async {
++    if (password == null || password.isEmpty) {
++      final out = await nativeArrange([bytes], (counts) {
++        final from = startPage.clamp(1, counts[0]) - 1;
++        final to = endPage.clamp(startPage, counts[0]) - 1;
++        return [for (var p = from; p <= to; p++) (0, p)];
++      });
++      if (out != null) return out;
++    }
++    return _splitInBackground(bytes, startPage, endPage, password);
++  }
++
++  static Future<Uint8List> _splitInBackground(Uint8List bytes, int startPage, int endPage, String? password) => Isolate.run(
+         () => splitOrExtractPagesSync(
+           bytes: bytes,
+diff --git a/lib/notes_list.dart b/lib/notes_list.dart
+index 6d86c3c..3a72ede 100644
+--- a/lib/notes_list.dart
++++ b/lib/notes_list.dart
+@@ -1,3 +1,4 @@
+ import 'dart:io';
++import 'dart:isolate';
+ import 'dart:typed_data';
+ 
+@@ -44,4 +45,39 @@ class _Note {
+ }
+ 
++// Notlar arka planda okunur: buyuk belgede ekran donmaz.
++Future<List<_Note>> _readNotes(Uint8List bytes) => Isolate.run(() {
++      final out = <_Note>[];
++      final doc = sf.PdfDocument(inputBytes: bytes);
++      try {
++        final ext = sf.PdfTextExtractor(doc);
++        for (var i = 0; i < doc.pages.count; i++) {
++          final dynamic anns = doc.pages[i].annotations;
++          final int n = anns.count as int;
++          dynamic lines;
++          for (var j = 0; j < n; j++) {
++            final dynamic a = anns[j];
++            final k = _NotesScreenState._kind(a);
++            if (k.isEmpty) continue;
++            var text = '';
++            try {
++              text = '${a.text}'.trim();
++            } catch (_) {}
++            var marked = '';
++            if (k == 'Vurgu' || k == 'Altı çizili' || k == 'Üstü çizili' || k == 'Dalgalı çizgi') {
++              try {
++                lines ??= ext.extractTextLines(startPageIndex: i, endPageIndex: i);
++                marked = _NotesScreenState._markedText(lines, a.bounds);
++              } catch (_) {}
++            }
++            final shown = [marked, text].where((e) => e.isNotEmpty).join('\nNot: ');
++            out.add(_Note(i + 1, k, shown));
++          }
++        }
++      } finally {
++        doc.dispose();
++      }
++      return out;
++    });
++
+ class _NotesScreen extends StatefulWidget {
+   final Uint8List bytes;
+@@ -66,5 +102,5 @@ class _NotesScreenState extends State<_NotesScreen> {
+   }
+ 
+-  String _kind(dynamic a) {
++  static String _kind(dynamic a) {
+     final t = a.runtimeType.toString();
+     if (t.contains('TextMarkup')) {
+@@ -87,5 +123,5 @@ class _NotesScreenState extends State<_NotesScreen> {
+ 
+   // Vurgunun kapsadigi kelimeleri sayfa metninden bulur (surume bagli olmayan yol).
+-  String _markedText(dynamic lines, dynamic annBounds) {
++  static String _markedText(dynamic lines, dynamic annBounds) {
+     try {
+       final Rect ab = annBounds as Rect;
+@@ -106,33 +142,5 @@ class _NotesScreenState extends State<_NotesScreen> {
+   Future<void> _load() async {
+     try {
+-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
+-      try {
+-        final ext = sf.PdfTextExtractor(doc);
+-        for (var i = 0; i < doc.pages.count; i++) {
+-          final dynamic anns = doc.pages[i].annotations;
+-          final int n = anns.count as int;
+-          dynamic lines;
+-          for (var j = 0; j < n; j++) {
+-            final dynamic a = anns[j];
+-            final k = _kind(a);
+-            if (k.isEmpty) continue;
+-            var text = '';
+-            try {
+-              text = '${a.text}'.trim();
+-            } catch (_) {}
+-            var marked = '';
+-            if (k == 'Vurgu' || k == 'Altı çizili' || k == 'Üstü çizili' || k == 'Dalgalı çizgi') {
+-              try {
+-                lines ??= ext.extractTextLines(startPageIndex: i, endPageIndex: i);
+-                marked = _markedText(lines, a.bounds);
+-              } catch (_) {}
+-            }
+-            final shown = [marked, text].where((e) => e.isNotEmpty).join('\nNot: ');
+-            _items.add(_Note(i + 1, k, shown));
+-          }
+-        }
+-      } finally {
+-        doc.dispose();
+-      }
++      _items.addAll(await _readNotes(widget.bytes));
+       if (mounted) setState(() => _loading = false);
+     } catch (e) {
+diff --git a/lib/page_transfer_tool.dart b/lib/page_transfer_tool.dart
+index 6487c76..4fb9282 100644
+--- a/lib/page_transfer_tool.dart
++++ b/lib/page_transfer_tool.dart
+@@ -1,2 +1,3 @@
++import 'tool_jobs.dart' show nativeArrange;
+ import 'page_copy.dart';
+ import 'dart:isolate';
+@@ -35,5 +36,23 @@ class PageTransferTool {
+   }
+ 
+-  static Future<List<Uint8List?>> _work(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) {
++  // Once notlari koruyan yontem denenir; olmazsa sayfalar cizilerek kopyalanir.
++  static Future<List<Uint8List?>> _work(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) async {
++    final target = await nativeArrange([dst, src], (counts) {
++      final old = [for (var p = 0; p < counts[0]; p++) (0, p)];
++      final added = [for (final p in pages) (1, p)];
++      return atStart ? [...added, ...old] : [...old, ...added];
++    });
++    if (target != null) {
++      if (!move) return <Uint8List?>[target, null];
++      final rest = await nativeArrange([src], (counts) => [
++            for (var p = 0; p < counts[0]; p++)
++              if (!pages.contains(p)) (0, p),
++          ]);
++      if (rest != null) return <Uint8List?>[target, rest];
++    }
++    return _drawPages(src, dst, pages, move, atStart);
++  }
++
++  static Future<List<Uint8List?>> _drawPages(Uint8List src, Uint8List dst, List<int> pages, bool move, bool atStart) {
+     return Isolate.run<List<Uint8List?>>(() async {
+       final s = sfpdf.PdfDocument(inputBytes: src);
+diff --git a/lib/tool_jobs.dart b/lib/tool_jobs.dart
+index 2640941..fb15baf 100644
+--- a/lib/tool_jobs.dart
++++ b/lib/tool_jobs.dart
+@@ -291,20 +291,23 @@ Future<Uint8List> cleanDocInfoJob(Uint8List bytes, String title, String author)
+     });
+ 
+-// PDFium ile birlestirme: vurgu, not ve baglantilar korunur.
+-// Olmazsa null doner ve eski yontem kullanilir.
+-Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
++// PDFium ile sayfa dizme (birlestir, bol, tasi): vurgu, not ve baglantilar
++// korunur. [plan] sonuctaki sayfalari (belge, sayfa) olarak verir; sonuc ilk
++// belgenin uzerine kurulur. Olmazsa null doner ve eski yontem kullanilir.
++Future<Uint8List?> nativeArrange(List<Uint8List> sources, List<(int, int)> Function(List<int> counts) plan) async {
+   final docs = <rx.PdfDocument>[];
+   try {
+     rx.pdfrxFlutterInitialize();
+     for (var i = 0; i < sources.length; i++) {
+-      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'merge-$i-${DateTime.now().microsecondsSinceEpoch}');
++      final d = await rx.PdfDocument.openData(sources[i], sourceName: 'arrange-$i-${DateTime.now().microsecondsSinceEpoch}');
+       docs.add(d);
+       await d.loadPagesProgressively();
+     }
+-    final pages = <rx.PdfPage>[for (final d in docs) ...d.pages];
++    final order = plan([for (final d in docs) d.pages.length]);
++    if (order.isEmpty) return null;
++    final pages = <rx.PdfPage>[for (final p in order) docs[p.$1].pages[p.$2]];
+     docs.first.pages = pages;
+     final bytes = await docs.first.encodePdf();
+     // Sayfa kaybina karsi sayfa sayisi dogrulanir.
+-    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'merge-check-${DateTime.now().microsecondsSinceEpoch}');
++    final check = await rx.PdfDocument.openData(Uint8List.fromList(bytes), sourceName: 'arrange-check-${DateTime.now().microsecondsSinceEpoch}');
+     await check.loadPagesProgressively();
+     final count = check.pages.length;
+@@ -320,4 +323,9 @@ Future<Uint8List?> nativeMerge(List<Uint8List> sources) async {
+ }
+ 
++Future<Uint8List?> nativeMerge(List<Uint8List> sources) => nativeArrange(sources, (counts) => [
++      for (var d = 0; d < counts.length; d++)
++        for (var p = 0; p < counts[d]; p++) (d, p),
++    ]);
++
+ // PDF'e gomulu fotograflari (JPEG) sayfa resmi yapmadan, oldugu gibi cikarir.
+ Future<List<Uint8List>> embeddedJpegs(Uint8List b) => Isolate.run(() {
+diff --git a/lib/viewer_extras.dart b/lib/viewer_extras.dart
+index 51ff55c..1da904f 100644
+--- a/lib/viewer_extras.dart
++++ b/lib/viewer_extras.dart
+@@ -1,3 +1,4 @@
+ import 'dart:io';
++import 'dart:isolate';
+ import 'dart:typed_data';
+ 
+@@ -261,37 +262,8 @@ class _Fld {
+ }
+ 
+-class FormFillScreen extends StatefulWidget {
+-  final Uint8List bytes;
+-  const FormFillScreen({super.key, required this.bytes});
+-
+-  @override
+-  State<FormFillScreen> createState() => _FormFillScreenState();
+-}
+-
+-class _FormFillScreenState extends State<FormFillScreen> {
+-  final List<_Fld> _fields = [];
+-  final Map<int, TextEditingController> _ctrls = {};
+-  bool _loading = true;
+-  bool _saving = false;
+-  bool _flatten = false;
+-  String? _error;
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    _load();
+-  }
+-
+-  @override
+-  void dispose() {
+-    for (final c in _ctrls.values) {
+-      c.dispose();
+-    }
+-    super.dispose();
+-  }
+-
+-  Future<void> _load() async {
+-    try {
+-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
++// Form okuma ve kaydetme arka planda yapilir: buyuk dosyada ekran donmaz.
++Future<List<_Fld>> _readFields(Uint8List bytes) => Isolate.run(() {
++      final out = <_Fld>[];
++      final doc = sf.PdfDocument(inputBytes: bytes);
+       try {
+         final form = doc.form;
+@@ -308,6 +280,5 @@ class _FormFillScreenState extends State<FormFillScreen> {
+               e.text = '${f.text}';
+             } catch (_) {}
+-            _fields.add(e);
+-            _ctrls[i] = TextEditingController(text: e.text);
++            out.add(e);
+           } else if (f is sf.PdfCheckBoxField) {
+             final e = _Fld(i, name, 'check');
+@@ -315,5 +286,5 @@ class _FormFillScreenState extends State<FormFillScreen> {
+               final dynamic dc = f; e.checked = dc.isChecked == true;
+             } catch (_) {}
+-            _fields.add(e);
++            out.add(e);
+           } else if (f is sf.PdfRadioButtonListField ||
+               f is sf.PdfComboBoxField) {
+@@ -336,5 +307,5 @@ class _FormFillScreenState extends State<FormFillScreen> {
+               e.sel = f.selectedIndex as int;
+             } catch (_) {}
+-            if (e.options.isNotEmpty) _fields.add(e);
++            if (e.options.isNotEmpty) out.add(e);
+           }
+         }
+@@ -342,30 +313,14 @@ class _FormFillScreenState extends State<FormFillScreen> {
+         doc.dispose();
+       }
+-      if (mounted) setState(() => _loading = false);
+-    } catch (e) {
+-      if (mounted) {
+-        setState(() {
+-          _loading = false;
+-          _error = '$e';
+-        });
+-      }
+-    }
+-  }
++      return out;
++    });
+ 
+-  Future<void> _save() async {
+-    setState(() => _saving = true);
+-    try {
+-      Uint8List? fontBytes;
++Future<Uint8List> _fillFields(Uint8List bytes, Uint8List? fontBytes, List<_Fld> fields, bool flatten) => Isolate.run(() async {
++      final doc = sf.PdfDocument(inputBytes: bytes);
+       try {
+-        final d = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
+-        fontBytes = d.buffer.asUint8List();
+-      } catch (_) {}
+-      final doc = sf.PdfDocument(inputBytes: widget.bytes);
+-      try {
+-        for (final e in _fields) {
++        for (final e in fields) {
+           final dynamic f = doc.form.fields[e.index];
+           try {
+             if (e.kind == 'text') {
+-              final t = _ctrls[e.index]?.text ?? e.text;
+               if (fontBytes != null && fontBytes.isNotEmpty) {
+                 try {
+@@ -373,5 +328,5 @@ class _FormFillScreenState extends State<FormFillScreen> {
+                 } catch (_) {}
+               }
+-              f.text = t;
++              f.text = e.text;
+             } else if (e.kind == 'check') {
+               f.isChecked = e.checked;
+@@ -381,15 +336,78 @@ class _FormFillScreenState extends State<FormFillScreen> {
+           } catch (_) {}
+         }
+-        if (_flatten) {
++        if (flatten) {
+           try {
+             doc.form.flattenAllFields();
+           } catch (_) {}
+         }
+-        final out = Uint8List.fromList(await doc.save());
+-        if (!mounted) return;
+-        Navigator.pop(context, out);
++        return Uint8List.fromList(await doc.save());
+       } finally {
+         doc.dispose();
+       }
++    });
++
++class FormFillScreen extends StatefulWidget {
++  final Uint8List bytes;
++  const FormFillScreen({super.key, required this.bytes});
++
++  @override
++  State<FormFillScreen> createState() => _FormFillScreenState();
++}
++
++class _FormFillScreenState extends State<FormFillScreen> {
++  final List<_Fld> _fields = [];
++  final Map<int, TextEditingController> _ctrls = {};
++  bool _loading = true;
++  bool _saving = false;
++  bool _flatten = false;
++  String? _error;
++
++  @override
++  void initState() {
++    super.initState();
++    _load();
++  }
++
++  @override
++  void dispose() {
++    for (final c in _ctrls.values) {
++      c.dispose();
++    }
++    super.dispose();
++  }
++
++  Future<void> _load() async {
++    try {
++      final found = await _readFields(widget.bytes);
++      if (!mounted) return;
++      for (final e in found) {
++        _fields.add(e);
++        if (e.kind == 'text') _ctrls[e.index] = TextEditingController(text: e.text);
++      }
++      if (mounted) setState(() => _loading = false);
++    } catch (e) {
++      if (mounted) {
++        setState(() {
++          _loading = false;
++          _error = '$e';
++        });
++      }
++    }
++  }
++
++  Future<void> _save() async {
++    setState(() => _saving = true);
++    try {
++      Uint8List? fontBytes;
++      try {
++        final d = await rootBundle.load('assets/fonts/Roboto-Regular.ttf');
++        fontBytes = d.buffer.asUint8List();
++      } catch (_) {}
++      for (final e in _fields) {
++        if (e.kind == 'text') e.text = _ctrls[e.index]?.text ?? e.text;
++      }
++      final out = await _fillFields(widget.bytes, fontBytes, _fields, _flatten);
++      if (!mounted) return;
++      Navigator.pop(context, out);
+     } catch (e) {
+       if (!mounted) return;
